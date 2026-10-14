@@ -259,6 +259,34 @@ export const createBill = async (data: {
   return res.data;
 };
 
+export const updateBill = async (
+  id: number,
+  data: {
+    patient?: {
+      name?: string;
+      age_years?: number;
+      age_months?: number;
+      age_days?: number;
+      gender?: string;
+      phone?: string;
+      address?: string;
+    };
+    doctor_id?: number;
+    department_id?: number;
+    department_name?: string;
+    bill_date?: string;
+    items?: { lab_test_id: number; rate: number }[];
+    syringe_amount?: number;
+    discount?: number;
+    paid_amount?: number;
+    payment_mode?: string;
+    user_name?: string;
+  }
+): Promise<Bill> => {
+  const res = await apiClient.put<Bill>(`/bills/${id}`, data);
+  return res.data;
+};
+
 export const cancelBill = async (id: number, data: { reason: string; user_name?: string }): Promise<Bill> => {
   const res = await apiClient.post<Bill>(`/bills/${id}/cancel`, data);
   return res.data;

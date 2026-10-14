@@ -12,9 +12,10 @@ from sqlalchemy import desc
 
 from app.db.session import get_db
 from app.models.bill import Bill
-from app.schemas.bill import BillOut, BillCreate, BillCancelRequest
+from app.schemas.bill import BillOut, BillCreate, BillUpdate, BillCancelRequest
 from app.services.bill_service import (
     create_new_bill,
+    update_existing_bill,
     cancel_bill,
     delete_bill,
     get_next_bill_number,
@@ -82,6 +83,16 @@ def get_bill(bill_id: int, db: Session = Depends(get_db)) -> Bill:
 def create_bill(data: BillCreate, db: Session = Depends(get_db)) -> Bill:
     """Generate a new patient bill with automatic sequence assignment and audit trail."""
     return create_new_bill(db, data)
+
+
+@router.put("/{bill_id}", response_model=BillOut)
+def update_bill_endpoint(
+    bill_id: int,
+    data: BillUpdate,
+    db: Session = Depends(get_db),
+) -> Bill:
+    """Update details of an existing generated bill prior to diagnostic result entry."""
+    return update_existing_bill(db, bill_id, data)
 
 
 @router.post("/{bill_id}/cancel", response_model=BillOut)

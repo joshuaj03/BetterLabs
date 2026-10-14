@@ -10,22 +10,22 @@ from pydantic import BaseModel, Field
 
 
 def format_age_display(years: int, months: int, days: int) -> str:
-    """Format granular age components into clinical notation.
+    """Format granular age components into clinical notation with full words.
     
     Examples:
-        - 34 years -> '34 Y'
-        - 0 years, 4 months -> '4 M'
-        - 0 years, 0 months, 15 days -> '15 D'
-        - 2 years, 3 months -> '2 Y 3 M'
+        - 34 years -> '34 Years'
+        - 0 years, 4 months -> '4 Months'
+        - 0 years, 0 months, 15 days -> '15 Days'
+        - 2 years, 3 months -> '2 Years 3 Months'
     """
     parts = []
-    if years > 0:
-        parts.append(f"{years} Y")
-    if months > 0:
-        parts.append(f"{months} M")
-    if days > 0 and (years == 0 or months == 0):
-        parts.append(f"{days} D")
-    return " ".join(parts) if parts else "0 Y"
+    if years and years > 0:
+        parts.append(f"{years} {'Year' if years == 1 else 'Years'}")
+    if months and months > 0:
+        parts.append(f"{months} {'Month' if months == 1 else 'Months'}")
+    if days and days > 0:
+        parts.append(f"{days} {'Day' if days == 1 else 'Days'}")
+    return " ".join(parts) if parts else ""
 
 
 class PatientBase(BaseModel):

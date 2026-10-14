@@ -51,9 +51,11 @@ class BillCreate(BaseModel):
 
 class BillUpdate(BaseModel):
     """Schema for updating an existing bill prior to result entry."""
+    patient: Optional[PatientUpdate] = None
     doctor_id: Optional[int] = None
     department_id: Optional[int] = None
     department_name: Optional[str] = None
+    bill_date: Optional[datetime] = None
     syringe_amount: Optional[float] = Field(default=None, ge=0)
     discount: Optional[float] = Field(default=None, ge=0)
     paid_amount: Optional[float] = Field(default=None, ge=0)

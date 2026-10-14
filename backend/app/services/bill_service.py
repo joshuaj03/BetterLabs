@@ -334,3 +334,152 @@ def delete_bill(db: Session, bill_id: int, user_name: str = "Staff") -> dict:
     db.commit()
     logger.info(f"Bill #{bill_no} permanently deleted by {user_name}.")
     return {"status": "success", "message": f"Bill #{bill_no} successfully deleted."}
+
+
+def update_existing_bill(db: Session, bill_id: int, data: BillUpdate) -> Bill:
+    """Update an existing bill before diagnostic results are entered."""
+    bill = db.query(Bill).filter(Bill.id == bill_id).first()
+    if not bill:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Bill not found.")
+
+    if bill.is_cancelled:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Cannot edit Bill #{bill.bill_no}: bill is cancelled.",
+        )
+
+    # Check if results exist
+    existing_result = db.query(LabResult).filter(LabResult.bill_id == bill_id).first()
+    if existing_result:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Cannot edit Bill #{bill.bill_no}: diagnostic results have already been generated. Delete results first if you need to alter test selections.",
+        )
+
+    old_state = {
+        "doctor_name": bill.doctor_name,
+        "sub_total": bill.sub_total,
+        "total_amount": bill.total_amount,
+        "paid_amount": bill.paid_amount,
+        "payment_mode": bill.payment_mode,
+        "items": [i.test_name for i in bill.items],
+    }
+
+    # 1. Update patient if provided
+    if data.patient:
+        patient = bill.patient
+        if patient:
+            if data.patient.name:
+                patient.name = data.patient.name.strip()
+            if data.patient.age_years is not None:
+                patient.age_years = data.patient.age_years
+            if data.patient.age_months is not None:
+                patient.age_months = data.patient.age_months
+            if data.patient.age_days is not None:
+                patient.age_days = data.patient.age_days
+            patient.age_display = format_age_display(patient.age_years, patient.age_months, patient.age_days)
+            if data.patient.gender:
+                patient.gender = data.patient.gender
+            if data.patient.phone is not None:
+                patient.phone = data.patient.phone.strip()
+            if data.patient.address is not None:
+                patient.address = data.patient.address.strip()
+
+    # 2. Update doctor if provided
+    if data.doctor_id:
+        doctor = db.query(Doctor).filter(Doctor.id == data.doctor_id).first()
+        if not doctor:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Referring doctor not found.")
+        bill.doctor_id = doctor.id
+        bill.doctor_name = doctor.name
+
+    # 3. Update department if provided
+    if data.department_id is not None:
+        bill.department_id = data.department_id
+        if data.department_name:
+            bill.department_name = data.department_name.strip()
+        elif data.department_id:
+            dept = db.query(Department).filter(Department.id == data.department_id).first()
+            if dept:
+                bill.department_name = dept.name
+        else:
+            bill.department_name = ""
+
+    # 4. Update bill date if provided
+    if data.bill_date:
+        now_utc = datetime.now(timezone.utc)
+        b_date = data.bill_date if data.bill_date.tzinfo else data.bill_date.replace(tzinfo=timezone.utc)
+        if b_date > now_utc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Bill date cannot be in the future. Strictly past or current dates allowed.",
+            )
+        bill.bill_date = b_date
+        bill.created_at = b_date
+
+    # 5. Update items if provided
+    if data.items is not None:
+        if len(data.items) == 0:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="At least one test must be billed.")
+        # Remove existing items
+        db.query(BillItem).filter(BillItem.bill_id == bill.id).delete()
+        test_ids = [item.lab_test_id for item in data.items]
+        tests_map = {t.id: t for t in db.query(LabTest).filter(LabTest.id.in_(test_ids)).all()}
+        sub_total = 0.0
+        for item_in in data.items:
+            test = tests_map.get(item_in.lab_test_id)
+            if not test:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Test {item_in.lab_test_id} not found.")
+            rate = item_in.rate if item_in.rate > 0 else test.total_amount
+            sub_total += rate
+            new_item = BillItem(
+                bill_id=bill.id,
+                lab_test_id=test.id,
+                test_code=test.test_code,
+                test_name=test.test_name,
+                test_class=test.test_class,
+                rate=rate,
+            )
+            db.add(new_item)
+        bill.sub_total = sub_total
+
+    # 6. Update financial calculations
+    if data.syringe_amount is not None:
+        bill.syringe_amount = max(0.0, data.syringe_amount)
+    if data.discount is not None:
+        bill.discount = max(0.0, data.discount)
+
+    bill.total_amount = max(0.0, (bill.sub_total + bill.syringe_amount) - bill.discount)
+    if data.paid_amount is not None:
+        bill.paid_amount = max(0.0, data.paid_amount)
+
+    bill.due_amount = max(0.0, bill.total_amount - bill.paid_amount)
+    bill.status = "Paid" if bill.due_amount == 0 else ("Partial" if bill.paid_amount > 0 else "Due")
+
+    if data.payment_mode:
+        bill.payment_mode = data.payment_mode
+
+    bill.updated_at = datetime.now(timezone.utc)
+
+    # 7. Audit log
+    create_audit_log(
+        db=db,
+        entity_type="Bill",
+        entity_id=bill.id,
+        action="UPDATE",
+        user_name=data.user_name,
+        details=f"Updated Bill #{bill.bill_no}",
+        old_data=old_state,
+        new_data={
+            "doctor_name": bill.doctor_name,
+            "sub_total": bill.sub_total,
+            "total_amount": bill.total_amount,
+            "paid_amount": bill.paid_amount,
+            "payment_mode": bill.payment_mode,
+        },
+    )
+
+    db.commit()
+    db.refresh(bill)
+    return bill
+

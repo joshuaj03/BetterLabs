@@ -1,22 +1,22 @@
 import React, { useState, useEffect } from 'react';
 import { Popover, Input, InputNumber, Space, Button, Typography, Row, Col, Divider } from 'antd';
-import { CalendarOutlined, CheckOutlined } from '@ant-design/icons';
+import { CalendarOutlined, CheckOutlined, ClearOutlined } from '@ant-design/icons';
 
 const { Text } = Typography;
 
 interface AgeInputPopoverProps {
-  years: number;
-  months: number;
-  days: number;
-  onChange: (years: number, months: number, days: number, display: string) => void;
+  years?: number | null;
+  months?: number | null;
+  days?: number | null;
+  onChange: (years: number | null, months: number | null, days: number | null, display: string) => void;
 }
 
-export const formatAge = (y: number, m: number, d: number): string => {
+export const formatAge = (y?: number | null, m?: number | null, d?: number | null): string => {
   const parts: string[] = [];
-  if (y > 0) parts.push(`${y} Y`);
-  if (m > 0) parts.push(`${m} M`);
-  if (d > 0 && (y === 0 || m === 0)) parts.push(`${d} D`);
-  return parts.length > 0 ? parts.join(' ') : '0 Y';
+  if (y && y > 0) parts.push(`${y} ${y === 1 ? 'Year' : 'Years'}`);
+  if (m && m > 0) parts.push(`${m} ${m === 1 ? 'Month' : 'Months'}`);
+  if (d && d > 0) parts.push(`${d} ${d === 1 ? 'Day' : 'Days'}`);
+  return parts.join(' ');
 };
 
 export const AgeInputPopover: React.FC<AgeInputPopoverProps> = ({
@@ -26,14 +26,14 @@ export const AgeInputPopover: React.FC<AgeInputPopoverProps> = ({
   onChange,
 }) => {
   const [open, setOpen] = useState(false);
-  const [tempYears, setTempYears] = useState(years);
-  const [tempMonths, setTempMonths] = useState(months);
-  const [tempDays, setTempDays] = useState(days);
+  const [tempYears, setTempYears] = useState<number | null>(years ?? null);
+  const [tempMonths, setTempMonths] = useState<number | null>(months ?? null);
+  const [tempDays, setTempDays] = useState<number | null>(days ?? null);
 
   useEffect(() => {
-    setTempYears(years);
-    setTempMonths(months);
-    setTempDays(days);
+    setTempYears(years ?? null);
+    setTempMonths(months ?? null);
+    setTempDays(days ?? null);
   }, [years, months, days]);
 
   const handleApply = () => {
@@ -42,27 +42,36 @@ export const AgeInputPopover: React.FC<AgeInputPopoverProps> = ({
     setOpen(false);
   };
 
+  const handleClear = () => {
+    setTempYears(null);
+    setTempMonths(null);
+    setTempDays(null);
+    onChange(null, null, null, '');
+    setOpen(false);
+  };
+
   const currentDisplay = formatAge(years, months, days);
 
   const popoverContent = (
-    <div style={{ width: 260, padding: 4 }}>
+    <div style={{ width: 270, padding: 4 }}>
       <div style={{ marginBottom: 10 }}>
         <Text strong style={{ fontSize: 13, color: '#0f172a' }}>
-          Specify Exact Patient Age
+          Enter Patient Age
         </Text>
         <div style={{ fontSize: 11, color: '#64748b' }}>
-          For newborns, infants, or pediatric cases
+          Enter years, months, and days for adult or pediatric care
         </div>
       </div>
 
-      <Row gutter={8} align="middle" style={{ marginBottom: 8 }}>
+      <Row gutter={8} align="middle" style={{ marginBottom: 12 }}>
         <Col span={8}>
           <Text style={{ fontSize: 12 }}>Years:</Text>
           <InputNumber
             min={0}
             max={130}
             value={tempYears}
-            onChange={(v) => setTempYears(v || 0)}
+            placeholder="0"
+            onChange={(v) => setTempYears(v)}
             style={{ width: '100%' }}
             size="middle"
           />
@@ -73,7 +82,8 @@ export const AgeInputPopover: React.FC<AgeInputPopoverProps> = ({
             min={0}
             max={11}
             value={tempMonths}
-            onChange={(v) => setTempMonths(v || 0)}
+            placeholder="0"
+            onChange={(v) => setTempMonths(v)}
             style={{ width: '100%' }}
             size="middle"
           />
@@ -84,7 +94,8 @@ export const AgeInputPopover: React.FC<AgeInputPopoverProps> = ({
             min={0}
             max={31}
             value={tempDays}
-            onChange={(v) => setTempDays(v || 0)}
+            placeholder="0"
+            onChange={(v) => setTempDays(v)}
             style={{ width: '100%' }}
             size="middle"
           />
@@ -94,41 +105,20 @@ export const AgeInputPopover: React.FC<AgeInputPopoverProps> = ({
       <div style={{ background: '#f8fafc', padding: '6px 8px', borderRadius: 6, marginBottom: 12 }}>
         <Text type="secondary" style={{ fontSize: 11 }}>Formatted Display: </Text>
         <Text strong style={{ color: '#0284c7', fontSize: 13 }}>
-          {formatAge(tempYears, tempMonths, tempDays)}
+          {formatAge(tempYears, tempMonths, tempDays) || 'Not specified'}
         </Text>
-      </div>
-
-      <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
-        <Button
-          size="small"
-          onClick={() => { setTempYears(0); setTempMonths(0); setTempDays(10); }}
-          style={{ fontSize: 11 }}
-        >
-          Newborn (10D)
-        </Button>
-        <Button
-          size="small"
-          onClick={() => { setTempYears(0); setTempMonths(6); setTempDays(0); }}
-          style={{ fontSize: 11 }}
-        >
-          Infant (6M)
-        </Button>
-        <Button
-          size="small"
-          onClick={() => { setTempYears(30); setTempMonths(0); setTempDays(0); }}
-          style={{ fontSize: 11 }}
-        >
-          Adult (30Y)
-        </Button>
       </div>
 
       <Divider style={{ margin: '8px 0' }} />
 
-      <Row justify="end">
+      <Row justify="space-between" align="middle">
+        <Button size="small" icon={<ClearOutlined />} onClick={handleClear}>
+          Clear
+        </Button>
         <Space>
           <Button size="small" onClick={() => setOpen(false)}>Cancel</Button>
           <Button type="primary" size="small" icon={<CheckOutlined />} onClick={handleApply} style={{ background: '#0284c7' }}>
-            Done (Enter)
+            Apply
           </Button>
         </Space>
       </Row>
@@ -146,6 +136,7 @@ export const AgeInputPopover: React.FC<AgeInputPopoverProps> = ({
       <Input
         value={currentDisplay}
         readOnly
+        placeholder="Years / Months / Days"
         prefix={<CalendarOutlined style={{ color: '#94a3b8' }} />}
         style={{ cursor: 'pointer', textAlign: 'center', fontWeight: 600 }}
         title="Click or press Enter to specify years, months, days"
