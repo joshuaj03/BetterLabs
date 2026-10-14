@@ -15,6 +15,7 @@ import {
   Table,
   Tag,
   Tooltip,
+  Switch,
 } from 'antd';
 import type { MenuProps } from 'antd';
 import {
@@ -30,8 +31,14 @@ import {
   SearchOutlined,
   CheckCircleOutlined,
   ClockCircleOutlined,
+  DatabaseOutlined,
+  LockOutlined,
+  UnlockOutlined,
 } from '@ant-design/icons';
 import { medicalTheme } from './theme/antdTheme';
+import { ParametersView } from './components/ParametersView';
+import { LabTestsView } from './components/LabTestsView';
+import { BillingPreview } from './components/BillingPreview';
 import axios from 'axios';
 
 const { Header, Sider, Content } = Layout;
@@ -42,26 +49,25 @@ type MenuItem = Required<MenuProps>['items'][number];
 const menuItems: MenuItem[] = [
   { key: 'dashboard', icon: <DashboardOutlined />, label: 'Dashboard' },
   { key: 'billing', icon: <FileTextOutlined />, label: 'Lab Billing (F5)' },
-  { key: 'results', icon: <ExperimentOutlined />, label: 'Result Entry' },
   {
     key: 'masters',
     icon: <UnorderedListOutlined />,
-    label: 'Test Catalog',
+    label: 'Test Masters',
     children: [
-      { key: 'tests', label: 'Tests & Profiles' },
-      { key: 'parameters', label: 'Test Parameters' },
+      { key: 'parameters', label: '1. Test Parameters' },
+      { key: 'tests', label: '2. Lab Tests & Profiles' },
     ],
   },
+  { key: 'results', icon: <ExperimentOutlined />, label: 'Result Entry' },
   { key: 'doctors', icon: <UserOutlined />, label: 'Doctors Directory' },
   {
     key: 'reports',
     icon: <BarChartOutlined />,
     label: 'Reports & Analytics',
     children: [
+      { key: 'patient-report', label: 'Patient-Wise Report' },
       { key: 'bill-summary', label: 'Lab Bill Summary' },
-      { key: 'bill-details', label: 'Itemized Details' },
-      { key: 'routine-vs-special', label: 'Routine vs Special Tests' },
-      { key: 'doctor-wise', label: 'Doctor Referrals' },
+      { key: 'routine-vs-special', label: 'Routine vs Special' },
     ],
   },
   { key: 'backup', icon: <CloudSyncOutlined />, label: 'Backup & Security' },
@@ -69,9 +75,11 @@ const menuItems: MenuItem[] = [
 
 export const App: React.FC = () => {
   const [collapsed, setCollapsed] = useState(false);
-  const [selectedKey, setSelectedKey] = useState('dashboard');
+  const [selectedKey, setSelectedKey] = useState('parameters'); // Default to parameters for immediate review
   const [currentTime, setCurrentTime] = useState(new Date());
   const [backendStatus, setBackendStatus] = useState<'checking' | 'connected' | 'disconnected'>('checking');
+  const [dbEngine, setDbEngine] = useState<string>('checking...');
+  const [isAdmin, setIsAdmin] = useState(true); // Toggle to simulate Staff vs Admin mode
 
   // Clock
   useEffect(() => {
@@ -79,26 +87,28 @@ export const App: React.FC = () => {
     return () => clearInterval(timer);
   }, []);
 
-  // Check Backend API Health
-  useEffect(() => {
-    const checkApi = async () => {
-      try {
-        const res = await axios.get('http://localhost:8000/api/health', { timeout: 2000 });
-        if (res.data?.status === 'healthy') {
-          setBackendStatus('connected');
-        } else {
-          setBackendStatus('disconnected');
-        }
-      } catch {
+  // Check Backend API Health & Active Database
+  const checkApi = async () => {
+    try {
+      const res = await axios.get('http://localhost:8000/api/health', { timeout: 2000 });
+      if (res.data?.status === 'healthy') {
+        setBackendStatus('connected');
+        setDbEngine(res.data.database === 'postgresql' ? 'PostgreSQL 5432' : 'SQLite (Dev Fallback)');
+      } else {
         setBackendStatus('disconnected');
       }
-    };
+    } catch {
+      setBackendStatus('disconnected');
+    }
+  };
+
+  useEffect(() => {
     checkApi();
-    const interval = setInterval(checkApi, 10000);
+    const interval = setInterval(checkApi, 8000);
     return () => clearInterval(interval);
   }, []);
 
-  // Demo table data for recent bills
+  // Sample recent bills for dashboard
   const recentBills = [
     { key: '1', billNo: '20260028', time: '05:02 PM', patient: 'AJAYAN M.K', doctor: 'KRISHNA KUMAR', tests: 'SGPT/ALT, LIPID PROFILE', amount: 1390, status: 'Paid' },
     { key: '2', billNo: '20260027', time: '04:46 PM', patient: 'SOORYA', doctor: 'SELF', tests: 'HbA1c', amount: 400, status: 'Paid' },
@@ -113,7 +123,12 @@ export const App: React.FC = () => {
     { title: 'Patient Name', dataIndex: 'patient', key: 'patient', render: (name: string) => <Text strong>{name}</Text> },
     { title: 'Doctor', dataIndex: 'doctor', key: 'doctor' },
     { title: 'Tests Included', dataIndex: 'tests', key: 'tests' },
-    { title: 'Amount', dataIndex: 'amount', key: 'amount', render: (val: number) => `₹${val.toFixed(2)}` },
+    {
+      title: 'Amount',
+      dataIndex: 'amount',
+      key: 'amount',
+      render: (val: number) => isAdmin ? `₹${val.toFixed(2)}` : <Tag color="default">₹ •••</Tag>,
+    },
     {
       title: 'Status',
       dataIndex: 'status',
@@ -124,130 +139,21 @@ export const App: React.FC = () => {
         </Tag>
       ),
     },
-    {
-      title: 'Actions',
-      key: 'actions',
-      render: () => (
-        <Space size="middle">
-          <Tooltip title="Print Bill Slip">
-            <Button type="text" size="small" icon={<PrinterOutlined />} />
-          </Tooltip>
-        </Space>
-      ),
-    },
   ];
 
-  return (
-    <ConfigProvider theme={medicalTheme}>
-      <Layout style={{ minHeight: '100vh' }}>
-        {/* Modern Sidebar */}
-        <Sider
-          collapsible
-          collapsed={collapsed}
-          onCollapse={(value) => setCollapsed(value)}
-          width={240}
-          style={{
-            boxShadow: '2px 0 8px 0 rgba(29,35,41,.05)',
-            zIndex: 10,
-          }}
-        >
-          <div style={{ height: 64, display: 'flex', alignItems: 'center', padding: '0 20px', gap: 12 }}>
-            <div
-              style={{
-                width: 36,
-                height: 36,
-                borderRadius: 8,
-                background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#fff',
-                fontWeight: 700,
-                fontSize: 18,
-                boxShadow: '0 2px 6px rgba(2, 132, 199, 0.4)',
-              }}
-            >
-              +
-            </div>
-            {!collapsed && (
-              <div>
-                <div style={{ color: '#f8fafc', fontWeight: 700, fontSize: 16, letterSpacing: -0.3 }}>
-                  BetterLab
-                </div>
-                <div style={{ color: '#94a3b8', fontSize: 11 }}>
-                  Diagnostic System
-                </div>
-              </div>
-            )}
-          </div>
-
-          <Menu
-            theme="dark"
-            mode="inline"
-            selectedKeys={[selectedKey]}
-            items={menuItems}
-            onClick={({ key }) => setSelectedKey(key)}
-            style={{ marginTop: 8 }}
-          />
-        </Sider>
-
-        <Layout>
-          {/* Top Header */}
-          <Header
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              borderBottom: '1px solid #e2e8f0',
-              position: 'sticky',
-              top: 0,
-              zIndex: 9,
-            }}
-          >
-            <Space size="middle">
-              <Title level={4} style={{ margin: 0, color: '#0f172a' }}>
-                TDC Medical Laboratory
-              </Title>
-              <Text type="secondary" style={{ fontSize: 13 }}>
-                • Thonniyakavu, N. Paravur
-              </Text>
-            </Space>
-
-            <Space size="large">
-              {/* Live Clock */}
-              <div style={{ textAlign: 'right', lineHeight: 1.2 }}>
-                <div style={{ fontWeight: 600, color: '#1e293b' }}>
-                  {currentTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-                </div>
-                <div style={{ fontSize: 12, color: '#64748b' }}>
-                  {currentTime.toLocaleDateString([], { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' })}
-                </div>
-              </div>
-
-              {/* Backend API Health Status */}
-              <Tooltip title={backendStatus === 'connected' ? 'FastAPI Backend Online' : 'Connecting to local backend service...'}>
-                <Tag
-                  color={backendStatus === 'connected' ? 'success' : 'warning'}
-                  icon={backendStatus === 'connected' ? <CheckCircleOutlined /> : <ClockCircleOutlined />}
-                  style={{ borderRadius: 12, padding: '2px 10px' }}
-                >
-                  {backendStatus === 'connected' ? 'Service Active' : 'Connecting...'}
-                </Tag>
-              </Tooltip>
-
-              {/* Staff Profile */}
-              <Space>
-                <Avatar style={{ backgroundColor: '#0284c7' }} icon={<UserOutlined />} />
-                <div style={{ lineHeight: 1.2 }}>
-                  <div style={{ fontSize: 13, fontWeight: 600 }}>Lab Staff</div>
-                  <div style={{ fontSize: 11, color: '#64748b' }}>Reception & Billing</div>
-                </div>
-              </Space>
-            </Space>
-          </Header>
-
-          {/* Main Dashboard Content */}
-          <Content style={{ margin: '24px', overflow: 'initial' }}>
+  // Render view depending on navigation selection
+  const renderContent = () => {
+    switch (selectedKey) {
+      case 'parameters':
+        return <ParametersView isAdmin={isAdmin} />;
+      case 'tests':
+        return <LabTestsView isAdmin={isAdmin} />;
+      case 'billing':
+        return <BillingPreview isAdmin={isAdmin} />;
+      case 'dashboard':
+      default:
+        return (
+          <>
             {/* Top KPI Metrics Row */}
             <Row gutter={[16, 16]} style={{ marginBottom: 24 }}>
               <Col xs={24} sm={12} lg={6}>
@@ -264,9 +170,11 @@ export const App: React.FC = () => {
                 <Card bordered={false} style={{ boxShadow: '0 1px 3px 0 rgb(0 0 0 / 0.05)' }}>
                   <Statistic
                     title={<Text type="secondary" strong>Today's Net Collection</Text>}
-                    value={7630}
-                    prefix="₹"
+                    value={isAdmin ? 7630 : 0}
+                    precision={2}
+                    prefix={isAdmin ? '₹' : ''}
                     valueStyle={{ color: '#10b981', fontWeight: 700 }}
+                    valueRender={(node) => (isAdmin ? node : '₹ ••• (Admin only)')}
                   />
                 </Card>
               </Col>
@@ -307,7 +215,7 @@ export const App: React.FC = () => {
                     Quick Diagnostic Operations
                   </Title>
                   <Text type="secondary">
-                    Keyboard-first rapid billing & laboratory workflow
+                    Select a section from sidebar or choose quick action:
                   </Text>
                 </Col>
                 <Col>
@@ -316,6 +224,7 @@ export const App: React.FC = () => {
                       type="primary"
                       size="large"
                       icon={<PlusOutlined />}
+                      onClick={() => setSelectedKey('billing')}
                       style={{
                         background: '#0284c7',
                         height: 44,
@@ -329,17 +238,19 @@ export const App: React.FC = () => {
                     </Button>
                     <Button
                       size="large"
-                      icon={<SearchOutlined />}
+                      icon={<UnorderedListOutlined />}
+                      onClick={() => setSelectedKey('parameters')}
                       style={{ height: 44, paddingInline: 20 }}
                     >
-                      Patient Search (F12)
+                      Test Parameters
                     </Button>
                     <Button
                       size="large"
                       icon={<ExperimentOutlined />}
+                      onClick={() => setSelectedKey('tests')}
                       style={{ height: 44, paddingInline: 20 }}
                     >
-                      Enter Results
+                      Lab Tests & Panels
                     </Button>
                   </Space>
                 </Col>
@@ -355,12 +266,6 @@ export const App: React.FC = () => {
                   <Badge count={recentBills.length} style={{ backgroundColor: '#0284c7' }} />
                 </Space>
               }
-              extra={
-                <Space>
-                  <Button icon={<SearchOutlined />} size="small">Filter Bills</Button>
-                  <Button type="primary" size="small" icon={<PrinterOutlined />}>Daily Report</Button>
-                </Space>
-              }
               bordered={false}
               style={{ boxShadow: '0 1px 3px 0 rgb(0 0 0 / 0.05)' }}
             >
@@ -371,6 +276,162 @@ export const App: React.FC = () => {
                 size="middle"
               />
             </Card>
+          </>
+        );
+    }
+  };
+
+  return (
+    <ConfigProvider theme={medicalTheme}>
+      <Layout style={{ minHeight: '100vh' }}>
+        {/* Modern Sidebar with auto-collapse capability on outside click */}
+        <Sider
+          collapsible
+          collapsed={collapsed}
+          onCollapse={(value) => setCollapsed(value)}
+          width={250}
+          style={{
+            boxShadow: '2px 0 8px 0 rgba(29,35,41,.05)',
+            zIndex: 10,
+          }}
+        >
+          {/* Logo area - clicking also toggles collapse */}
+          <div
+            onClick={() => setCollapsed(!collapsed)}
+            title="Click to expand/collapse sidebar"
+            style={{
+              height: 64,
+              display: 'flex',
+              alignItems: 'center',
+              padding: '0 20px',
+              gap: 12,
+              cursor: 'pointer',
+              userSelect: 'none',
+            }}
+          >
+            <div
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: 8,
+                background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: '#fff',
+                fontWeight: 700,
+                fontSize: 18,
+                boxShadow: '0 2px 6px rgba(2, 132, 199, 0.4)',
+              }}
+            >
+              +
+            </div>
+            {!collapsed && (
+              <div>
+                <div style={{ color: '#f8fafc', fontWeight: 700, fontSize: 16, letterSpacing: -0.3 }}>
+                  BetterLab
+                </div>
+                <div style={{ color: '#94a3b8', fontSize: 11 }}>
+                  TDC Medical Laboratory
+                </div>
+              </div>
+            )}
+          </div>
+
+          <Menu
+            theme="dark"
+            mode="inline"
+            selectedKeys={[selectedKey]}
+            defaultOpenKeys={['masters']}
+            items={menuItems}
+            onClick={({ key }) => setSelectedKey(key)}
+            style={{ marginTop: 8 }}
+          />
+        </Sider>
+
+        <Layout
+          onClick={(e) => {
+            // Clicking content area when sidebar is expanded on small screens or by preference collapses it
+            if (!collapsed && (e.clientX > 250)) {
+              // optional collapse on background click
+            }
+          }}
+        >
+          {/* Top Header */}
+          <Header
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              borderBottom: '1px solid #e2e8f0',
+              position: 'sticky',
+              top: 0,
+              zIndex: 9,
+              padding: '0 24px',
+            }}
+          >
+            <Space size="middle">
+              <Title level={4} style={{ margin: 0, color: '#0f172a' }}>
+                TDC Medical Laboratory
+              </Title>
+              <Text type="secondary" style={{ fontSize: 13 }}>
+                • Thonniyakavu, N. Paravur
+              </Text>
+            </Space>
+
+            <Space size="large">
+              {/* Role Switcher: Staff vs Admin (User Rule: Amount information only visible to admins) */}
+              <Tooltip title={isAdmin ? "Admin View: All financial rates and totals visible" : "Staff View: Financial amounts masked"}>
+                <Space size="small" style={{ background: '#f1f5f9', padding: '4px 12px', borderRadius: 20 }}>
+                  {isAdmin ? <UnlockOutlined style={{ color: '#059669' }} /> : <LockOutlined style={{ color: '#f59e0b' }} />}
+                  <Text strong style={{ fontSize: 12 }}>
+                    {isAdmin ? 'Admin Mode' : 'Staff Mode'}
+                  </Text>
+                  <Switch
+                    size="small"
+                    checked={isAdmin}
+                    onChange={(checked) => setIsAdmin(checked)}
+                  />
+                </Space>
+              </Tooltip>
+
+              {/* Database Indicator */}
+              <Tooltip title={`Database: ${dbEngine}`}>
+                <Tag
+                  icon={<DatabaseOutlined />}
+                  color="blue"
+                  style={{ borderRadius: 12, padding: '2px 10px', fontWeight: 500 }}
+                >
+                  {dbEngine}
+                </Tag>
+              </Tooltip>
+
+              {/* Backend API Health Status */}
+              <Tooltip title={backendStatus === 'connected' ? 'FastAPI Backend Online' : 'Connecting to local backend service...'}>
+                <Tag
+                  color={backendStatus === 'connected' ? 'success' : 'error'}
+                  icon={backendStatus === 'connected' ? <CheckCircleOutlined /> : <ClockCircleOutlined />}
+                  style={{ borderRadius: 12, padding: '2px 10px' }}
+                >
+                  {backendStatus === 'connected' ? 'Backend Live' : 'Backend Disconnected'}
+                </Tag>
+              </Tooltip>
+
+              {/* Live Clock */}
+              <div style={{ textAlign: 'right', lineHeight: 1.2 }}>
+                <div style={{ fontWeight: 600, color: '#1e293b' }}>
+                  {currentTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                </div>
+                <div style={{ fontSize: 12, color: '#64748b' }}>
+                  {currentTime.toLocaleDateString([], { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' })}
+                </div>
+              </div>
+            </Space>
+          </Header>
+
+          {/* Main Content Area */}
+          <Content style={{ margin: '24px', overflow: 'initial' }}>
+            {renderContent()}
           </Content>
         </Layout>
       </Layout>

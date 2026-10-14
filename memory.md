@@ -152,7 +152,39 @@ The billable test entity selected during billing. A Lab Test can represent a sin
 - **No Assumptions:** Always ask the user to clarify the exact domain logic, reasons, and workflows for each section rather than building with vague assumptions.
 - **UI Interaction Rule:** Clicking anywhere outside menus/panels should collapse or navigate back intuitively without hunting for tiny back buttons.
 
-### 4.8 Future Phases
+### 4.8 Implemented Master Modules & Interactive Prototype Status (October 2026)
+- **Backend Architecture (`backend/`):**
+  - **Models:** `Department`, `LabTestParameter`, `LabTest`, `LabTestParameterLink`, `Doctor`.
+  - **Database Resilience:** Multi-driver support. Automatically connects to PostgreSQL on port 5432 if configured, with auto-database creation (`betterlabs`). Seamlessly falls back to local SQLite (`betterlab_dev.db`) during development if PostgreSQL password is not yet configured.
+  - **Seeding:** Auto-seeds 6 standard clinical departments and realistic test parameters/panels (FBS, SUG, CBC, LIPID, ELEC, URINE, THYROID) on empty database.
+  - **REST Endpoints:** CRUD for `/api/departments`, `/api/parameters`, `/api/tests`.
+- **Frontend Architecture (`frontend/`):**
+  - **Test Parameters Master UI (`ParametersView.tsx`):**
+    - Master parameters table with search by parameter name and department filter.
+    - Add/Edit Modal matching user specification and legacy image `IMG-20261014-WA0028.jpg`:
+      - `Parameter` (name)
+      - `Rate` (₹ price)
+      - `Unit` (measurement)
+      - `Department` (dropdown)
+      - `Ref Range` (normal biological reference values)
+      - Save button & Close button.
+  - **Lab Tests & Profiles Master UI (`LabTestsView.tsx`):**
+    - Master lab tests table with search by code/name, department filter, and routine/special filter.
+    - Add/Edit Modal matching exact domain rules:
+      - `Test Code` (uppercase short code e.g. `SUG`, `CBC`)
+      - `Test Name` (full test or panel name)
+      - `Department` (dropdown)
+      - `Test Class` (`Routine test` [in-house] vs `Special test` [outsourced])
+      - `Hide TestName in Result` checkbox
+      - Parameter selection & dynamic multi-row table (showing each parameter with rate, unit, ref range)
+      - `Total Amount` auto-calculation (summing rates with discount override)
+      - Save button & Close button.
+  - **Security / RBAC:** Admin Mode / Staff Mode toggle in top header. When in Staff Mode, financial rates and totals are automatically masked (`₹ •••`).
+  - **Billing Quick-Search Preview (`BillingPreview.tsx`):**
+    - Dual autocomplete test selection by either `Test Code` or `Test Name`.
+    - Auto-populates test rates, displays panel parameter breakdowns, and calculates bill totals.
+
+### 4.9 Future Phases
 - **Phase 2:** Multi-PC LAN deployment, WhatsApp integration (sending PDF bills and reports), Digital Doctor Signature, Google Drive cloud backup.
 - **Phase 3:** Direct lab analyzer equipment integration (WiFi/Serial/ASTM/HL7).
 

@@ -10,35 +10,39 @@ This checklist tracks all phases and milestones for building **BetterLab**.
 - [x] Document project context, specifications, and architecture in `memory.md`
 - [x] Initialize project repository structure (`frontend/`, `backend/`, `scripts/`, `docs/`)
 - [x] Setup backend foundation (**Python 3.12+** + FastAPI + SQLAlchemy + Alembic + Pydantic v2)
-- [ ] Setup database configuration (PostgreSQL with auto-migration)
+- [x] Setup database configuration (PostgreSQL with auto-provisioning & resilient SQLite dev fallback)
 - [x] Setup frontend foundation (Vite + React + TypeScript + Ant Design with modern medical theme)
 - [x] Create modern, streamlined Lab Dashboard (pure diagnostic lab focus; eliminate legacy hospital clutter)
 - [ ] Setup 1-click desktop launcher script for staff (starts backend + frontend in app mode)
-- [ ] Create basic `.env.example`, `.gitignore`, and developer guide
+- [x] Create basic `.env`, `.gitignore`, and developer guide
 
 ---
 
 ## 🗄️ Phase 1: Database Schema & Master Data Management
-- [ ] **Collaborative Field Review:** Review essential fields per entity with user (omitting unused hospital bloat)
-- [ ] **Database Models:**
-  - [ ] Users & Roles (`User`, `Role`, `AuditLog`)
-  - [ ] Doctors (`Doctor`: name, specialization, contact, default referral flag)
+- [x] **Collaborative Field Review:** Clean parameters & test entities implemented per user instructions
+- [x] **Database Models:**
+  - [x] Departments (`Department`: name, description)
+  - [x] Test Parameters (`LabTestParameter`: parameter, rate, unit, department_id, ref_range)
+  - [x] Tests & Profiles (`LabTest`: test_code, test_name, department_id, test_class [Routine/Special], hide_test_name_in_result, total_amount)
+  - [x] Test-Parameter Links (`LabTestParameterLink`: lab_test_id, parameter_id, display_order)
+  - [x] Doctors (`Doctor`: name, qualification, hospital_clinic, phone, email, commission_percentage, is_active)
   - [ ] Patients (`Patient`: name, age, dob, gender, phone, address, created_at)
-  - [ ] Departments (`Department`: name)
-  - [ ] Test Parameters (`LabTestParameter`: parameter, rate, unit, department_id, ref_range)
-  - [ ] Tests & Profiles (`LabTest`: test_code, test_name, department_id, test_class [Routine/Special], hide_test_name_in_result, total_amount)
-  - [ ] Test-Parameter Links (`LabTestItem`: lab_test_id, parameter_id, sort_order)
   - [ ] Bills (`Bill`: bill_no, patient_id, doctor_id, total, discount, paid, due, payment_mode, created_at)
   - [ ] Bill Items (`BillItem`: bill_id, lab_test_id, price)
   - [ ] Test Results (`LabResult`: bill_id, test_id, parameter_id, value, is_abnormal, remarks)
   - [ ] Antibiotic Sensitivity (`CultureAntibioticResult`: bill_id, test_id, organism, antibiotic_name, sensitivity_pattern, zone_diameter)
   - [ ] Lab Settings (`LabSetting`: lab_name, address, phone, header_text, logo, license_nos)
+- [x] **Seed & Clinical Defaults:**
+  - [x] Standard clinical departments (Biochemistry, Hematology, Clinical Pathology, Microbiology, Serology, Hormones)
+  - [x] Real-world test parameters with units and reference ranges
+  - [x] Single and multi-parameter test panels (FBS, SUG, CBC, LIPID, ELEC, URINE, THYROID)
 - [ ] **Legacy Data Migration Utility:**
-  - [ ] Extract test names, parameters, units, and reference ranges from `TDC1.bak`
-  - [ ] Extract doctor directory from legacy data
-  - [ ] Seed script for instant default test library
-- [ ] **Master Data CRUD Screens (Frontend):**
-  - [ ] Test & Parameter Master (add/edit test, assign parameters, set normal ranges)
+  - [ ] Extract legacy parameters, test profiles, doctors, bills & results from `TDC1.bak`
+- [x] **Master Data CRUD Screens (Frontend):**
+  - [x] Test Parameters Master (Add/Edit modal with exact fields, delete, search, department filter)
+  - [x] Lab Tests & Profiles Master (Add/Edit modal with test code, name, department, routine/special, hide-name checkbox, parameter row adder, auto-calculated total amount)
+  - [x] Admin vs Staff View (Role-based toggle hiding financial amounts for non-admins)
+  - [x] Rapid Billing Search Preview (Type code or name to instantly select tests)
   - [ ] Doctor Master (manage referring doctors + default `"SELF"`)
   - [ ] Lab Profile & Settings (customize letterhead, logo, print margins)
 

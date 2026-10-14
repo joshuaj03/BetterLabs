@@ -59,3 +59,8 @@ Backup_files_from_existing_system/
 Screenshots_from_existing_system/
 ~$*.xlsx
 
+# Local Databases
+*.db
+*.sqlite3
+backend/betterlab_dev.db
+
