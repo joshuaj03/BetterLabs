@@ -8,11 +8,11 @@ This checklist tracks all phases and milestones for building **BetterLab**.
 - [x] Create core Git branches (`master`, `main`, `develop`, `feature/v1`)
 - [x] Analyze legacy backup (`TDC1.bak`) and extract database schema & metadata
 - [x] Document project context, specifications, and architecture in `memory.md`
-- [ ] Initialize project repository structure (`frontend/`, `backend/`, `scripts/`, `docs/`)
-- [ ] Setup backend foundation (**Python 3.12+** + FastAPI + SQLAlchemy + Alembic + Pydantic v2)
+- [x] Initialize project repository structure (`frontend/`, `backend/`, `scripts/`, `docs/`)
+- [x] Setup backend foundation (**Python 3.12+** + FastAPI + SQLAlchemy + Alembic + Pydantic v2)
 - [ ] Setup database configuration (PostgreSQL with auto-migration)
-- [ ] Setup frontend foundation (Vite + React + TypeScript + Ant Design with modern medical theme)
-- [ ] Create modern, streamlined Lab Dashboard (pure diagnostic lab focus; eliminate legacy hospital clutter)
+- [x] Setup frontend foundation (Vite + React + TypeScript + Ant Design with modern medical theme)
+- [x] Create modern, streamlined Lab Dashboard (pure diagnostic lab focus; eliminate legacy hospital clutter)
 - [ ] Setup 1-click desktop launcher script for staff (starts backend + frontend in app mode)
 - [ ] Create basic `.env.example`, `.gitignore`, and developer guide
 
