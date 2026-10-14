@@ -87,10 +87,38 @@
 - Payment Modes: Cash, UPI, Card, Partial payments (tracking outstanding balance).
 - Printing: Bill slip printed on half-A4 or custom slip size (non-thermal).
 
-### 4.3 Test & Parameter Management
-- **Test Parameters:** Individual test parameters with Unit, Normal/Reference Ranges (age/gender specific if applicable), Default Methods.
-- **Tests / Profiles:** A test can be a single parameter or a collection/battery of parameters (e.g. Complete Blood Count / CBC, Lipid Profile, Liver Function Test / LFT).
-- **Classification:** Routine tests (in-house) vs. Special tests (outsourced to external labs).
+### 4.3 Test & Parameter Management (Strict Schema)
+
+#### 1. Lab Test Parameter (`LabTestParameter`)
+The atomic test measurement unit. **Only the following fields are kept (all other legacy hospital fields removed):**
+- `Parameter`: Full name of the individual parameter (e.g. `FBS`, `PPBS`, `Sodium`, `Serum Bilirubin Total`, `Hemoglobin`).
+- `Rate`: Default price/rate for this individual parameter (₹).
+- `Unit`: Unit of measurement (e.g. `mg/dl`, `U/L`, `gm/dl`, `%`).
+- `Department`: Dropdown list (e.g. `Biochemistry`, `Hematology`, `Clinical Pathology`, `Microbiology`).
+- `Ref Range`: Multiline/text containing reference normal ranges (e.g. `70-110`, `Upto 1.0`, `Adult: 25-147`).
+- Action: Save and Close.
+
+#### 2. Lab Tests (`LabTest`)
+The billable test entity selected during billing. A Lab Test can represent a single parameter OR a group/battery of related parameters.
+- `Test Code`: Short mnemonic code used for rapid typing and search (e.g. `NA` for Sodium, `TG` for Triglycerides, `SUG` for Sugar, `LFT` for Liver Function Test).
+- `Test Name`: Full name of the test or profile (e.g. `Sodium`, `Triglycerides`, `Sugar (FBS + PPBS)`, `Liver Function Test`).
+- `Department`: Dropdown list.
+- `Test Class`: Dropdown with exactly two options:
+  - `Routine test` (performed in-house)
+  - `Special test` (outsourced to external lab)
+- `Hide TestName in Result`: Checkbox. If checked, only the test code and parameter rows appear in the printed result (hiding the parent test name heading).
+- `Parameters Table`: Multi-row table of linked parameters:
+  - Each row selects a `Parameter` from a dropdown populated from `LabTestParameter`.
+  - Auto-populates `Rate`, `Unit`, and `Ref Range`.
+- `Total Amount`: Auto-calculated sum of the rates of all included parameters (or custom test price).
+- Action: Save and Close.
+
+#### 3. Real-World Billing & Result Linkage:
+- **Billing:** Receptionist types either `Test Code` (e.g. `SUG`, `TG`) OR `Test Name` (e.g. `Sugar`), selects from the dropdown, and it adds the `LabTest` to the bill.
+- **Results:** The bill's `LabTest`s are expanded in the Result Entry screen to display their constituent `TestParameter` rows for value entry.
+- **Printing:**
+  - If `Hide TestName in Result` is unchecked: Prints the Test Name header (e.g. `LIVER FUNCTION TEST`) with its parameters underneath.
+  - If checked: Prints only the code / parameter rows directly without the test heading.
 
 ### 4.4 Result Entry & Printing
 - Result entry form dynamically structured for the tests on the bill.
