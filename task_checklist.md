@@ -99,22 +99,27 @@ This checklist tracks all phases and milestones for building **BetterLab**.
 ---
 
 ## 📊 Phase 5: Analytics & Business Reports
-- [ ] **Lab Bill Summary Report:**
+- [ ] **Financial Privacy Guard:** Enforce that all amount/financial figures are strictly restricted to Admin users
+- [ ] **Lab Bill Summary Report (Admin Only):**
   - [ ] Date-range filtered collection summary (Total Billed, Total Collected, Total Due)
   - [ ] Payment mode breakdown (Cash vs UPI vs Card)
   - [ ] Export to Excel and PDF
-- [ ] **Lab Bill Details Report:**
-  - [ ] Itemized report with bill items and tests
+- [ ] **Lab Bill Details Report (Admin Only):**
+  - [ ] Itemized report with bill items, tests, and amounts
   - [ ] Export to Excel and PDF
 - [ ] **Lab Test-wise Report:**
-  - [ ] Test frequency and revenue summary
+  - [ ] Test frequency and volume summary
+  - [ ] Revenue breakdown (Admin only)
   - [ ] Breakdown by Routine (In-house) vs Special (External)
   - [ ] Filter by specific test
 - [ ] **Doctor-wise Report:**
-  - [ ] Number of patients and referral revenue per doctor (split by Routine vs Special)
+  - [ ] Number of patients per doctor
+  - [ ] Referral revenue per doctor (split by Routine vs Special) (Admin only)
   - [ ] Export to Excel and PDF
-- [ ] **Patient Test History Filter:**
-  - [ ] Longitudinal report showing patient tests over time
+- [ ] **Patient-wise Filter & History Report (All Roles):**
+  - [ ] Search and filter reports by Patient Name, Patient ID, or Phone
+  - [ ] Comprehensive patient visit and test history over time
+  - [ ] Export to Excel and PDF
 
 ---
 

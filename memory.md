@@ -105,19 +105,26 @@
 
 ### 4.5 Reporting & Analytics
 - All reports support custom **Date Filters** (From Date - To Date):
-  1. **Lab Bill Summary:** High-level summary of bills, total amounts, discounts, net collection, payment mode breakdown.
-  2. **Lab Bill Details:** Comprehensive bill report including individual tests conducted and itemized amounts.
+  1. **Lab Bill Summary:** High-level summary of bills, total amounts, discounts, net collection, payment mode breakdown (Admin only).
+  2. **Lab Bill Details:** Comprehensive bill report including individual tests conducted and itemized amounts (Admin only).
   3. **Lab Test-wise Report:** Count and revenue grouped by test, filtered by Routine vs Special.
-  4. **Doctor-wise Report:** Patient count and referral revenue generated per doctor.
-  5. **Patient Test History:** Search and filter by patient to view longitudinal test history over time.
+  4. **Doctor-wise Report:** Patient count and referral revenue generated per doctor (Admin only).
+  5. **Patient-wise Report & History:** Search and filter by patient to view all bills, tests conducted, and longitudinal clinical test history over time.
 - All reports printable and exportable to **Excel** and **PDF**.
 
-### 4.6 Security & Administration
+### 4.6 Security & Role-Based Access Control (RBAC)
 - Login authentication with username and password.
-- Roles: Administrator, Receptionist, Technician (flexible permissions).
-- Complete Audit Logging: System tracks all billing, editing, result modifications, and deletions.
+- **Financial Amount Privacy Rule:**
+  - **Amount / Financial information (total revenue, collections, billing amounts, prices, financial summaries) is visible ONLY to Administrators.**
+  - Non-admin staff (Receptionist, Technician) can register patients, select requested tests, enter test results, and generate reports without seeing sensitive lab revenue/financial analytics.
+- Complete Audit Logging: System tracks all billing, editing, result modifications, and deletions with user and timestamp.
 
-### 4.7 Future Phases
+### 4.7 Development & Interaction Guidelines
+- **Backend First:** Fully implement and verify database schemas, business rules, services, calculations, and REST APIs before building the frontend screens.
+- **No Assumptions:** Always ask the user to clarify the exact domain logic, reasons, and workflows for each section rather than building with vague assumptions.
+- **UI Interaction Rule:** Clicking anywhere outside menus/panels should collapse or navigate back intuitively without hunting for tiny back buttons.
+
+### 4.8 Future Phases
 - **Phase 2:** Multi-PC LAN deployment, WhatsApp integration (sending PDF bills and reports), Digital Doctor Signature, Google Drive cloud backup.
 - **Phase 3:** Direct lab analyzer equipment integration (WiFi/Serial/ASTM/HL7).
 
