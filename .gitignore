@@ -39,3 +39,23 @@ pnpm-debug.log*
 Thumbs.db
 [Dd]esktop.ini
 .DS_Store
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+ENV/
+
+# Large legacy backup dumps
+*.bac
+*.bak
+*.zip
+Backup_files_from_existing_system/
+Screenshots_from_existing_system/
+~$*.xlsx
+
