@@ -157,3 +157,193 @@ export const updateDoctor = async (
 export const deleteDoctor = async (id: number): Promise<void> => {
   await apiClient.delete(`/doctors/${id}`);
 };
+
+// Patient & Billing API
+export interface Patient {
+  id: number;
+  name: string;
+  age_years: number;
+  age_months: number;
+  age_days: number;
+  age_display: string;
+  gender: string;
+  phone?: string;
+  address?: string;
+  created_at?: string;
+}
+
+export interface BillItem {
+  id: number;
+  lab_test_id: number;
+  test_code: string;
+  test_name: string;
+  test_class: string;
+  rate: number;
+}
+
+export interface Bill {
+  id: number;
+  bill_no: number;
+  patient_id: number;
+  patient?: Patient;
+  doctor_id: number;
+  doctor_name: string;
+  sub_total: number;
+  discount: number;
+  total_amount: number;
+  paid_amount: number;
+  due_amount: number;
+  payment_mode: string;
+  status: string;
+  is_cancelled: boolean;
+  cancellation_reason?: string;
+  is_locked: boolean;
+  items: BillItem[];
+  created_at: string;
+  updated_at?: string;
+}
+
+export const getNextBillNumber = async (): Promise<{ next_bill_no: number }> => {
+  const res = await apiClient.get<{ next_bill_no: number }>('/bills/next-number');
+  return res.data;
+};
+
+export const getBills = async (params?: {
+  search?: string;
+  status?: string;
+  include_cancelled?: boolean;
+  limit?: number;
+  offset?: number;
+}): Promise<Bill[]> => {
+  const res = await apiClient.get<Bill[]>('/bills', { params });
+  return res.data;
+};
+
+export const getBill = async (id: number): Promise<Bill> => {
+  const res = await apiClient.get<Bill>(`/bills/${id}`);
+  return res.data;
+};
+
+export const createBill = async (data: {
+  patient?: {
+    name: string;
+    age_years: number;
+    age_months: number;
+    age_days: number;
+    gender: string;
+    phone?: string;
+    address?: string;
+  };
+  patient_id?: number;
+  doctor_id: number;
+  items: { lab_test_id: number; rate: number }[];
+  discount: number;
+  paid_amount: number;
+  payment_mode: string;
+  user_name?: string;
+}): Promise<Bill> => {
+  const res = await apiClient.post<Bill>('/bills', data);
+  return res.data;
+};
+
+export const cancelBill = async (id: number, data: { reason: string; user_name?: string }): Promise<Bill> => {
+  const res = await apiClient.post<Bill>(`/bills/${id}/cancel`, data);
+  return res.data;
+};
+
+export const deleteBill = async (id: number, user_name?: string): Promise<{ status: string; message: string }> => {
+  const res = await apiClient.delete<{ status: string; message: string }>(`/bills/${id}`, {
+    params: { user_name },
+  });
+  return res.data;
+};
+
+// Result API
+export interface LabResultItem {
+  id: number;
+  lab_test_id: number;
+  test_name?: string;
+  parameter_id: number;
+  parameter_name: string;
+  unit: string;
+  ref_range: string;
+  result_value: string;
+  is_abnormal: boolean;
+  remarks: string;
+}
+
+export interface LabResult {
+  id: number;
+  bill_id: number;
+  bill_no: number;
+  patient?: Patient;
+  doctor_name?: string;
+  status: string;
+  is_locked: boolean;
+  printed_at?: string;
+  printed_by?: string;
+  notes?: string;
+  items: LabResultItem[];
+  created_at?: string;
+}
+
+export const getResultForBill = async (billId: number): Promise<LabResult> => {
+  const res = await apiClient.get<LabResult>(`/results/bill/${billId}`);
+  return res.data;
+};
+
+export const saveResult = async (
+  billId: number,
+  data: {
+    items: {
+      parameter_id: number;
+      result_value: string;
+      is_abnormal: boolean;
+      remarks?: string;
+    }[];
+    notes?: string;
+    status?: string;
+    user_name?: string;
+    force_override?: boolean;
+  }
+): Promise<LabResult> => {
+  const res = await apiClient.post<LabResult>(`/results/bill/${billId}`, data);
+  return res.data;
+};
+
+export const printResult = async (resultId: number, user_name?: string): Promise<LabResult> => {
+  const res = await apiClient.post<LabResult>(`/results/${resultId}/print`, null, {
+    params: { user_name },
+  });
+  return res.data;
+};
+
+export const deleteResult = async (resultId: number, user_name?: string): Promise<{ status: string; message: string }> => {
+  const res = await apiClient.delete<{ status: string; message: string }>(`/results/${resultId}`, {
+    params: { user_name },
+  });
+  return res.data;
+};
+
+// Audit Log API
+export interface AuditLog {
+  id: number;
+  entity_type: string;
+  entity_id: number;
+  action: string;
+  user_name: string;
+  details: string;
+  old_data?: string;
+  new_data?: string;
+  timestamp: string;
+}
+
+export const getAuditLogs = async (params?: {
+  entity_type?: string;
+  entity_id?: number;
+  action?: string;
+  limit?: number;
+}): Promise<AuditLog[]> => {
+  const res = await apiClient.get<AuditLog[]>('/audit', { params });
+  return res.data;
+};

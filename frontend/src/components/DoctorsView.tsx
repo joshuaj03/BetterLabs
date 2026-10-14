@@ -33,7 +33,7 @@ import {
   deleteDoctor,
 } from '../api/client';
 
-const { Title, Text } = Typography;
+const { Text } = Typography;
 
 export const DoctorsView: React.FC = () => {
   const [doctors, setDoctors] = useState<Doctor[]>([]);

@@ -1,0 +1,64 @@
+"""Pydantic schemas for Laboratory Results.
+
+Handles result entry, parameter findings, abnormal flags, print lock tracking,
+and result modification audit requirements.
+"""
+
+from typing import List, Optional
+from datetime import datetime
+from pydantic import BaseModel, Field
+from app.schemas.patient import PatientOut
+
+
+class LabResultItemUpdate(BaseModel):
+    """Schema for recording a single parameter observation."""
+    parameter_id: int = Field(..., description="ID of the parameter")
+    result_value: str = Field(..., description="Observed result value (e.g. '98', 'Negative')")
+    is_abnormal: bool = Field(default=False, description="Flag if value falls outside reference range")
+    remarks: Optional[str] = Field(default="", description="Technician remark or comment")
+
+
+class LabResultSaveRequest(BaseModel):
+    """Schema for saving, updating, or completing test results."""
+    items: List[LabResultItemUpdate] = Field(..., description="List of parameter findings")
+    notes: Optional[str] = Field(default="", description="Overall report notes")
+    status: str = Field(default="Completed", description="'Draft' or 'Completed'")
+    user_name: str = Field(default="Staff", description="Technician or pathologist user")
+    force_override: bool = Field(default=False, description="True if modifying an already printed/locked report")
+
+
+class LabResultItemOut(BaseModel):
+    """Schema for returning parameter result rows."""
+    id: int
+    lab_test_id: int
+    test_name: Optional[str] = ""
+    parameter_id: int
+    parameter_name: str
+    unit: str
+    ref_range: str
+    result_value: str
+    is_abnormal: bool
+    remarks: str
+
+    class Config:
+        from_attributes = True
+
+
+class LabResultOut(BaseModel):
+    """Schema for diagnostic laboratory result response."""
+    id: int
+    bill_id: int
+    bill_no: int
+    patient: Optional[PatientOut] = None
+    doctor_name: Optional[str] = ""
+    status: str
+    is_locked: bool
+    printed_at: Optional[datetime] = None
+    printed_by: Optional[str] = None
+    notes: Optional[str] = None
+    items: List[LabResultItemOut] = []
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True

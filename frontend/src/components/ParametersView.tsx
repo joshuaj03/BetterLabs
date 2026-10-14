@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Card,
   Table,
@@ -24,7 +24,6 @@ import {
   DeleteOutlined,
   ReloadOutlined,
   ExperimentOutlined,
-  DollarOutlined,
 } from '@ant-design/icons';
 import type {
   LabTestParameter,
@@ -38,7 +37,7 @@ import {
   getDepartments,
 } from '../api/client';
 
-const { Title, Text } = Typography;
+const { Text } = Typography;
 const { TextArea } = Input;
 
 interface ParametersViewProps {

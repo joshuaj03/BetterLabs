@@ -1,0 +1,198 @@
+"""Diagnostic result service for BetterLab.
+
+Handles result entry, template generation from billed tests, abnormal clinical flagging,
+print-locking enforcement, and full audit logging of result amendments.
+"""
+
+import logging
+import json
+from datetime import datetime, timezone
+from sqlalchemy.orm import Session
+from fastapi import HTTPException, status
+
+from app.models.bill import Bill
+from app.models.result import LabResult, LabResultItem
+from app.models.lab_test import LabTest
+from app.models.audit_log import AuditLog
+from app.schemas.result import LabResultSaveRequest
+
+logger = logging.getLogger("betterlab.results")
+
+
+def get_or_create_result_for_bill(db: Session, bill_id: int) -> LabResult:
+    """Fetch existing result for a bill, or automatically assemble a blank template
+    containing all parameters linked to the billed tests.
+    """
+    bill = db.query(Bill).filter(Bill.id == bill_id).first()
+    if not bill:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Bill not found.")
+
+    if bill.is_cancelled:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot enter results for a cancelled bill.")
+
+    result = db.query(LabResult).filter(LabResult.bill_id == bill_id).first()
+    if result:
+        return result
+
+    # Assemble result template from bill items and their parameters
+    new_result = LabResult(
+        bill_id=bill.id,
+        patient_id=bill.patient_id,
+        status="Draft",
+        is_locked=False,
+        notes="",
+    )
+    db.add(new_result)
+    db.flush()
+
+    # Iterate through billed tests and add parameters
+    added_param_ids = set()
+    for bill_item in bill.items:
+        test = db.query(LabTest).filter(LabTest.id == bill_item.lab_test_id).first()
+        if not test:
+            continue
+        for link in test.parameter_links:
+            param = link.parameter
+            if not param or param.id in added_param_ids:
+                continue
+            added_param_ids.add(param.id)
+            result_item = LabResultItem(
+                result_id=new_result.id,
+                lab_test_id=test.id,
+                parameter_id=param.id,
+                parameter_name=param.parameter,
+                unit=param.unit or "",
+                ref_range=param.ref_range or "",
+                result_value="",
+                is_abnormal=False,
+                remarks="",
+            )
+            db.add(result_item)
+
+    db.commit()
+    db.refresh(new_result)
+    return new_result
+
+
+def save_result_data(db: Session, bill_id: int, data: LabResultSaveRequest) -> LabResult:
+    """Save or update test observations with abnormal flags, print-lock verification,
+    and audit trail tracking.
+    """
+    result = db.query(LabResult).filter(LabResult.bill_id == bill_id).first()
+    if not result:
+        result = get_or_create_result_for_bill(db, bill_id)
+
+    # Check print lock rule
+    if result.is_locked and not data.force_override:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "This result report has already been printed/generated and is locked against modifications. "
+                "To amend it, check 'Confirm Amendment' with caution."
+            ),
+        )
+
+    # Capture old state for audit
+    old_state = {
+        item.parameter_name: {"value": item.result_value, "abnormal": item.is_abnormal}
+        for item in result.items
+    }
+
+    # Map update values
+    items_map = {item.parameter_id: item for item in result.items}
+    for update_item in data.items:
+        existing_item = items_map.get(update_item.parameter_id)
+        if existing_item:
+            existing_item.result_value = update_item.result_value.strip()
+            existing_item.is_abnormal = update_item.is_abnormal
+            if update_item.remarks is not None:
+                existing_item.remarks = update_item.remarks.strip()
+
+    if data.notes is not None:
+        result.notes = data.notes.strip()
+
+    result.status = data.status
+
+    # Lock the parent bill so tests cannot be altered
+    bill = db.query(Bill).filter(Bill.id == bill_id).first()
+    if bill:
+        bill.is_locked = True
+
+    new_state = {
+        item.parameter_name: {"value": item.result_value, "abnormal": item.is_abnormal}
+        for item in result.items
+    }
+
+    # Record Audit Log
+    log_action = "UPDATE" if result.is_locked else "SAVE"
+    db.add(AuditLog(
+        entity_type="Result",
+        entity_id=result.id,
+        action=log_action,
+        user_name=data.user_name,
+        details=f"{'Amended' if result.is_locked else 'Saved'} test results for Bill #{bill.bill_no if bill else bill_id}.",
+        old_data=json.dumps(old_state),
+        new_data=json.dumps(new_state),
+        timestamp=datetime.now(timezone.utc),
+    ))
+
+    db.commit()
+    db.refresh(result)
+    return result
+
+
+def mark_result_as_printed(db: Session, result_id: int, user_name: str = "Staff") -> LabResult:
+    """Lock the result upon printing or PDF generation."""
+    result = db.query(LabResult).filter(LabResult.id == result_id).first()
+    if not result:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Result report not found.")
+
+    result.status = "Printed"
+    result.is_locked = True
+    result.printed_at = datetime.now(timezone.utc)
+    result.printed_by = user_name
+
+    bill = db.query(Bill).filter(Bill.id == result.bill_id).first()
+    if bill:
+        bill.is_locked = True
+
+    db.add(AuditLog(
+        entity_type="Result",
+        entity_id=result.id,
+        action="PRINT",
+        user_name=user_name,
+        details=f"Printed and locked official test report for Bill #{bill.bill_no if bill else result.bill_id}.",
+        timestamp=datetime.now(timezone.utc),
+    ))
+
+    db.commit()
+    db.refresh(result)
+    return result
+
+
+def delete_result_report(db: Session, result_id: int, user_name: str = "Staff") -> dict:
+    """Delete a result report. Unlocks the parent bill so it can be edited if needed."""
+    result = db.query(LabResult).filter(LabResult.id == result_id).first()
+    if not result:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Result report not found.")
+
+    bill_id = result.bill_id
+    bill = db.query(Bill).filter(Bill.id == bill_id).first()
+
+    db.add(AuditLog(
+        entity_type="Result",
+        entity_id=result_id,
+        action="DELETE",
+        user_name=user_name,
+        details=f"Deleted result report for Bill #{bill.bill_no if bill else bill_id}. Bill unlocked for edits.",
+        timestamp=datetime.now(timezone.utc),
+    ))
+
+    db.delete(result)
+
+    # Unlock the bill
+    if bill:
+        bill.is_locked = False
+
+    db.commit()
+    return {"status": "success", "message": f"Result report deleted. Bill #{bill.bill_no if bill else bill_id} unlocked."}

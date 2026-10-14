@@ -1,0 +1,209 @@
+"""Comprehensive test suite for Billing, Sequential Numbering, Cancellation vs. Deletion,
+Result Entry, Print-Locking, and Audit Trail.
+"""
+
+import uuid
+import pytest
+from fastapi.testclient import TestClient
+from app.main import app
+
+
+@pytest.fixture(scope="module")
+def client():
+    """Create a TestClient with application lifespan active."""
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+def get_default_setup_data(client):
+    """Fetch active doctor and test for billing tests."""
+    docs = client.get("/api/doctors").json()
+    self_doc = next(d for d in docs if d["name"].upper() == "SELF")
+
+    tests = client.get("/api/tests").json()
+    assert len(tests) > 0
+    return self_doc, tests[0]
+
+
+def test_bill_creation_with_newborn_age(client):
+    """Verify creating a bill for a newborn with days/months age notation."""
+    doc, test = get_default_setup_data(client)
+
+    payload = {
+        "patient": {
+            "name": "BABY OF SNEHA",
+            "age_years": 0,
+            "age_months": 0,
+            "age_days": 12,
+            "gender": "Female",
+            "phone": "9895000001",
+        },
+        "doctor_id": doc["id"],
+        "items": [{"lab_test_id": test["id"], "rate": test["total_amount"]}],
+        "discount": 0.0,
+        "paid_amount": test["total_amount"],
+        "payment_mode": "UPI (GPay/PhonePe)",
+        "user_name": "Receptionist",
+    }
+
+    response = client.post("/api/bills", json=payload)
+    assert response.status_code == 201
+    bill = response.json()
+
+    assert bill["bill_no"] > 20000000
+    assert bill["patient"]["name"] == "BABY OF SNEHA"
+    assert "12 D" in bill["patient"]["age_display"]
+    assert bill["status"] == "Paid"
+    assert bill["due_amount"] == 0.0
+    assert not bill["is_cancelled"]
+    assert not bill["is_locked"]
+
+
+def test_cancellation_vs_deletion_rules(client):
+    """Verify that intermediate bills cannot be deleted (must be cancelled),
+    while the latest bill of the sequence can be safely deleted.
+    """
+    doc, test = get_default_setup_data(client)
+
+    # 1. Create Bill A
+    res_a = client.post("/api/bills", json={
+        "patient": {"name": "PATIENT A", "age_years": 45, "gender": "Male"},
+        "doctor_id": doc["id"],
+        "items": [{"lab_test_id": test["id"], "rate": 100.0}],
+        "paid_amount": 100.0,
+        "payment_mode": "Cash",
+    })
+    bill_a = res_a.json()
+
+    # 2. Create Bill B (subsequent bill)
+    res_b = client.post("/api/bills", json={
+        "patient": {"name": "PATIENT B", "age_years": 30, "gender": "Female"},
+        "doctor_id": doc["id"],
+        "items": [{"lab_test_id": test["id"], "rate": 100.0}],
+        "paid_amount": 100.0,
+        "payment_mode": "Cash",
+    })
+    bill_b = res_b.json()
+    assert bill_b["bill_no"] > bill_a["bill_no"]
+
+    # 3. Attempting to hard-delete intermediate Bill A must FAIL to prevent sequence gap
+    del_a_res = client.delete(f"/api/bills/{bill_a['id']}")
+    assert del_a_res.status_code == 400
+    assert "cannot be hard-deleted" in del_a_res.json()["detail"]
+    assert "Cancel Bill" in del_a_res.json()["detail"]
+
+    # 4. Cancelling Bill A must SUCCEED, zeroing financial values while keeping sequence intact
+    cancel_res = client.post(f"/api/bills/{bill_a['id']}/cancel", json={
+        "reason": "Patient requested cancellation before sample collection",
+        "user_name": "Admin",
+    })
+    assert cancel_res.status_code == 200
+    cancelled_bill = cancel_res.json()
+    assert cancelled_bill["is_cancelled"] is True
+    assert cancelled_bill["status"] == "Cancelled"
+    assert cancelled_bill["total_amount"] == 0.0
+
+    # 5. Bill B is the latest bill, so deleting Bill B directly must SUCCEED
+    del_b_res = client.delete(f"/api/bills/{bill_b['id']}?user_name=Admin")
+    assert del_b_res.status_code == 200
+    assert "successfully deleted" in del_b_res.json()["message"]
+
+
+def test_result_flow_and_lock_rules(client):
+    """Verify result entry, abnormal flagging, print locking, and bill-lock enforcement."""
+    doc, test = get_default_setup_data(client)
+
+    # 1. Create a fresh bill
+    bill_res = client.post("/api/bills", json={
+        "patient": {"name": "ROHIT SHARMA", "age_years": 36, "gender": "Male"},
+        "doctor_id": doc["id"],
+        "items": [{"lab_test_id": test["id"], "rate": test["total_amount"]}],
+        "paid_amount": test["total_amount"],
+        "payment_mode": "Card",
+    })
+    bill = bill_res.json()
+    bill_id = bill["id"]
+
+    # 2. Get result template for this bill
+    tmpl_res = client.get(f"/api/results/bill/{bill_id}")
+    assert tmpl_res.status_code == 200
+    result_data = tmpl_res.json()
+    assert result_data["bill_id"] == bill_id
+    assert len(result_data["items"]) > 0
+
+    # 3. Save observations with an abnormal flag
+    first_param = result_data["items"][0]
+    save_payload = {
+        "items": [
+            {
+                "parameter_id": first_param["parameter_id"],
+                "result_value": "185",
+                "is_abnormal": True,
+                "remarks": "High value detected",
+            }
+        ],
+        "notes": "Patient fasting overnight 12h.",
+        "status": "Completed",
+        "user_name": "Technician Maya",
+    }
+    save_res = client.post(f"/api/results/bill/{bill_id}", json=save_payload)
+    assert save_res.status_code == 200
+    saved_result = save_res.json()
+    assert saved_result["status"] == "Completed"
+    saved_param = next(p for p in saved_result["items"] if p["parameter_id"] == first_param["parameter_id"])
+    assert saved_param["result_value"] == "185"
+    assert saved_param["is_abnormal"] is True
+
+    # 4. Bill must now be locked against deletion or cancellation because results exist
+    bill_check = client.get(f"/api/bills/{bill_id}").json()
+    assert bill_check["is_locked"] is True
+
+    cancel_attempt = client.post(f"/api/bills/{bill_id}/cancel", json={
+        "reason": "Test cancel",
+        "user_name": "Staff",
+    })
+    assert cancel_attempt.status_code == 400
+    assert "test results have already been generated" in cancel_attempt.json()["detail"]
+
+    # 5. Print the result report -> locks the result
+    print_res = client.post(f"/api/results/{saved_result['id']}/print?user_name=Dr.Pathologist")
+    assert print_res.status_code == 200
+    printed_result = print_res.json()
+    assert printed_result["status"] == "Printed"
+    assert printed_result["is_locked"] is True
+
+    # 6. Attempting to edit a locked result without force_override must fail
+    edit_attempt = client.post(f"/api/results/bill/{bill_id}", json={
+        "items": [{"parameter_id": first_param["parameter_id"], "result_value": "180", "is_abnormal": True}],
+        "force_override": False,
+        "user_name": "Staff",
+    })
+    assert edit_attempt.status_code == 400
+    assert "locked against modifications" in edit_attempt.json()["detail"]
+
+    # 7. Editing with force_override=True succeeds with audit trail
+    override_edit = client.post(f"/api/results/bill/{bill_id}", json={
+        "items": [{"parameter_id": first_param["parameter_id"], "result_value": "182", "is_abnormal": True}],
+        "force_override": True,
+        "user_name": "Staff With Warning",
+    })
+    assert override_edit.status_code == 200
+    override_param = next(p for p in override_edit.json()["items"] if p["parameter_id"] == first_param["parameter_id"])
+    assert override_param["result_value"] == "182"
+
+    # 8. Deleting the result report unlocks the parent bill
+    del_result = client.delete(f"/api/results/{saved_result['id']}?user_name=Admin")
+    assert del_result.status_code == 200
+
+    unlocked_bill = client.get(f"/api/bills/{bill_id}").json()
+    assert unlocked_bill["is_locked"] is False
+
+
+def test_activity_monitor_audit_logs(client):
+    """Verify that operations are accurately tracked in the Activity Monitor."""
+    audit_res = client.get("/api/audit?limit=10")
+    assert audit_res.status_code == 200
+    logs = audit_res.json()
+    assert len(logs) > 0
+    actions = [log["action"] for log in logs]
+    assert any(a in ["CREATE", "CANCEL", "SAVE", "PRINT"] for a in actions)

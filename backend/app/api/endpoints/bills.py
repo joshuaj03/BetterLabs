@@ -1,0 +1,104 @@
+"""Bill API endpoints for BetterLab.
+
+Handles patient billing, rapid checkout, sequential bill numbering, cancellation,
+and integrity-protected deletions.
+"""
+
+import logging
+from typing import List, Optional
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy.orm import Session
+from sqlalchemy import desc
+
+from app.db.session import get_db
+from app.models.bill import Bill
+from app.schemas.bill import BillOut, BillCreate, BillCancelRequest
+from app.services.bill_service import (
+    create_new_bill,
+    cancel_bill,
+    delete_bill,
+    get_next_bill_number,
+)
+
+logger = logging.getLogger("betterlab.billing")
+router = APIRouter()
+
+
+@router.get("/next-number")
+def get_next_number_preview(db: Session = Depends(get_db)) -> dict:
+    """Preview the next sequential bill number for reception billing display."""
+    next_num = get_next_bill_number(db)
+    return {"next_bill_no": next_num}
+
+
+@router.get("", response_model=List[BillOut])
+def get_bills(
+    search: Optional[str] = Query(None, description="Search by bill number, patient name, or phone"),
+    status: Optional[str] = Query(None, description="Filter by status ('Paid', 'Partial', 'Due', 'Cancelled')"),
+    include_cancelled: bool = Query(True, description="Include cancelled bills"),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+) -> List[Bill]:
+    """Retrieve laboratory bills with search, status filtering, and pagination."""
+    query = db.query(Bill)
+
+    if not include_cancelled:
+        query = query.filter(Bill.is_cancelled == False)
+
+    if status:
+        query = query.filter(Bill.status == status)
+
+    if search:
+        search_fmt = f"%{search.strip()}%"
+        # Check if search is numeric for bill_no matching
+        if search.strip().isdigit():
+            query = query.filter(
+                (Bill.bill_no == int(search.strip()))
+                | (Bill.patient.has(name=search_fmt))
+                | (Bill.patient.has(phone=search_fmt))
+            )
+        else:
+            query = query.filter(
+                (Bill.patient.has(name=search_fmt))
+                | (Bill.doctor_name.ilike(search_fmt))
+                | (Bill.patient.has(phone=search_fmt))
+            )
+
+    bills = query.order_by(desc(Bill.bill_no)).offset(offset).limit(limit).all()
+    return bills
+
+
+@router.get("/{bill_id}", response_model=BillOut)
+def get_bill(bill_id: int, db: Session = Depends(get_db)) -> Bill:
+    """Retrieve full bill details, line items, and patient demographics."""
+    bill = db.query(Bill).filter(Bill.id == bill_id).first()
+    if not bill:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Bill not found.")
+    return bill
+
+
+@router.post("", response_model=BillOut, status_code=status.HTTP_201_CREATED)
+def create_bill(data: BillCreate, db: Session = Depends(get_db)) -> Bill:
+    """Generate a new patient bill with automatic sequence assignment and audit trail."""
+    return create_new_bill(db, data)
+
+
+@router.post("/{bill_id}/cancel", response_model=BillOut)
+def cancel_bill_endpoint(
+    bill_id: int,
+    data: BillCancelRequest,
+    db: Session = Depends(get_db),
+) -> Bill:
+    """Cancel an intermediate bill while preserving the sequential number audit trail."""
+    return cancel_bill(db, bill_id, data)
+
+
+@router.delete("/{bill_id}")
+def delete_bill_endpoint(
+    bill_id: int,
+    user_name: str = Query("Staff", description="User performing deletion"),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Permanently delete a bill only if it is the latest of the current annual sequence."""
+    return delete_bill(db, bill_id, user_name)

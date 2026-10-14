@@ -13,11 +13,9 @@ import {
   Divider,
   Statistic,
   message,
-  Tooltip,
 } from 'antd';
 import {
   FileTextOutlined,
-  SearchOutlined,
   PlusOutlined,
   DeleteOutlined,
   PrinterOutlined,
@@ -28,7 +26,7 @@ import {
 import type { LabTest, Doctor } from '../api/client';
 import { getLabTests, getDoctors } from '../api/client';
 
-const { Title, Text } = Typography;
+const { Text } = Typography;
 
 interface BillItem {
   key: string;

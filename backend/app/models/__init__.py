@@ -1,7 +1,16 @@
+"""Database models package for BetterLab.
+
+Exports all SQLAlchemy domain entities.
+"""
+
 from app.models.department import Department
 from app.models.test_parameter import LabTestParameter
 from app.models.lab_test import LabTest, LabTestParameterLink
 from app.models.doctor import Doctor
+from app.models.patient import Patient
+from app.models.bill import Bill, BillItem
+from app.models.result import LabResult, LabResultItem
+from app.models.audit_log import AuditLog
 
 __all__ = [
     "Department",
@@ -9,4 +18,10 @@ __all__ = [
     "LabTest",
     "LabTestParameterLink",
     "Doctor",
+    "Patient",
+    "Bill",
+    "BillItem",
+    "LabResult",
+    "LabResultItem",
+    "AuditLog",
 ]

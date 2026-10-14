@@ -6,7 +6,6 @@ import {
   Typography,
   Badge,
   Space,
-  Avatar,
   Row,
   Col,
   Card,
@@ -27,8 +26,6 @@ import {
   BarChartOutlined,
   CloudSyncOutlined,
   PlusOutlined,
-  PrinterOutlined,
-  SearchOutlined,
   CheckCircleOutlined,
   ClockCircleOutlined,
   DatabaseOutlined,
@@ -38,7 +35,8 @@ import {
 import { medicalTheme } from './theme/antdTheme';
 import { ParametersView } from './components/ParametersView';
 import { LabTestsView } from './components/LabTestsView';
-import { BillingPreview } from './components/BillingPreview';
+import { BillingView } from './components/BillingView';
+import { ResultsView } from './components/ResultsView';
 import { DoctorsView } from './components/DoctorsView';
 import axios from 'axios';
 
@@ -81,6 +79,7 @@ export const App: React.FC = () => {
   const [backendStatus, setBackendStatus] = useState<'checking' | 'connected' | 'disconnected'>('checking');
   const [dbEngine, setDbEngine] = useState<string>('checking...');
   const [isAdmin, setIsAdmin] = useState(true); // Toggle to simulate Staff vs Admin mode
+  const [selectedBillIdForResult, setSelectedBillIdForResult] = useState<number | null>(null);
 
   // Clock
   useEffect(() => {
@@ -162,7 +161,23 @@ export const App: React.FC = () => {
       case 'tests':
         return <LabTestsView isAdmin={isAdmin} />;
       case 'billing':
-        return <BillingPreview isAdmin={isAdmin} />;
+        return (
+          <BillingView
+            isAdmin={isAdmin}
+            onNavigateToResults={(billId) => {
+              setSelectedBillIdForResult(billId);
+              setSelectedKey('results');
+            }}
+          />
+        );
+      case 'results':
+        return (
+          <ResultsView
+            isAdmin={isAdmin}
+            initialBillId={selectedBillIdForResult}
+            onNavigateToBilling={() => setSelectedKey('billing')}
+          />
+        );
       case 'doctors':
         return <DoctorsView />;
       case 'dashboard':

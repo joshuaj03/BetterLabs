@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Card,
   Table,
@@ -28,7 +28,6 @@ import {
   ReloadOutlined,
   FileDoneOutlined,
   EyeInvisibleOutlined,
-  EyeOutlined,
   CalculatorOutlined,
 } from '@ant-design/icons';
 import type {
@@ -45,7 +44,7 @@ import {
   getDepartments,
 } from '../api/client';
 
-const { Title, Text } = Typography;
+const { Text } = Typography;
 
 interface LabTestsViewProps {
   isAdmin: boolean;
@@ -500,7 +499,7 @@ export const LabTestsView: React.FC<LabTestsViewProps> = ({ isAdmin }) => {
             </Checkbox>
           </Form.Item>
 
-          <Divider orientation="left" style={{ margin: '12px 0' }}>
+          <Divider titlePlacement="left" style={{ margin: '12px 0' }}>
             <Space>
               <CalculatorOutlined style={{ color: '#0284c7' }} />
               <span style={{ fontSize: 14, fontWeight: 600 }}>Included Test Parameters</span>
