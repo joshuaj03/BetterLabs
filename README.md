@@ -30,10 +30,11 @@ LabBiz/
 
 ---
 
-## 🌿 Git Branches
-- `master` / `main` - Stable releases
-- `develop` - Integration branch
-- `feature/v1` - Active feature development for Phase 1
+## 🌿 Git Branching Workflow
+- `feature/v1`: Active feature development branch where new modules are implemented.
+- `develop`: Integration branch where feature branches are merged and tested together.
+- `main`: Testing & certification branch. Merged from `develop` once prototype is complete for quality assurance.
+- `master`: Production release branch. Merged from `main` strictly after certification is verified and deemed rock-solid.
 
 ---
 

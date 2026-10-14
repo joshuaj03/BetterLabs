@@ -2,8 +2,13 @@
 
 **Last Updated:** October 14, 2026  
 **Project Name:** BetterLab (formerly LabBiz)  
-**Repository:** `c:\Coding\LabBiz`  
-**Git Branches:** `master`, `main`, `develop`, `feature/v1`
+**Repository Path:** `c:\Coding\LabBiz`  
+**GitHub Remote:** `https://github.com/joshuaj03/BetterLabs.git` (Private)  
+**Git Branch Lifecycle:**
+- `feature/v1`: Active module implementation branch.
+- `develop`: Integration & active development branch (merges feature branches).
+- `main`: Candidate testing & certification branch (merges develop when prototype is ready).
+- `master`: Production release only (merges main once certified stable and usable).
 
 ---
 
