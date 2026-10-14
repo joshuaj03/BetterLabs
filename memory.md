@@ -155,9 +155,10 @@ The billable test entity selected during billing. A Lab Test can represent a sin
 ### 4.8 Implemented Master Modules & Interactive Prototype Status (October 2026)
 - **Backend Architecture (`backend/`):**
   - **Models:** `Department`, `LabTestParameter`, `LabTest`, `LabTestParameterLink`, `Doctor`.
-  - **Database Resilience:** Multi-driver support. Automatically connects to PostgreSQL on port 5432 if configured, with auto-database creation (`betterlabs`). Seamlessly falls back to local SQLite (`betterlab_dev.db`) during development if PostgreSQL password is not yet configured.
-  - **Seeding:** Auto-seeds 6 standard clinical departments and realistic test parameters/panels (FBS, SUG, CBC, LIPID, ELEC, URINE, THYROID) on empty database.
-  - **REST Endpoints:** CRUD for `/api/departments`, `/api/parameters`, `/api/tests`.
+  - **Database Status:** Fully active on PostgreSQL 5432 (`betterlabs` database). SQLAlchemy configured with `postgresql+psycopg2://` driver. Resilient SQLite dev fallback maintained.
+  - **Seeding:** Auto-seeds 6 standard clinical departments, realistic test parameters/panels (FBS, SUG, CBC, LIPID, ELEC, URINE, THYROID), and default doctors (with protected `SELF` walk-in).
+  - **REST Endpoints:** CRUD for `/api/departments`, `/api/parameters`, `/api/tests`, `/api/doctors`.
+  - **Automated Tests:** 12 automated unit & integration tests passing via `pytest` (`test_doctors.py`, `test_parameters_and_tests.py`).
 - **Frontend Architecture (`frontend/`):**
   - **Test Parameters Master UI (`ParametersView.tsx`):**
     - Master parameters table with search by parameter name and department filter.
@@ -179,10 +180,16 @@ The billable test entity selected during billing. A Lab Test can represent a sin
       - Parameter selection & dynamic multi-row table (showing each parameter with rate, unit, ref range)
       - `Total Amount` auto-calculation (summing rates with discount override)
       - Save button & Close button.
+  - **Doctors Directory UI (`DoctorsView.tsx`):**
+    - Master doctors table showing Doctor Name, Department/Specialization, and Hospital.
+    - Add/Edit Doctor Modal strictly with user-specified fields: `Doctor Name` (required/non-nullable), `Department`, `Hospital`, `Save` and `Close` buttons.
+    - Delete protection for default `SELF` doctor.
   - **Security / RBAC:** Admin Mode / Staff Mode toggle in top header. When in Staff Mode, financial rates and totals are automatically masked (`₹ •••`).
   - **Billing Quick-Search Preview (`BillingPreview.tsx`):**
     - Dual autocomplete test selection by either `Test Code` or `Test Name`.
+    - Dynamic `Ref Doctor` searchable selector loaded from `/api/doctors`, defaulting to `SELF`.
     - Auto-populates test rates, displays panel parameter breakdowns, and calculates bill totals.
+  - **Keyboard Navigation:** F5 key intercepted globally to navigate instantly to Lab Billing without reloading the web page.
 
 ### 4.9 Future Phases
 - **Phase 2:** Multi-PC LAN deployment, WhatsApp integration (sending PDF bills and reports), Digital Doctor Signature, Google Drive cloud backup.

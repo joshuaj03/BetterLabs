@@ -106,3 +106,54 @@ export const updateLabTest = async (
 export const deleteLabTest = async (id: number): Promise<void> => {
   await apiClient.delete(`/tests/${id}`);
 };
+
+// Doctor API
+export interface Doctor {
+  id: number;
+  name: string;
+  department?: string;
+  hospital?: string;
+  phone?: string;
+  is_active: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export const getDoctors = async (params?: { search?: string; active_only?: boolean }): Promise<Doctor[]> => {
+  const res = await apiClient.get<Doctor[]>('/doctors', { params });
+  return res.data;
+};
+
+export const getDoctor = async (id: number): Promise<Doctor> => {
+  const res = await apiClient.get<Doctor>(`/doctors/${id}`);
+  return res.data;
+};
+
+export const createDoctor = async (data: {
+  name: string;
+  department?: string;
+  hospital?: string;
+  phone?: string;
+  is_active?: boolean;
+}): Promise<Doctor> => {
+  const res = await apiClient.post<Doctor>('/doctors', data);
+  return res.data;
+};
+
+export const updateDoctor = async (
+  id: number,
+  data: Partial<{
+    name: string;
+    department?: string;
+    hospital?: string;
+    phone?: string;
+    is_active?: boolean;
+  }>
+): Promise<Doctor> => {
+  const res = await apiClient.put<Doctor>(`/doctors/${id}`, data);
+  return res.data;
+};
+
+export const deleteDoctor = async (id: number): Promise<void> => {
+  await apiClient.delete(`/doctors/${id}`);
+};

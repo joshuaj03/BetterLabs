@@ -25,8 +25,8 @@ import {
   MedicineBoxOutlined,
   CheckCircleOutlined,
 } from '@ant-design/icons';
-import type { LabTest } from '../api/client';
-import { getLabTests } from '../api/client';
+import type { LabTest, Doctor } from '../api/client';
+import { getLabTests, getDoctors } from '../api/client';
 
 const { Title, Text } = Typography;
 
@@ -46,15 +46,22 @@ interface BillingPreviewProps {
 
 export const BillingPreview: React.FC<BillingPreviewProps> = ({ isAdmin }) => {
   const [labTests, setLabTests] = useState<LabTest[]>([]);
+  const [doctorsList, setDoctorsList] = useState<Doctor[]>([]);
   const [billItems, setBillItems] = useState<BillItem[]>([]);
   const [selectedTestId, setSelectedTestId] = useState<number | undefined>(undefined);
   const [patientName, setPatientName] = useState('ANJANA S.');
   const [age, setAge] = useState('34');
   const [gender, setGender] = useState('Female');
-  const [doctor, setDoctor] = useState('DR. RADHAKRISHNAN');
+  const [doctor, setDoctor] = useState('SELF');
 
   useEffect(() => {
     getLabTests().then((tests) => setLabTests(tests)).catch(() => {});
+    getDoctors().then((docs) => {
+      setDoctorsList(docs);
+      if (docs.some((d) => d.name.toUpperCase() === 'SELF')) {
+        setDoctor('SELF');
+      }
+    }).catch(() => {});
   }, []);
 
   const handleAddTest = () => {
@@ -209,10 +216,19 @@ export const BillingPreview: React.FC<BillingPreviewProps> = ({ isAdmin }) => {
                 <div style={{ marginBottom: 4 }}>
                   <Text strong>Ref Doctor:</Text>
                 </div>
-                <Input
+                <Select
+                  showSearch
+                  style={{ width: '100%' }}
                   value={doctor}
-                  onChange={(e) => setDoctor(e.target.value)}
-                  placeholder="Referring doctor"
+                  onChange={(v) => setDoctor(v)}
+                  placeholder="Select referring doctor..."
+                  filterOption={(input, option) =>
+                    (option?.label ?? '').toString().toLowerCase().includes(input.toLowerCase())
+                  }
+                  options={doctorsList.map((d) => ({
+                    label: d.hospital ? `${d.name} (${d.hospital})` : d.name,
+                    value: d.name,
+                  }))}
                 />
               </Col>
             </Row>

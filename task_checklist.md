@@ -42,8 +42,7 @@ This checklist tracks all phases and milestones for building **BetterLab**.
   - [x] Test Parameters Master (Add/Edit modal with exact fields, delete, search, department filter)
   - [x] Lab Tests & Profiles Master (Add/Edit modal with test code, name, department, routine/special, hide-name checkbox, parameter row adder, auto-calculated total amount)
   - [x] Admin vs Staff View (Role-based toggle hiding financial amounts for non-admins)
-  - [x] Rapid Billing Search Preview (Type code or name to instantly select tests)
-  - [ ] Doctor Master (manage referring doctors + default `"SELF"`)
+  - [x] Doctor Master (manage referring doctors + default `"SELF"`, Add/Edit modal, search, delete protection)
   - [ ] Lab Profile & Settings (customize letterhead, logo, print margins)
 
 ---

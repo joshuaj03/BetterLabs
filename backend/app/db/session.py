@@ -11,7 +11,13 @@ logging.basicConfig(level=logging.INFO)
 Base = declarative_base()
 
 def get_engine():
-    pg_url = f"postgresql://{settings.POSTGRES_USER}:{settings.POSTGRES_PASSWORD}@{settings.POSTGRES_SERVER}:{settings.POSTGRES_PORT}/{settings.POSTGRES_DB}"
+    """Create and return a configured SQLAlchemy engine.
+    
+    Attempts to connect to PostgreSQL using psycopg2 on the configured server.
+    Ensures the target database exists (creates it if missing).
+    Falls back gracefully to SQLite during development if PostgreSQL is unreachable.
+    """
+    pg_url = f"postgresql+psycopg2://{settings.POSTGRES_USER}:{settings.POSTGRES_PASSWORD}@{settings.POSTGRES_SERVER}:{settings.POSTGRES_PORT}/{settings.POSTGRES_DB}"
     
     # Try connecting to Postgres server to ensure database exists
     try:

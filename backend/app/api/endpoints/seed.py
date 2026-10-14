@@ -180,7 +180,28 @@ def run_seed(db: Session):
                     )
                     db.add(link)
 
+    # 4. Seed sample doctors (including required default SELF)
+    from app.models.doctor import Doctor
+    sample_doctors = [
+        {"name": "SELF", "department": "General", "hospital": "Direct Walk-in"},
+        {"name": "DR. RADHAKRISHNAN", "department": "General Medicine", "hospital": "Government Taluk Hospital"},
+        {"name": "DR. KRISHNA KUMAR", "department": "Cardiology", "hospital": "Paravur Heart & Medical Center"},
+        {"name": "DR. RAJESH M.", "department": "Pediatrics", "hospital": "Mother & Child Clinic"},
+        {"name": "DR. SREEJITH K.", "department": "Orthopedics", "hospital": "Lakshmi Hospital"},
+    ]
+
+    for doc in sample_doctors:
+        existing_doc = db.query(Doctor).filter(Doctor.name.ilike(doc["name"])).first()
+        if not existing_doc:
+            db.add(Doctor(
+                name=doc["name"],
+                department=doc["department"],
+                hospital=doc["hospital"],
+                is_active=True,
+            ))
+
     db.commit()
+
 
 @router.post("/run")
 def trigger_seed(db: Session = Depends(get_db)):

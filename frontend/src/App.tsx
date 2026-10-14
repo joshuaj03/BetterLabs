@@ -39,6 +39,7 @@ import { medicalTheme } from './theme/antdTheme';
 import { ParametersView } from './components/ParametersView';
 import { LabTestsView } from './components/LabTestsView';
 import { BillingPreview } from './components/BillingPreview';
+import { DoctorsView } from './components/DoctorsView';
 import axios from 'axios';
 
 const { Header, Sider, Content } = Layout;
@@ -85,6 +86,18 @@ export const App: React.FC = () => {
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
     return () => clearInterval(timer);
+  }, []);
+
+  // Global Keyboard Shortcuts (F5 opens billing, preventing default browser page reload)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F5') {
+        e.preventDefault();
+        setSelectedKey('billing');
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
   // Check Backend API Health & Active Database
@@ -150,6 +163,8 @@ export const App: React.FC = () => {
         return <LabTestsView isAdmin={isAdmin} />;
       case 'billing':
         return <BillingPreview isAdmin={isAdmin} />;
+      case 'doctors':
+        return <DoctorsView />;
       case 'dashboard':
       default:
         return (
