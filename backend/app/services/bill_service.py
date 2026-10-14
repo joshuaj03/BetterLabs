@@ -21,6 +21,7 @@ from fastapi import HTTPException, status
 from app.models.bill import Bill, BillItem
 from app.models.patient import Patient
 from app.models.doctor import Doctor
+from app.models.department import Department
 from app.models.lab_test import LabTest
 from app.models.result import LabResult
 from app.models.audit_log import AuditLog
@@ -140,23 +141,50 @@ def create_new_bill(db: Session, data: BillCreate) -> Bill:
             "rate": rate,
         })
 
+    syringe_amount = max(0.0, data.syringe_amount or 0.0)
     discount = max(0.0, data.discount)
-    total_amount = max(0.0, sub_total - discount)
-    paid_amount = min(data.paid_amount, total_amount)
+    total_amount = max(0.0, (sub_total + syringe_amount) - discount)
+    paid_amount = max(0.0, data.paid_amount)
     due_amount = max(0.0, total_amount - paid_amount)
 
     bill_status = "Paid" if due_amount == 0 else ("Partial" if paid_amount > 0 else "Due")
 
-    # 4. Generate next annual bill number
+    # 4. Resolve Department
+    dept_id = data.department_id
+    dept_name = (data.department_name or "").strip()
+    if dept_id and not dept_name:
+        dept = db.query(Department).filter(Department.id == dept_id).first()
+        if dept:
+            dept_name = dept.name
+
+    # 5. Validate & Resolve Bill Date (strictly past or current date, never future)
+    bill_date = None
+    if data.bill_date:
+        now_utc = datetime.now(timezone.utc)
+        b_date = data.bill_date if data.bill_date.tzinfo else data.bill_date.replace(tzinfo=timezone.utc)
+        if b_date > now_utc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Bill date cannot be in the future. Strictly past or current dates allowed.",
+            )
+        bill_date = b_date
+    else:
+        bill_date = datetime.now(timezone.utc)
+
+    # 6. Generate next annual bill number
     bill_no = get_next_bill_number(db)
 
-    # 5. Create Bill
+    # 7. Create Bill
     new_bill = Bill(
         bill_no=bill_no,
         patient_id=patient.id,
         doctor_id=doctor.id,
         doctor_name=doctor.name,
+        department_id=dept_id,
+        department_name=dept_name,
+        bill_date=bill_date,
         sub_total=sub_total,
+        syringe_amount=syringe_amount,
         discount=discount,
         total_amount=total_amount,
         paid_amount=paid_amount,
@@ -165,6 +193,7 @@ def create_new_bill(db: Session, data: BillCreate) -> Bill:
         status=bill_status,
         is_cancelled=False,
         is_locked=False,
+        created_at=bill_date,
     )
     db.add(new_bill)
     db.flush()

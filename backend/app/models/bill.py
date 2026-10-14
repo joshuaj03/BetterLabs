@@ -55,10 +55,15 @@ class Bill(Base):
     doctor_name = Column(String(150), default="SELF", nullable=False)
 
     sub_total = Column(Float, default=0.0, nullable=False)
+    syringe_amount = Column(Float, default=0.0, nullable=False)
     discount = Column(Float, default=0.0, nullable=False)
     total_amount = Column(Float, default=0.0, nullable=False)
     paid_amount = Column(Float, default=0.0, nullable=False)
     due_amount = Column(Float, default=0.0, nullable=False)
+
+    department_id = Column(Integer, ForeignKey("departments.id", ondelete="SET NULL"), nullable=True)
+    department_name = Column(String(100), nullable=True, default="")
+    bill_date = Column(DateTime, nullable=True)
 
     payment_mode = Column(String(50), default="Cash", nullable=False)
     status = Column(String(30), default="Paid", nullable=False)  # Paid | Partial | Due | Cancelled

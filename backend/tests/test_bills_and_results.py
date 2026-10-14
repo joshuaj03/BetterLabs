@@ -207,3 +207,59 @@ def test_activity_monitor_audit_logs(client):
     assert len(logs) > 0
     actions = [log["action"] for log in logs]
     assert any(a in ["CREATE", "CANCEL", "SAVE", "PRINT"] for a in actions)
+
+
+def test_syringe_and_past_date_rules(client):
+    """Verify syringe amount addition to net payable and past date vs future date validation."""
+    from datetime import datetime, timezone, timedelta
+    doc, test = get_default_setup_data(client)
+
+    # 1. Past date bill with syringe amount
+    past_date = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat()
+    res = client.post("/api/bills", json={
+        "patient": {"name": "PRIYA NAIR", "age_years": 29, "gender": "Female", "phone": "9847112233"},
+        "doctor_id": doc["id"],
+        "items": [{"lab_test_id": test["id"], "rate": 200.0}],
+        "syringe_amount": 30.0,
+        "discount": 10.0,
+        "paid_amount": 220.0,
+        "payment_mode": "UPI",
+        "bill_date": past_date,
+    })
+    assert res.status_code == 201
+    bill = res.json()
+    # (200 + 30) - 10 = 220
+    assert bill["sub_total"] == 200.0
+    assert bill["syringe_amount"] == 30.0
+    assert bill["discount"] == 10.0
+    assert bill["total_amount"] == 220.0
+    assert bill["paid_amount"] == 220.0
+    assert bill["due_amount"] == 0.0
+    assert bill["status"] == "Paid"
+
+    # 2. Future date bill must be rejected
+    future_date = (datetime.now(timezone.utc) + timedelta(days=2)).isoformat()
+    future_res = client.post("/api/bills", json={
+        "patient": {"name": "INVALID FUTURE", "age_years": 30, "gender": "Male"},
+        "doctor_id": doc["id"],
+        "items": [{"lab_test_id": test["id"], "rate": 100.0}],
+        "bill_date": future_date,
+    })
+    assert future_res.status_code == 400
+    assert "cannot be in the future" in future_res.json()["detail"]
+
+
+def test_patient_typeahead_search(client):
+    """Verify searching patients by name or phone for autocomplete."""
+    # Search for PRIYA created above
+    res = client.get("/api/patients?search=PRIYA")
+    assert res.status_code == 200
+    pts = res.json()
+    assert len(pts) >= 1
+    assert any("PRIYA" in p["name"] for p in pts)
+
+    # Search by phone
+    res_phone = client.get("/api/patients?search=9847112233")
+    assert res_phone.status_code == 200
+    assert any(p["phone"] == "9847112233" for p in res_phone.json())
+

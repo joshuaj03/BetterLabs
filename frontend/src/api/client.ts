@@ -172,6 +172,11 @@ export interface Patient {
   created_at?: string;
 }
 
+export const getPatients = async (params?: { search?: string; limit?: number }): Promise<Patient[]> => {
+  const res = await apiClient.get<Patient[]>('/patients', { params });
+  return res.data;
+};
+
 export interface BillItem {
   id: number;
   lab_test_id: number;
@@ -188,7 +193,11 @@ export interface Bill {
   patient?: Patient;
   doctor_id: number;
   doctor_name: string;
+  department_id?: number;
+  department_name?: string;
+  bill_date?: string;
   sub_total: number;
+  syringe_amount: number;
   discount: number;
   total_amount: number;
   paid_amount: number;
@@ -236,7 +245,11 @@ export const createBill = async (data: {
   };
   patient_id?: number;
   doctor_id: number;
+  department_id?: number;
+  department_name?: string;
+  bill_date?: string;
   items: { lab_test_id: number; rate: number }[];
+  syringe_amount?: number;
   discount: number;
   paid_amount: number;
   payment_mode: string;

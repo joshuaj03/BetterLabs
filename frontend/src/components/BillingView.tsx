@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Card,
   Tabs,
@@ -16,8 +16,10 @@ import {
   message,
   Tooltip,
   Modal,
-  Popconfirm,
   Badge,
+  DatePicker,
+  Switch,
+  AutoComplete,
 } from 'antd';
 import {
   FileTextOutlined,
@@ -25,18 +27,24 @@ import {
   PlusOutlined,
   DeleteOutlined,
   PrinterOutlined,
-  UserOutlined,
-  MedicineBoxOutlined,
-  CheckCircleOutlined,
+  EyeOutlined,
   CloseCircleOutlined,
   ExperimentOutlined,
   ExclamationCircleOutlined,
   ReloadOutlined,
+  SettingOutlined,
+  CheckCircleOutlined,
+  MedicineBoxOutlined,
+  CalendarOutlined,
 } from '@ant-design/icons';
-import type { LabTest, Doctor, Bill } from '../api/client';
+import dayjs from 'dayjs';
+import type { Dayjs } from 'dayjs';
+import type { LabTest, Doctor, Department, Patient, Bill } from '../api/client';
 import {
   getLabTests,
   getDoctors,
+  getDepartments,
+  getPatients,
   getNextBillNumber,
   createBill,
   getBills,
@@ -68,22 +76,51 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
   // Master Data
   const [labTests, setLabTests] = useState<LabTest[]>([]);
   const [doctorsList, setDoctorsList] = useState<Doctor[]>([]);
+  const [departmentsList, setDepartmentsList] = useState<Department[]>([]);
   const [nextBillNo, setNextBillNo] = useState<number>(20260001);
+
+  // Settings State (Persisted in localStorage)
+  const [settingsModalVisible, setSettingsModalVisible] = useState(false);
+  const [allowPastBillDate, setAllowPastBillDate] = useState<boolean>(() => {
+    return localStorage.getItem('betterlab_allow_past_date') === 'true';
+  });
+  const [enableSyringeCharge, setEnableSyringeCharge] = useState<boolean>(() => {
+    const val = localStorage.getItem('betterlab_enable_syringe');
+    return val === null ? true : val === 'true';
+  });
+  const [genderOptions, setGenderOptions] = useState<string[]>(() => {
+    const saved = localStorage.getItem('betterlab_gender_options');
+    return saved ? JSON.parse(saved) : ['Male', 'Female', 'Prefer not to disclose'];
+  });
+  const [newGenderOptionInput, setNewGenderOptionInput] = useState('');
 
   // Form State for New Bill
   const [patientName, setPatientName] = useState('');
+  const [patientId, setPatientId] = useState<number | undefined>(undefined);
+  const [patientSearchOptions, setPatientSearchOptions] = useState<{ value: string; patient: Patient }[]>([]);
   const [ageYears, setAgeYears] = useState(30);
   const [ageMonths, setAgeMonths] = useState(0);
   const [ageDays, setAgeDays] = useState(0);
   const [gender, setGender] = useState('Female');
   const [phone, setPhone] = useState('');
+  const [phoneSearchOptions, setPhoneSearchOptions] = useState<{ value: string; patient: Patient }[]>([]);
+
   const [selectedDoctorId, setSelectedDoctorId] = useState<number | undefined>(undefined);
+  const [selectedDepartmentId, setSelectedDepartmentId] = useState<number | undefined>(undefined);
+  const [billDate, setBillDate] = useState<Dayjs>(dayjs());
+
   const [billItems, setBillItems] = useState<BillLineItem[]>([]);
   const [selectedTestId, setSelectedTestId] = useState<number | undefined>(undefined);
+
+  // Financial Amounts
+  const [syringeAmount, setSyringeAmount] = useState<number>(0);
   const [discount, setDiscount] = useState<number>(0);
+  const [paymentMode, setPaymentMode] = useState<string>('Cash'); // Default Cash
   const [paidAmount, setPaidAmount] = useState<number>(0);
-  const [paymentMode, setPaymentMode] = useState<string>('Cash');
+  const [hasManualPaidAmount, setHasManualPaidAmount] = useState(false);
+
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [closeConfirmVisible, setCloseConfirmVisible] = useState(false);
 
   // Registry / Manage Bills State
   const [bills, setBills] = useState<Bill[]>([]);
@@ -96,44 +133,44 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
   const [billToCancel, setBillToCancel] = useState<Bill | null>(null);
   const [cancelReason, setCancelReason] = useState('');
 
-  // Bill Slip Modal
-  const [printModalVisible, setPrintModalVisible] = useState(false);
-  const [billToPrint, setBillToPrint] = useState<Bill | null>(null);
+  // Bill Slip Print / Preview Modal
+  const [previewModalVisible, setPreviewModalVisible] = useState(false);
+  const [billToPreview, setBillToPreview] = useState<any | null>(null);
+  const [isSavedBillPreview, setIsSavedBillPreview] = useState(false);
+
+  // Keyboard navigation refs
+  const patientNameRef = useRef<any>(null);
+  const genderRef = useRef<any>(null);
+  const phoneRef = useRef<any>(null);
+  const doctorRef = useRef<any>(null);
+  const departmentRef = useRef<any>(null);
+  const testSearchRef = useRef<any>(null);
+  const syringeRef = useRef<any>(null);
+  const discountRef = useRef<any>(null);
+  const paymentModeRef = useRef<any>(null);
+  const paidAmountRef = useRef<any>(null);
+  const saveBtnRef = useRef<any>(null);
 
   // Load masters & next bill number
   const loadInitialData = async () => {
     try {
-      const [tests, docs, nextNum] = await Promise.all([
+      const [tests, docs, depts, nextNum] = await Promise.all([
         getLabTests(),
         getDoctors({ active_only: true }),
+        getDepartments(),
         getNextBillNumber(),
       ]);
       setLabTests(tests);
       setDoctorsList(docs);
+      setDepartmentsList(depts);
       setNextBillNo(nextNum.next_bill_no);
+
       const selfDoc = docs.find((d) => d.name.toUpperCase() === 'SELF');
       if (selfDoc) {
         setSelectedDoctorId(selfDoc.id);
       }
     } catch {
-      message.error('Failed to connect to backend service.');
-    }
-  };
-
-  // Load bills registry
-  const loadBills = async () => {
-    setBillsLoading(true);
-    try {
-      const data = await getBills({
-        search: registrySearch,
-        status: registryStatus,
-        include_cancelled: true,
-      });
-      setBills(data);
-    } catch {
-      message.error('Failed to load bills.');
-    } finally {
-      setBillsLoading(false);
+      message.error('Failed to load billing masters');
     }
   };
 
@@ -141,30 +178,129 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
     loadInitialData();
   }, []);
 
-  useEffect(() => {
-    if (activeTab === 'registry') {
-      loadBills();
+  // Save Settings Handlers
+  const handleTogglePastDate = (checked: boolean) => {
+    setAllowPastBillDate(checked);
+    localStorage.setItem('betterlab_allow_past_date', String(checked));
+    if (!checked) {
+      setBillDate(dayjs());
     }
-  }, [activeTab, registrySearch, registryStatus]);
+    message.success(`Past Bill Date selection is now ${checked ? 'Enabled' : 'Disabled'}`);
+  };
 
-  // Calculations
+  const handleToggleSyringe = (checked: boolean) => {
+    setEnableSyringeCharge(checked);
+    localStorage.setItem('betterlab_enable_syringe', String(checked));
+    if (!checked) {
+      setSyringeAmount(0);
+    }
+    message.success(`Disposable Syringe Charge is now ${checked ? 'Enabled' : 'Disabled'}`);
+  };
+
+  const handleAddGenderOption = () => {
+    const trimmed = newGenderOptionInput.trim();
+    if (!trimmed) return;
+    if (genderOptions.includes(trimmed)) {
+      message.warning('Option already exists');
+      return;
+    }
+    const updated = [...genderOptions, trimmed];
+    setGenderOptions(updated);
+    localStorage.setItem('betterlab_gender_options', JSON.stringify(updated));
+    setNewGenderOptionInput('');
+    message.success(`Added "${trimmed}" to Gender options`);
+  };
+
+  const handleRemoveGenderOption = (optToRemove: string) => {
+    if (genderOptions.length <= 1) {
+      message.warning('At least one gender option must remain');
+      return;
+    }
+    const updated = genderOptions.filter((o) => o !== optToRemove);
+    setGenderOptions(updated);
+    localStorage.setItem('betterlab_gender_options', JSON.stringify(updated));
+    if (gender === optToRemove) {
+      setGender(updated[0]);
+    }
+  };
+
+  // Autocomplete patient search by name
+  const handlePatientNameSearch = async (query: string) => {
+    setPatientName(query);
+    setPatientId(undefined); // user is modifying name, reset patientId
+    if (query.trim().length >= 2) {
+      try {
+        const matches = await getPatients({ search: query.trim(), limit: 10 });
+        setPatientSearchOptions(
+          matches.map((p) => ({
+            value: p.name,
+            patient: p,
+          }))
+        );
+      } catch {
+        // silent
+      }
+    } else {
+      setPatientSearchOptions([]);
+    }
+  };
+
+  // Autocomplete patient search by phone
+  const handlePhoneSearch = async (query: string) => {
+    setPhone(query);
+    if (query.trim().length >= 3) {
+      try {
+        const matches = await getPatients({ search: query.trim(), limit: 10 });
+        setPhoneSearchOptions(
+          matches.map((p) => ({
+            value: p.phone || '',
+            patient: p,
+          }))
+        );
+      } catch {
+        // silent
+      }
+    } else {
+      setPhoneSearchOptions([]);
+    }
+  };
+
+  // Auto-populate when an existing customer is selected
+  const handleSelectExistingPatient = (selectedPatient: Patient) => {
+    setPatientName(selectedPatient.name);
+    setPatientId(selectedPatient.id);
+    setAgeYears(selectedPatient.age_years);
+    setAgeMonths(selectedPatient.age_months);
+    setAgeDays(selectedPatient.age_days);
+    if (genderOptions.includes(selectedPatient.gender)) {
+      setGender(selectedPatient.gender);
+    }
+    setPhone(selectedPatient.phone || '');
+    message.success(`Loaded existing patient record: ${selectedPatient.name}`);
+  };
+
+  // Calculation Logic
   const subTotal = billItems.reduce((acc, item) => acc + item.rate, 0);
-  const totalPayable = Math.max(0, subTotal - discount);
-  const dueAmount = Math.max(0, totalPayable - paidAmount);
+  const activeSyringeAmount = enableSyringeCharge ? Math.max(0, syringeAmount || 0) : 0;
+  const activeDiscount = Math.max(0, discount || 0);
+  const totalPayable = Math.max(0, subTotal + activeSyringeAmount - activeDiscount);
 
-  // Auto-set paid amount when total changes if user hadn't manually discounted
+  // If user hasn't explicitly entered a custom paid amount, auto-sync paid amount to totalPayable
   useEffect(() => {
-    setPaidAmount(totalPayable);
-  }, [totalPayable]);
+    if (!hasManualPaidAmount) {
+      setPaidAmount(totalPayable);
+    }
+  }, [totalPayable, hasManualPaidAmount]);
 
-  // Add Test to Bill
-  const handleAddTest = () => {
-    if (!selectedTestId) return;
-    const test = labTests.find((t) => t.id === selectedTestId);
+  const dueAmount = Math.max(0, totalPayable - (paidAmount || 0));
+
+  // Add Test to Line Items
+  const handleAddTest = (testId: number) => {
+    const test = labTests.find((t) => t.id === testId);
     if (!test) return;
 
-    if (billItems.some((item) => item.testId === test.id)) {
-      message.warning(`'${test.test_name}' is already added.`);
+    if (billItems.some((i) => i.testId === test.id)) {
+      message.warning(`"${test.test_name}" is already included on this bill.`);
       return;
     }
 
@@ -178,140 +314,244 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
       parametersCount: test.parameters?.length || 0,
     };
 
-    setBillItems([...billItems, newItem]);
+    setBillItems((prev) => [...prev, newItem]);
     setSelectedTestId(undefined);
   };
 
-  // Remove test row
-  const handleRemoveTest = (key: string) => {
-    setBillItems(billItems.filter((i) => i.key !== key));
+  const handleRemoveItem = (key: string) => {
+    setBillItems((prev) => prev.filter((item) => item.key !== key));
   };
 
-  // Save Bill
-  const handleSaveBill = async () => {
-    if (!patientName.trim()) {
-      message.error('Please enter patient name.');
-      return;
+  // Reset/Clear Form
+  const resetForm = async () => {
+    setPatientName('');
+    setPatientId(undefined);
+    setAgeYears(30);
+    setAgeMonths(0);
+    setAgeDays(0);
+    setGender(genderOptions[0] || 'Female');
+    setPhone('');
+    setBillDate(dayjs());
+    setBillItems([]);
+    setSyringeAmount(0);
+    setDiscount(0);
+    setPaymentMode('Cash');
+    setPaidAmount(0);
+    setHasManualPaidAmount(false);
+
+    try {
+      const nextNum = await getNextBillNumber();
+      setNextBillNo(nextNum.next_bill_no);
+    } catch {
+      // silent
     }
-    if (billItems.length === 0) {
-      message.error('Please add at least one test to bill.');
-      return;
+  };
+
+  // Close Action with Confirmation if Dirty
+  const handleCloseForm = () => {
+    const hasData = patientName.trim() !== '' || billItems.length > 0 || phone.trim() !== '';
+    if (hasData) {
+      setCloseConfirmVisible(true);
+    } else {
+      resetForm();
+    }
+  };
+
+  // Save Bill Action
+  const handleSaveBill = async (andPrintDirect: boolean = false): Promise<Bill | null> => {
+    if (!patientName.trim()) {
+      message.error('Please enter the patient name.');
+      patientNameRef.current?.focus();
+      return null;
     }
     if (!selectedDoctorId) {
-      message.error('Please select referring doctor.');
-      return;
+      message.error('Please select a referring doctor (or SELF).');
+      return null;
+    }
+    if (billItems.length === 0) {
+      message.error('Please add at least one test to the bill.');
+      return null;
     }
 
-    setIsSubmitting(true);
     try {
+      setIsSubmitting(true);
       const payload = {
-        patient: {
-          name: patientName.trim(),
-          age_years: ageYears,
-          age_months: ageMonths,
-          age_days: ageDays,
-          gender,
-          phone: phone.trim(),
-        },
+        patient_id: patientId,
+        patient: !patientId
+          ? {
+              name: patientName.trim(),
+              age_years: ageYears,
+              age_months: ageMonths,
+              age_days: ageDays,
+              gender: gender,
+              phone: phone.trim(),
+              address: '',
+            }
+          : undefined,
         doctor_id: selectedDoctorId,
-        items: billItems.map((item) => ({
-          lab_test_id: item.testId,
-          rate: item.rate,
+        department_id: selectedDepartmentId,
+        department_name: departmentsList.find((d) => d.id === selectedDepartmentId)?.name || '',
+        bill_date: allowPastBillDate ? billDate.toISOString() : undefined,
+        items: billItems.map((i) => ({
+          lab_test_id: i.testId,
+          rate: i.rate,
         })),
-        discount,
-        paid_amount: paidAmount,
+        syringe_amount: activeSyringeAmount,
+        discount: activeDiscount,
+        paid_amount: paidAmount || 0,
         payment_mode: paymentMode,
-        user_name: 'Receptionist',
+        user_name: isAdmin ? 'Admin' : 'Staff',
       };
 
       const created = await createBill(payload);
-      message.success(`Bill #${created.bill_no} created successfully!`);
+      message.success(`Bill #${created.bill_no} registered successfully!`);
 
-      // Reset form
-      setPatientName('');
-      setPhone('');
-      setBillItems([]);
-      setDiscount(0);
-      loadInitialData();
+      // Prepare preview
+      setBillToPreview(created);
+      setIsSavedBillPreview(true);
 
-      // Open print slip preview
-      setBillToPrint(created);
-      setPrintModalVisible(true);
+      if (andPrintDirect) {
+        setPreviewModalVisible(true);
+        setTimeout(() => window.print(), 300);
+      }
+
+      await resetForm();
+      loadBills();
+      return created;
     } catch (err: any) {
-      message.error(err?.response?.data?.detail || 'Failed to save bill.');
+      message.error(err.response?.data?.detail || 'Failed to save laboratory bill');
+      return null;
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  // Cancel Bill
+  // Preview Bill Before Printing (Draft preview)
+  const handleOpenPreviewModal = () => {
+    if (!patientName.trim()) {
+      message.warning('Please enter patient name before previewing.');
+      return;
+    }
+    if (billItems.length === 0) {
+      message.warning('Please add at least one test before previewing.');
+      return;
+    }
+
+    const selectedDoc = doctorsList.find((d) => d.id === selectedDoctorId);
+    const draftPreviewObj = {
+      bill_no: nextBillNo,
+      created_at: allowPastBillDate ? billDate.toISOString() : new Date().toISOString(),
+      patient: {
+        name: patientName.trim(),
+        age_display: `${ageYears > 0 ? `${ageYears} Year` : ''} ${ageMonths > 0 ? `${ageMonths} Month` : ''} ${ageDays > 0 ? `${ageDays} Day` : ''}`.trim() || '0 Year',
+        gender: gender,
+      },
+      doctor_name: selectedDoc?.name || 'SELF',
+      hospital: selectedDoc?.hospital || '',
+      items: billItems.map((it, idx) => ({
+        id: idx + 1,
+        test_name: it.testName,
+        rate: it.rate,
+      })),
+      sub_total: subTotal,
+      syringe_amount: activeSyringeAmount,
+      discount: activeDiscount,
+      total_amount: totalPayable,
+      paid_amount: paidAmount || 0,
+      due_amount: dueAmount,
+      payment_mode: paymentMode,
+    };
+
+    setBillToPreview(draftPreviewObj);
+    setIsSavedBillPreview(false);
+    setPreviewModalVisible(true);
+  };
+
+  // Load Bills Registry
+  const loadBills = async () => {
+    try {
+      setBillsLoading(true);
+      const res = await getBills({
+        search: registrySearch || undefined,
+        status: registryStatus || undefined,
+        include_cancelled: true,
+        limit: 100,
+      });
+      setBills(res);
+    } catch {
+      message.error('Failed to load registered bills');
+    } finally {
+      setBillsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === 'registry') {
+      loadBills();
+    }
+  }, [activeTab, registrySearch, registryStatus]);
+
+  // Cancellation Execution
   const handleConfirmCancel = async () => {
     if (!billToCancel) return;
     if (!cancelReason.trim()) {
-      message.error('Please provide a reason for cancellation.');
+      message.error('Cancellation reason is required.');
       return;
     }
     try {
       await cancelBill(billToCancel.id, {
         reason: cancelReason.trim(),
-        user_name: 'Admin',
+        user_name: isAdmin ? 'Admin' : 'Staff',
       });
-      message.success(`Bill #${billToCancel.bill_no} cancelled.`);
+      message.success(`Bill #${billToCancel.bill_no} successfully cancelled.`);
       setCancelModalVisible(false);
       setBillToCancel(null);
       setCancelReason('');
       loadBills();
     } catch (err: any) {
-      message.error(err?.response?.data?.detail || 'Cancellation failed.');
+      message.error(err.response?.data?.detail || 'Failed to cancel bill');
     }
   };
 
-  // Delete Bill
-  const handleDeleteBill = async (bill: Bill) => {
+  // Sequence-Safe Hard Deletion Execution
+  const handleConfirmDelete = async (billId: number) => {
     try {
-      const res = await deleteBill(bill.id, 'Admin');
+      const res = await deleteBill(billId, isAdmin ? 'Admin' : 'Staff');
       message.success(res.message);
       loadBills();
+      const nextNum = await getNextBillNumber();
+      setNextBillNo(nextNum.next_bill_no);
     } catch (err: any) {
-      message.error(err?.response?.data?.detail || 'Deletion failed.');
+      message.error(err.response?.data?.detail || 'Failed to delete bill');
     }
   };
 
-  const lineColumns = [
-    { title: '#', key: 'idx', width: 40, render: (_: any, __: any, index: number) => index + 1 },
+  // Table Columns for Line Items
+  const itemColumns = [
+    {
+      title: 'Sl',
+      key: 'sl',
+      width: 50,
+      render: (_: any, __: any, index: number) => index + 1,
+    },
     {
       title: 'Code',
       dataIndex: 'testCode',
       key: 'testCode',
       width: 90,
-      render: (code: string) => (
-        <Tag color="geekblue" style={{ fontFamily: 'monospace', fontWeight: 700 }}>
-          {code}
-        </Tag>
-      ),
+      render: (code: string) => <Tag color="blue">{code}</Tag>,
     },
     {
-      title: 'Test / Profile Name',
+      title: 'Investigation / Test Description',
       dataIndex: 'testName',
       key: 'testName',
       render: (name: string, record: BillLineItem) => (
         <div>
-          <Text strong>{name}</Text>
+          <Text strong style={{ fontSize: 13 }}>{name}</Text>
           <div style={{ fontSize: 11, color: '#64748b' }}>
-            {record.parametersCount > 1
-              ? `Profile panel containing ${record.parametersCount} parameters`
-              : 'Single parameter test'}
+            {record.testClass} • {record.parametersCount} parameters
           </div>
         </div>
-      ),
-    },
-    {
-      title: 'Type',
-      dataIndex: 'testClass',
-      key: 'testClass',
-      width: 120,
-      render: (cls: string) => (
-        <Tag color={cls === 'Special test' ? 'purple' : 'blue'}>{cls}</Tag>
       ),
     },
     {
@@ -319,26 +559,27 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
       dataIndex: 'rate',
       key: 'rate',
       width: 120,
-      render: (val: number) => (
-        isAdmin ? <Text strong style={{ color: '#059669' }}>₹{val.toFixed(2)}</Text> : <Tag color="default">₹ •••</Tag>
-      ),
+      align: 'right' as const,
+      render: (rate: number) => (isAdmin ? `₹${rate.toFixed(2)}` : '₹ •••'),
     },
     {
-      title: '',
+      title: 'Action',
       key: 'action',
-      width: 50,
+      width: 70,
+      align: 'center' as const,
       render: (_: any, record: BillLineItem) => (
         <Button
           type="text"
           danger
           size="small"
           icon={<DeleteOutlined />}
-          onClick={() => handleRemoveTest(record.key)}
+          onClick={() => handleRemoveItem(record.key)}
         />
       ),
     },
   ];
 
+  // Bills Registry Table Columns
   const registryColumns = [
     {
       title: 'Bill #',
@@ -356,7 +597,8 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
       dataIndex: 'created_at',
       key: 'created_at',
       width: 140,
-      render: (dt: string) => new Date(dt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', month: 'short', day: 'numeric' }),
+      render: (dt: string) =>
+        new Date(dt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', month: 'short', day: 'numeric' }),
     },
     {
       title: 'Patient Name',
@@ -370,7 +612,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
         </div>
       ),
     },
-    { title: 'Ref Doctor', dataIndex: 'doctor_name', key: 'doctor_name', width: 170 },
+    { title: 'Ref Doctor', dataIndex: 'doctor_name', key: 'doctor_name', width: 150 },
     {
       title: 'Tests Included',
       key: 'items',
@@ -384,7 +626,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
       title: 'Total (₹)',
       dataIndex: 'total_amount',
       key: 'total_amount',
-      width: 110,
+      width: 100,
       render: (amt: number, record: Bill) => {
         if (!isAdmin) return <Tag color="default">₹ •••</Tag>;
         return (
@@ -399,9 +641,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
       key: 'status',
       width: 110,
       render: (_: any, record: Bill) => {
-        if (record.is_cancelled) {
-          return <Tag color="error">CANCELLED</Tag>;
-        }
+        if (record.is_cancelled) return <Tag color="error">CANCELLED</Tag>;
         const colors: Record<string, string> = { Paid: 'green', Partial: 'gold', Due: 'red' };
         return <Tag color={colors[record.status] || 'default'}>{record.status}</Tag>;
       },
@@ -409,17 +649,18 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
     {
       title: 'Actions',
       key: 'actions',
-      width: 180,
+      width: 160,
       render: (_: any, record: Bill) => (
         <Space size="small">
-          <Tooltip title="Print Bill Slip">
+          <Tooltip title="Preview & Print Bill Receipt">
             <Button
               type="text"
               size="small"
               icon={<PrinterOutlined />}
               onClick={() => {
-                setBillToPrint(record);
-                setPrintModalVisible(true);
+                setBillToPreview(record);
+                setIsSavedBillPreview(true);
+                setPreviewModalVisible(true);
               }}
             />
           </Tooltip>
@@ -436,7 +677,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
             </Tooltip>
           )}
 
-          {/* Cancel Bill (intermediate sequence safe) */}
+          {/* Cancel Bill */}
           {!record.is_cancelled && (
             <Tooltip title="Cancel Bill (Sequence Safe)">
               <Button
@@ -451,29 +692,37 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
             </Tooltip>
           )}
 
-          {/* Delete Bill (only if latest bill) */}
-          <Tooltip title="Delete Bill (Allowed only if latest of year)">
-            <Popconfirm
-              title="Delete Bill"
-              description={`Delete Bill #${record.bill_no}? (Will be rejected if subsequent bills exist to prevent sequence gaps)`}
-              onConfirm={() => handleDeleteBill(record)}
-              okText="Yes, Delete"
-              cancelText="Cancel"
-              okButtonProps={{ danger: true }}
-            >
-              <Button type="text" danger size="small" icon={<DeleteOutlined />} />
-            </Popconfirm>
-          </Tooltip>
+          {/* Hard Delete */}
+          {isAdmin && (
+            <Tooltip title="Hard Delete (Allowed ONLY for latest annual bill)">
+              <Button
+                type="text"
+                danger
+                size="small"
+                icon={<DeleteOutlined />}
+                onClick={() => handleConfirmDelete(record.id)}
+              />
+            </Tooltip>
+          )}
         </Space>
       ),
     },
   ];
 
   return (
-    <div>
+    <div style={{ maxWidth: 1400, margin: '0 auto' }}>
       <Tabs
         activeKey={activeTab}
         onChange={(k) => setActiveTab(k)}
+        tabBarExtraContent={
+          <Button
+            icon={<SettingOutlined />}
+            onClick={() => setSettingsModalVisible(true)}
+            style={{ fontWeight: 500 }}
+          >
+            Lab Bill Settings
+          </Button>
+        }
         items={[
           {
             key: 'new-bill',
@@ -481,41 +730,88 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
               <Space>
                 <PlusOutlined />
                 <span>New Lab Bill (F5)</span>
-                <Tag color="blue" style={{ marginLeft: 4 }}>#{nextBillNo}</Tag>
               </Space>
             ),
             children: (
-              <Row gutter={[16, 16]}>
-                {/* Left Column: Patient & Test Selection */}
+              <Row gutter={[20, 20]}>
+                {/* Left Column: Patient Demographics & Test Selector */}
                 <Col xs={24} lg={16}>
-                  {/* Patient Details Card */}
+                  {/* Bill Header & Patient Demographics (Fields 1-6) */}
                   <Card
                     bordered={false}
                     title={
-                      <Space>
-                        <UserOutlined style={{ color: '#0284c7' }} />
-                        <span>Patient Registration</span>
-                      </Space>
+                      <Row justify="space-between" align="middle" style={{ width: '100%' }}>
+                        <Col>
+                          <Space>
+                            <FileTextOutlined style={{ color: '#0284c7' }} />
+                            <span>Patient Registration & Investigation Booking</span>
+                          </Space>
+                        </Col>
+                        <Col>
+                          <Space size="middle">
+                            <span style={{ fontSize: 13, color: '#64748b' }}>Bill Number:</span>
+                            <Tag color="cyan" style={{ fontSize: 16, fontWeight: 800, padding: '2px 10px' }}>
+                              #{nextBillNo}
+                            </Tag>
+                          </Space>
+                        </Col>
+                      </Row>
                     }
                     style={{ marginBottom: 16, boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.05)' }}
                   >
-                    <Row gutter={16} align="bottom">
-                      <Col span={9}>
+                    <Row gutter={16}>
+                      {/* 2. Patient Name with Autocomplete */}
+                      <Col xs={24} sm={12}>
                         <div style={{ marginBottom: 4 }}>
                           <Text strong>Patient Name: *</Text>
+                          {patientId && (
+                            <Tag color="green" style={{ marginLeft: 8, fontSize: 11 }}>
+                              Existing Patient #{patientId}
+                            </Tag>
+                          )}
                         </div>
-                        <Input
+                        <AutoComplete
+                          ref={patientNameRef}
                           value={patientName}
-                          onChange={(e) => setPatientName(e.target.value)}
-                          placeholder="e.g. ANOOP K.S, BABY OF JITHA"
+                          options={patientSearchOptions}
+                          onChange={(val) => handlePatientNameSearch(val)}
+                          onSelect={(_, option) => handleSelectExistingPatient(option.patient)}
+                          placeholder="Type patient name (e.g. Sivan, Rohit)..."
+                          style={{ width: '100%' }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              genderRef.current?.focus();
+                            }
+                          }}
+                        >
+                          <Input size="large" prefix={<SearchOutlined style={{ color: '#94a3b8' }} />} />
+                        </AutoComplete>
+                      </Col>
+
+                      {/* 3. Gender Dropdown */}
+                      <Col xs={12} sm={6}>
+                        <div style={{ marginBottom: 4 }}>
+                          <Text strong>Gender: *</Text>
+                        </div>
+                        <Select
+                          ref={genderRef}
+                          value={gender}
+                          onChange={(v) => setGender(v)}
+                          style={{ width: '100%' }}
                           size="large"
+                          options={genderOptions.map((opt) => ({ label: opt, value: opt }))}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              phoneRef.current?.focus();
+                            }
+                          }}
                         />
                       </Col>
 
-                      {/* Age with Popover (Years, Months, Days) */}
-                      <Col span={5}>
+                      {/* Age with Popover */}
+                      <Col xs={12} sm={6}>
                         <div style={{ marginBottom: 4 }}>
-                          <Text strong>Age: *</Text>
+                          <Text strong>Age (Y / M / D): *</Text>
                         </div>
                         <AgeInputPopover
                           years={ageYears}
@@ -528,49 +824,45 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
                           }}
                         />
                       </Col>
+                    </Row>
 
-                      <Col span={4}>
-                        <div style={{ marginBottom: 4 }}>
-                          <Text strong>Gender: *</Text>
-                        </div>
-                        <Select
-                          value={gender}
-                          onChange={(v) => setGender(v)}
-                          style={{ width: '100%' }}
-                          size="large"
-                          options={[
-                            { label: 'Female', value: 'Female' },
-                            { label: 'Male', value: 'Male' },
-                            { label: 'Other', value: 'Other' },
-                          ]}
-                        />
-                      </Col>
-
-                      <Col span={6}>
+                    <Row gutter={16} style={{ marginTop: 14 }}>
+                      {/* 4. Mobile Number with Autocomplete */}
+                      <Col xs={24} sm={8}>
                         <div style={{ marginBottom: 4 }}>
                           <Text strong>Mobile Phone:</Text>
                         </div>
-                        <Input
+                        <AutoComplete
+                          ref={phoneRef}
                           value={phone}
-                          onChange={(e) => setPhone(e.target.value)}
-                          placeholder="Contact number"
-                          size="large"
-                        />
+                          options={phoneSearchOptions}
+                          onChange={(val) => handlePhoneSearch(val)}
+                          onSelect={(_, option) => handleSelectExistingPatient(option.patient)}
+                          placeholder="Contact mobile number"
+                          style={{ width: '100%' }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              doctorRef.current?.focus();
+                            }
+                          }}
+                        >
+                          <Input size="large" />
+                        </AutoComplete>
                       </Col>
-                    </Row>
 
-                    <Row gutter={16} style={{ marginTop: 12 }}>
-                      <Col span={24}>
+                      {/* 5. Doctor Selection Dropdown */}
+                      <Col xs={24} sm={8}>
                         <div style={{ marginBottom: 4 }}>
                           <Text strong>Referring Doctor: *</Text>
                         </div>
                         <Select
+                          ref={doctorRef}
                           showSearch
                           style={{ width: '100%' }}
                           size="large"
                           value={selectedDoctorId}
                           onChange={(v) => setSelectedDoctorId(v)}
-                          placeholder="Select referring practitioner (defaults to SELF)..."
+                          placeholder="Select referring doctor..."
                           filterOption={(input, option) =>
                             (option?.label ?? '').toString().toLowerCase().includes(input.toLowerCase())
                           }
@@ -578,110 +870,185 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
                             label: d.hospital ? `${d.name} (${d.hospital})` : d.name,
                             value: d.id,
                           }))}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              departmentRef.current?.focus();
+                            }
+                          }}
+                        />
+                      </Col>
+
+                      {/* 6. Department Selection Dropdown */}
+                      <Col xs={24} sm={8}>
+                        <div style={{ marginBottom: 4 }}>
+                          <Text strong>Department:</Text>
+                        </div>
+                        <Select
+                          ref={departmentRef}
+                          showSearch
+                          allowClear
+                          style={{ width: '100%' }}
+                          size="large"
+                          value={selectedDepartmentId}
+                          onChange={(v) => setSelectedDepartmentId(v)}
+                          placeholder="Select department (optional)..."
+                          filterOption={(input, option) =>
+                            (option?.label ?? '').toString().toLowerCase().includes(input.toLowerCase())
+                          }
+                          options={departmentsList.map((d) => ({
+                            label: d.name,
+                            value: d.id,
+                          }))}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              testSearchRef.current?.focus();
+                            }
+                          }}
                         />
                       </Col>
                     </Row>
+
+                    {/* Date & Time (Past Date Selection if enabled in settings) */}
+                    {allowPastBillDate && (
+                      <Row gutter={16} style={{ marginTop: 14 }}>
+                        <Col xs={24} sm={12}>
+                          <div style={{ marginBottom: 4 }}>
+                            <Text strong>
+                              <CalendarOutlined style={{ marginRight: 6, color: '#0284c7' }} />
+                              Bill Date (Past Date Allowed):
+                            </Text>
+                          </div>
+                          <DatePicker
+                            style={{ width: '100%' }}
+                            size="large"
+                            value={billDate}
+                            onChange={(val) => val && setBillDate(val)}
+                            disabledDate={(current) => current && current > dayjs().endOf('day')}
+                            showTime={{ format: 'HH:mm' }}
+                            format="YYYY-MM-DD HH:mm"
+                          />
+                        </Col>
+                      </Row>
+                    )}
                   </Card>
 
-                  {/* Rapid Test Selector */}
+                  {/* Test Selection Region */}
                   <Card
                     bordered={false}
                     title={
                       <Space>
                         <MedicineBoxOutlined style={{ color: '#0284c7' }} />
-                        <span>Test Selection (Type Code e.g. "SUG" or Name e.g. "Sugar")</span>
+                        <span>Investigation / Test Selection</span>
                       </Space>
                     }
                     style={{ marginBottom: 16, boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.05)' }}
                   >
                     <div style={{ display: 'flex', gap: 12 }}>
                       <Select
+                        ref={testSearchRef}
                         showSearch
                         size="large"
-                        style={{ flex: 1 }}
-                        placeholder="Type Code (NA, SUG, CBC, ELEC) or Test Name (Sugar, Sodium)..."
+                        placeholder="Type Code (e.g. 'SUG', 'LFT') or Test Name (e.g. 'Sugar', 'Lipid')..."
                         value={selectedTestId}
-                        onChange={(val) => setSelectedTestId(val)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && selectedTestId) {
-                            handleAddTest();
-                          }
-                        }}
+                        onChange={(v) => setSelectedTestId(v)}
+                        style={{ flex: 1 }}
                         filterOption={(input, option) =>
                           (option?.label ?? '').toString().toLowerCase().includes(input.toLowerCase())
                         }
                         options={labTests.map((t) => ({
-                          label: `[${t.test_code}] ${t.test_name} - ₹${t.total_amount} (${t.department_name || 'General'})`,
+                          label: `${t.test_code} - ${t.test_name} (₹${t.total_amount.toFixed(2)})`,
                           value: t.id,
                         }))}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && selectedTestId) {
+                            handleAddTest(selectedTestId);
+                          }
+                        }}
                       />
                       <Button
                         type="primary"
                         size="large"
                         icon={<PlusOutlined />}
                         disabled={!selectedTestId}
-                        onClick={handleAddTest}
-                        style={{ background: '#0284c7', fontWeight: 600, paddingInline: 24 }}
+                        onClick={() => selectedTestId && handleAddTest(selectedTestId)}
+                        style={{ background: '#0284c7' }}
                       >
                         Add Test
                       </Button>
                     </div>
-                  </Card>
 
-                  {/* Bill Items Table */}
-                  <Card
-                    bordered={false}
-                    title={
-                      <Space>
-                        <FileTextOutlined style={{ color: '#0284c7' }} />
-                        <span>Billed Tests ({billItems.length})</span>
-                      </Space>
-                    }
-                    style={{ boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.05)' }}
-                  >
+                    <Divider style={{ margin: '16px 0 12px' }} />
+
                     <Table
                       dataSource={billItems}
-                      columns={lineColumns}
+                      columns={itemColumns}
                       pagination={false}
-                      size="middle"
+                      size="small"
                       locale={{ emptyText: 'No tests added yet. Search and select tests above.' }}
                     />
                   </Card>
                 </Col>
 
-                {/* Right Column: Financial Summary & Checkout */}
+                {/* Right Column: Invoice Region & Actions (Fields 7-9 & Flow) */}
                 <Col xs={24} lg={8}>
                   <Card
                     bordered={false}
-                    title="Payment & Checkout"
+                    title="Invoice & Settlement"
                     style={{ boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.05)', position: 'sticky', top: 88 }}
                   >
                     <div style={{ marginBottom: 12 }}>
-                      <Text type="secondary">Bill Number:</Text>
-                      <div style={{ fontSize: 18, fontWeight: 700, color: '#0284c7', fontFamily: 'monospace' }}>
-                        #{nextBillNo}
-                      </div>
-                    </div>
-
-                    <Divider style={{ margin: '12px 0' }} />
-
-                    <div style={{ marginBottom: 12 }}>
                       <Row justify="space-between" align="middle" style={{ marginBottom: 8 }}>
-                        <Text>Sub Total ({billItems.length} tests):</Text>
-                        <Text strong>{isAdmin ? `₹${subTotal.toFixed(2)}` : '₹ •••'}</Text>
+                        <Text strong>Rate Total (Tests Alone):</Text>
+                        <Text strong style={{ fontSize: 16 }}>
+                          {isAdmin ? `₹${subTotal.toFixed(2)}` : '₹ •••'}
+                        </Text>
                       </Row>
 
+                      {/* 7. Disposable Syringe Charge (if enabled in settings) */}
+                      {enableSyringeCharge && (
+                        <Row justify="space-between" align="middle" style={{ marginBottom: 8 }}>
+                          <Text>Disposable Syringe (₹):</Text>
+                          {isAdmin ? (
+                            <Input
+                              ref={syringeRef}
+                              type="number"
+                              min={0}
+                              value={syringeAmount === 0 ? '' : syringeAmount}
+                              placeholder="0"
+                              onChange={(e) => setSyringeAmount(Math.max(0, Number(e.target.value) || 0))}
+                              style={{ width: 110, textAlign: 'right' }}
+                              prefix="₹"
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  discountRef.current?.focus();
+                                }
+                              }}
+                            />
+                          ) : (
+                            <Text strong>₹ •••</Text>
+                          )}
+                        </Row>
+                      )}
+
+                      {/* 8. Discount Box */}
                       <Row justify="space-between" align="middle" style={{ marginBottom: 8 }}>
                         <Text>Discount (₹):</Text>
                         {isAdmin ? (
                           <Input
+                            ref={discountRef}
                             type="number"
                             min={0}
-                            max={subTotal}
-                            value={discount}
+                            max={subTotal + activeSyringeAmount}
+                            value={discount === 0 ? '' : discount}
+                            placeholder="0"
                             onChange={(e) => setDiscount(Math.max(0, Number(e.target.value) || 0))}
                             style={{ width: 110, textAlign: 'right' }}
                             prefix="₹"
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                paymentModeRef.current?.focus();
+                              }
+                            }}
                           />
                         ) : (
                           <Text strong>₹ •••</Text>
@@ -691,85 +1058,150 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
 
                     <Divider style={{ margin: '12px 0' }} />
 
-                    <div style={{ background: '#f8fafc', padding: 16, borderRadius: 8, marginBottom: 16 }}>
+                    {/* Net Amount */}
+                    <div style={{ background: '#f8fafc', padding: '12px 16px', borderRadius: 8, marginBottom: 16 }}>
                       <Statistic
-                        title={<Text strong style={{ fontSize: 13, color: '#475569' }}>NET PAYABLE AMOUNT</Text>}
+                        title={<Text strong style={{ fontSize: 13, color: '#475569' }}>NET AMOUNT</Text>}
                         value={isAdmin ? totalPayable : 0}
                         precision={2}
                         prefix={isAdmin ? '₹' : ''}
                         valueRender={(node) => (
-                          <span style={{ color: '#0284c7', fontWeight: 800, fontSize: 26 }}>
+                          <span style={{ color: '#0284c7', fontWeight: 800, fontSize: 24 }}>
                             {isAdmin ? node : '₹ •••'}
                           </span>
                         )}
                       />
                     </div>
 
-                    {/* Payment Mode Selection */}
+                    {/* Payment Mode Selection Dropdown (Cash, UPI, Card) */}
                     <div style={{ marginBottom: 12 }}>
                       <div style={{ marginBottom: 4 }}>
                         <Text strong>Payment Mode: *</Text>
                       </div>
                       <Select
+                        ref={paymentModeRef}
                         value={paymentMode}
                         onChange={(v) => setPaymentMode(v)}
                         style={{ width: '100%' }}
                         size="large"
                         options={[
-                          { label: 'Cash', value: 'Cash' },
-                          { label: 'UPI (GPay / PhonePe)', value: 'UPI (GPay/PhonePe)' },
+                          { label: 'Cash (Default)', value: 'Cash' },
+                          { label: 'UPI (GPay / PhonePe)', value: 'UPI' },
                           { label: 'Card (Debit / Credit)', value: 'Card' },
-                          { label: 'Due / Credit (Pending)', value: 'Due / Credit' },
                         ]}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            paidAmountRef.current?.focus();
+                          }
+                        }}
                       />
                     </div>
 
-                    {/* Paid & Due Amounts */}
-                    <Row gutter={8} style={{ marginBottom: 20 }}>
+                    {/* 9. Received Cash and Balance Amount */}
+                    <Row gutter={8} style={{ marginBottom: 16 }}>
                       <Col span={12}>
                         <div style={{ marginBottom: 4 }}>
-                          <Text strong>Amount Paid (₹):</Text>
+                          <Text strong>Received Cash (₹): *</Text>
                         </div>
                         {isAdmin ? (
                           <Input
+                            ref={paidAmountRef}
                             type="number"
                             min={0}
                             value={paidAmount}
-                            onChange={(e) => setPaidAmount(Math.max(0, Number(e.target.value) || 0))}
+                            onChange={(e) => {
+                              setHasManualPaidAmount(true);
+                              setPaidAmount(Math.max(0, Number(e.target.value) || 0));
+                            }}
                             prefix="₹"
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                saveBtnRef.current?.focus();
+                              }
+                            }}
                           />
                         ) : (
                           <Input value="•••" disabled />
                         )}
                       </Col>
+
                       <Col span={12}>
                         <div style={{ marginBottom: 4 }}>
-                          <Text strong>Due Balance (₹):</Text>
+                          <Text strong>Balance Amount (₹):</Text>
                         </div>
-                        <Text strong style={{ color: dueAmount > 0 ? '#ef4444' : '#10b981', fontSize: 16 }}>
-                          {isAdmin ? `₹${dueAmount.toFixed(2)}` : '₹ •••'}
-                        </Text>
+                        <div
+                          style={{
+                            height: 38,
+                            display: 'flex',
+                            alignItems: 'center',
+                            padding: '0 8px',
+                            background: dueAmount > 0 ? '#fef2f2' : '#f0fdf4',
+                            borderRadius: 6,
+                            border: `1px solid ${dueAmount > 0 ? '#fca5a5' : '#bbf7d0'}`,
+                          }}
+                        >
+                          <Text strong style={{ color: dueAmount > 0 ? '#dc2626' : '#16a34a', fontSize: 16 }}>
+                            {isAdmin ? `₹${dueAmount.toFixed(2)}` : '₹ •••'}
+                          </Text>
+                        </div>
                       </Col>
                     </Row>
 
-                    <Button
-                      type="primary"
-                      size="large"
-                      block
-                      icon={<CheckCircleOutlined />}
-                      loading={isSubmitting}
-                      disabled={billItems.length === 0}
-                      onClick={handleSaveBill}
-                      style={{
-                        background: '#0284c7',
-                        height: 48,
-                        fontSize: 16,
-                        fontWeight: 700,
-                        boxShadow: '0 4px 6px -1px rgba(2, 132, 199, 0.3)',
-                      }}
-                    >
-                      Save & Print Bill (F5)
-                    </Button>
+                    {/* Action Buttons: Save, Preview, Print, Close */}
+                    <Space direction="vertical" style={{ width: '100%' }} size="middle">
+                      <Row gutter={8}>
+                        <Col span={12}>
+                          <Button
+                            ref={saveBtnRef}
+                            type="primary"
+                            size="large"
+                            block
+                            icon={<CheckCircleOutlined />}
+                            loading={isSubmitting}
+                            disabled={billItems.length === 0}
+                            onClick={() => handleSaveBill(false)}
+                            style={{
+                              background: '#0284c7',
+                              fontWeight: 700,
+                            }}
+                          >
+                            Save
+                          </Button>
+                        </Col>
+                        <Col span={12}>
+                          <Button
+                            size="large"
+                            block
+                            icon={<EyeOutlined />}
+                            disabled={billItems.length === 0}
+                            onClick={handleOpenPreviewModal}
+                          >
+                            Preview
+                          </Button>
+                        </Col>
+                      </Row>
+
+                      <Row gutter={8}>
+                        <Col span={16}>
+                          <Button
+                            type="dashed"
+                            size="large"
+                            block
+                            icon={<PrinterOutlined />}
+                            disabled={billItems.length === 0}
+                            loading={isSubmitting}
+                            onClick={() => handleSaveBill(true)}
+                          >
+                            Save & Direct Print
+                          </Button>
+                        </Col>
+                        <Col span={8}>
+                          <Button size="large" block danger onClick={handleCloseForm}>
+                            Close
+                          </Button>
+                        </Col>
+                      </Row>
+                    </Space>
                   </Card>
                 </Col>
               </Row>
@@ -833,6 +1265,104 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
         ]}
       />
 
+      {/* Close Confirmation Dialog */}
+      <Modal
+        title={
+          <Space>
+            <ExclamationCircleOutlined style={{ color: '#f59e0b' }} />
+            <span>Unsaved Bill Changes</span>
+          </Space>
+        }
+        open={closeConfirmVisible}
+        onOk={() => {
+          setCloseConfirmVisible(false);
+          resetForm();
+        }}
+        onCancel={() => setCloseConfirmVisible(false)}
+        okText="Yes, Close & Clear"
+        okButtonProps={{ danger: true }}
+      >
+        <p>You have entered patient or test data on this bill. Are you sure you want to close and clear without saving?</p>
+      </Modal>
+
+      {/* Bill Settings Modal */}
+      <Modal
+        title={
+          <Space>
+            <SettingOutlined style={{ color: '#0284c7' }} />
+            <span>Lab Bill Configurations & Settings</span>
+          </Space>
+        }
+        open={settingsModalVisible}
+        onCancel={() => setSettingsModalVisible(false)}
+        footer={[
+          <Button key="close" type="primary" onClick={() => setSettingsModalVisible(false)}>
+            Done
+          </Button>,
+        ]}
+      >
+        <div style={{ padding: '8px 0' }}>
+          {/* Setting 1: Past Date */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+            <div>
+              <Text strong>Allow Past Bill Date Selection</Text>
+              <div style={{ fontSize: 12, color: '#64748b' }}>
+                Default OFF. When enabled, receptionist can select a past date. Strictly never a future date.
+              </div>
+            </div>
+            <Switch checked={allowPastBillDate} onChange={handleTogglePastDate} />
+          </div>
+
+          <Divider style={{ margin: '12px 0' }} />
+
+          {/* Setting 2: Disposable Syringe Charge */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+            <div>
+              <Text strong>Enable Disposable Syringe Charge</Text>
+              <div style={{ fontSize: 12, color: '#64748b' }}>
+                Controls whether the "Disposable Syringe" charge box appears in the invoice region.
+              </div>
+            </div>
+            <Switch checked={enableSyringeCharge} onChange={handleToggleSyringe} />
+          </div>
+
+          <Divider style={{ margin: '12px 0' }} />
+
+          {/* Setting 3: Gender Options List */}
+          <div>
+            <Text strong>Manage Gender Options Dropdown</Text>
+            <div style={{ fontSize: 12, color: '#64748b', marginBottom: 8 }}>
+              Add, edit, or customize available gender choices for patient registration.
+            </div>
+
+            <Space wrap style={{ marginBottom: 12 }}>
+              {genderOptions.map((opt) => (
+                <Tag
+                  key={opt}
+                  closable={genderOptions.length > 1}
+                  onClose={() => handleRemoveGenderOption(opt)}
+                  color="blue"
+                >
+                  {opt}
+                </Tag>
+              ))}
+            </Space>
+
+            <Space.Compact style={{ width: '100%' }}>
+              <Input
+                placeholder="Add new gender option (e.g. Other)..."
+                value={newGenderOptionInput}
+                onChange={(e) => setNewGenderOptionInput(e.target.value)}
+                onPressEnter={handleAddGenderOption}
+              />
+              <Button type="primary" onClick={handleAddGenderOption}>
+                Add Option
+              </Button>
+            </Space.Compact>
+          </div>
+        </div>
+      </Modal>
+
       {/* Bill Cancellation Modal */}
       <Modal
         title={
@@ -855,28 +1385,24 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
           so that sequential numbering remains continuous and audit-compliant.
         </p>
         <div style={{ marginBottom: 8 }}>
-          <Text strong>Reason for Cancellation: *</Text>
+          <Text strong>Cancellation Reason: *</Text>
         </div>
         <Input.TextArea
           rows={3}
+          placeholder="State reason (e.g., patient cancelled before sample collection, duplicate entry)..."
           value={cancelReason}
           onChange={(e) => setCancelReason(e.target.value)}
-          placeholder="e.g. Patient cancelled before blood withdrawal, duplicate bill..."
         />
       </Modal>
 
-      {/* Bill Slip Print Modal */}
+      {/* Official Bill Receipt Print Preview Modal (Matching bill.jpeg) */}
       <Modal
-        title={
-          <Space>
-            <PrinterOutlined style={{ color: '#0284c7' }} />
-            <span>Laboratory Bill Receipt #{billToPrint?.bill_no}</span>
-          </Space>
-        }
-        open={printModalVisible}
-        onCancel={() => setPrintModalVisible(false)}
+        title={isSavedBillPreview ? 'Official Bill Receipt' : 'Bill Receipt Preview (Draft)'}
+        open={previewModalVisible}
+        onCancel={() => setPreviewModalVisible(false)}
+        width={680}
         footer={[
-          <Button key="close" onClick={() => setPrintModalVisible(false)}>
+          <Button key="close" onClick={() => setPreviewModalVisible(false)}>
             Close
           </Button>,
           <Button
@@ -886,63 +1412,172 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
             onClick={() => window.print()}
             style={{ background: '#0284c7' }}
           >
-            Print Receipt Slip
+            Print Receipt
           </Button>,
         ]}
-        width={560}
       >
-        {billToPrint && (
-          <div style={{ padding: '12px 16px', background: '#fff', border: '1px dashed #cbd5e1', borderRadius: 8 }}>
-            <div style={{ textAlign: 'center', marginBottom: 12 }}>
-              <div style={{ fontSize: 18, fontWeight: 800, color: '#0369a1' }}>TDC MEDICAL LABORATORY</div>
-              <div style={{ fontSize: 11, color: '#64748b' }}>Thonniyakavu, N. Paravur • Ph: 0484-XXXXXXX</div>
-              <div style={{ fontSize: 12, fontWeight: 700, marginTop: 4 }}>CASH RECEIPT</div>
+        {billToPreview && (
+          <div
+            style={{
+              background: '#ffffff',
+              padding: 24,
+              border: '1px solid #cbd5e1',
+              fontFamily: "'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
+              color: '#0f172a',
+            }}
+          >
+            {/* Header matching bill.jpeg */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 16,
+                borderBottom: '2px solid #0284c7',
+                paddingBottom: 10,
+                marginBottom: 12,
+              }}
+            >
+              <div
+                style={{
+                  width: 50,
+                  height: 38,
+                  background: '#0284c7',
+                  border: '2px solid #dc2626',
+                  color: '#ffffff',
+                  fontWeight: 900,
+                  fontSize: 16,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  letterSpacing: 1,
+                }}
+              >
+                tdc
+              </div>
+              <div>
+                <div style={{ fontSize: 20, fontWeight: 800, color: '#0369a1' }}>
+                  TDC Laboratory
+                </div>
+                <div style={{ fontSize: 11, color: '#334155' }}>
+                  Krishna Building, Thonniyakavu, N.Paravur - 683513, Ph: 0484-2449405, 9447209405
+                </div>
+              </div>
             </div>
 
-            <Divider style={{ margin: '8px 0' }} />
-
-            <Row justify="space-between" style={{ fontSize: 12, marginBottom: 4 }}>
-              <Col span={12}><Text strong>Bill No:</Text> #{billToPrint.bill_no}</Col>
-              <Col span={12} style={{ textAlign: 'right' }}>
-                <Text strong>Date:</Text> {new Date(billToPrint.created_at).toLocaleDateString()}
-              </Col>
-            </Row>
-
-            <Row justify="space-between" style={{ fontSize: 12, marginBottom: 4 }}>
-              <Col span={14}><Text strong>Patient:</Text> {billToPrint.patient?.name} ({billToPrint.patient?.age_display} / {billToPrint.patient?.gender})</Col>
-              <Col span={10} style={{ textAlign: 'right' }}><Text strong>Doctor:</Text> {billToPrint.doctor_name}</Col>
-            </Row>
-
-            <Divider style={{ margin: '8px 0' }} />
-
-            <div style={{ marginBottom: 12 }}>
-              {billToPrint.items.map((it, idx) => (
-                <Row key={it.id} justify="space-between" style={{ fontSize: 12, padding: '3px 0' }}>
-                  <Col span={18}>{idx + 1}. {it.test_name}</Col>
-                  <Col span={6} style={{ textAlign: 'right', fontWeight: 600 }}>₹{it.rate.toFixed(2)}</Col>
-                </Row>
-              ))}
-            </div>
-
-            <Divider style={{ margin: '8px 0' }} />
-
-            <Row justify="space-between" style={{ fontSize: 13, fontWeight: 700, marginBottom: 4 }}>
-              <Col>Net Total:</Col>
-              <Col>₹{billToPrint.total_amount.toFixed(2)}</Col>
-            </Row>
-            <Row justify="space-between" style={{ fontSize: 12, color: '#059669', marginBottom: 4 }}>
-              <Col>Paid ({billToPrint.payment_mode}):</Col>
-              <Col>₹{billToPrint.paid_amount.toFixed(2)}</Col>
-            </Row>
-            {billToPrint.due_amount > 0 && (
-              <Row justify="space-between" style={{ fontSize: 12, color: '#ef4444', fontWeight: 700 }}>
-                <Col>Due Balance:</Col>
-                <Col>₹{billToPrint.due_amount.toFixed(2)}</Col>
+            {/* Patient & Doctor Demographics */}
+            <div style={{ fontSize: 12, lineHeight: 1.6, marginBottom: 14 }}>
+              <Row>
+                <Col span={14}>
+                  <strong>Patient :</strong> {billToPreview.patient?.name || 'Walk-in'}
+                </Col>
+                <Col span={10}>
+                  <strong>Bill # :</strong> {billToPreview.bill_no}
+                </Col>
               </Row>
-            )}
+              <Row>
+                <Col span={14}>
+                  <strong>Doctor :</strong> {billToPreview.doctor_name || 'SELF'}
+                </Col>
+                <Col span={10}>
+                  <strong>Date :</strong>{' '}
+                  {new Date(billToPreview.created_at || new Date()).toLocaleDateString([], {
+                    day: '2-digit',
+                    month: 'short',
+                    year: 'numeric',
+                  })}{' '}
+                  {new Date(billToPreview.created_at || new Date()).toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
+                </Col>
+              </Row>
+              <Row>
+                <Col span={14}>
+                  <strong>Hospital :</strong> {billToPreview.hospital || 'TDC Paravur'}
+                </Col>
+                <Col span={10}>
+                  <strong>Age / Gender :</strong> {billToPreview.patient?.age_display} • {billToPreview.patient?.gender}
+                </Col>
+              </Row>
+            </div>
 
-            <div style={{ textAlign: 'center', marginTop: 16, fontSize: 11, color: '#94a3b8' }}>
-              Thank you! Fasting blood tests may be repeated on doctor consultation.
+            {/* Items Table */}
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, marginBottom: 14 }}>
+              <thead>
+                <tr style={{ borderTop: '1px solid #0284c7', borderBottom: '1px solid #0284c7' }}>
+                  <th style={{ padding: '6px 4px', textAlign: 'left', width: '10%' }}>Sl #</th>
+                  <th style={{ padding: '6px 4px', textAlign: 'left', width: '65%' }}>Description</th>
+                  <th style={{ padding: '6px 4px', textAlign: 'right', width: '25%' }}>Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {billToPreview.items?.map((it: any, idx: number) => (
+                  <tr key={idx} style={{ borderBottom: '1px dotted #e2e8f0' }}>
+                    <td style={{ padding: '5px 4px' }}>{idx + 1}</td>
+                    <td style={{ padding: '5px 4px', fontWeight: 600 }}>{it.test_name}</td>
+                    <td style={{ padding: '5px 4px', textAlign: 'right' }}>{it.rate?.toFixed(2)}</td>
+                  </tr>
+                ))}
+                {billToPreview.syringe_amount > 0 && (
+                  <tr style={{ borderBottom: '1px dotted #e2e8f0' }}>
+                    <td style={{ padding: '5px 4px' }}>-</td>
+                    <td style={{ padding: '5px 4px', fontWeight: 600 }}>Disposable Syringe</td>
+                    <td style={{ padding: '5px 4px', textAlign: 'right' }}>
+                      {billToPreview.syringe_amount?.toFixed(2)}
+                    </td>
+                  </tr>
+                )}
+                {billToPreview.discount > 0 && (
+                  <tr style={{ borderBottom: '1px dotted #e2e8f0', color: '#059669' }}>
+                    <td style={{ padding: '5px 4px' }}>-</td>
+                    <td style={{ padding: '5px 4px' }}>Discount Concession</td>
+                    <td style={{ padding: '5px 4px', textAlign: 'right' }}>
+                      - {billToPreview.discount?.toFixed(2)}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+
+            {/* Financial Totals */}
+            <div
+              style={{
+                borderTop: '2px solid #0284c7',
+                borderBottom: '1px solid #cbd5e1',
+                padding: '8px 0',
+                fontSize: 12,
+              }}
+            >
+              <Row justify="space-between">
+                <Col span={8}>
+                  <strong>Received Amount :</strong> ₹{billToPreview.paid_amount?.toFixed(2)}
+                </Col>
+                <Col span={8} style={{ textAlign: 'center' }}>
+                  <strong>Balance Amount :</strong> ₹{billToPreview.due_amount?.toFixed(2)}
+                </Col>
+                <Col span={8} style={{ textAlign: 'right' }}>
+                  <strong>Net Amount :</strong> ₹{billToPreview.total_amount?.toFixed(2)}
+                </Col>
+              </Row>
+            </div>
+
+            {/* Sign off */}
+            <div
+              style={{
+                marginTop: 24,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'flex-end',
+                fontSize: 11,
+              }}
+            >
+              <div style={{ color: '#64748b' }}>
+                Payment Mode: <strong>{billToPreview.payment_mode || 'Cash'}</strong>
+              </div>
+              <div style={{ textAlign: 'center' }}>
+                <div style={{ fontWeight: 600 }}>For TDC</div>
+                <div style={{ color: '#64748b' }}>Cashier / Accountant</div>
+              </div>
             </div>
           </div>
         )}
