@@ -115,24 +115,28 @@
 - `Balance Due`: Displayed when `Received Amount < Net Amount`.
 - `Payment Modes`: Dropdown supporting `Cash`, `UPI (GPay / PhonePe)`, `Card`, `Pending / Due`.
 
-#### 4. Itemized Tests & Panel Breakdown (Sub-Item Layout)
-- **High-Contrast Bordered Table:** Styled via `.betterlab-table-bordered` with `#64748b` borders and `#f1f5f9` headers for high visibility across all monitors.
-- **Hierarchical Sub-Item Rendering:** When a test profile contains multiple parameters (e.g. Sugar, LFT, Lipid Profile), all child parameters are rendered as indented sub-items under the test profile row:
-  - Branch connector (`↳`)
-  - Parameter name in clear typography
-  - Measurement unit badge
-  - Normal biological reference range
+#### 4. Itemized Tests & Panel Breakdown (Plain Sub-Item Layout)
+- **High-Contrast Single Border Table:** Styled via `.betterlab-table-bordered` in `frontend/src/index.css`. Outer frame bordered with `#64748b`; `:last-child` column right borders and last row bottom borders removed to completely eliminate overlapping or doubled borders.
+- **Plain Minimal Sub-Item Rendering:** When a test profile contains multiple parameters (e.g. `SUGAR`), child parameters are rendered as a clean, unadorned list directly underneath without nested boxes or clutter:
+  ```
+  SUGAR
+  - FBS
+  - PPBS
+  ```
 
 #### 5. Keyboard Navigation & Speed Workflows
 - **Auto-focus:** Patient Name input automatically focused when opening billing or resetting the form.
-- **Enter Key Flow:**
-  - `Patient Name` ➔ (Enter) ➔ `Gender`
-  - `Gender` ➔ (Enter) ➔ `Age`
+- **Dropdown Keyboard Flow (No Premature Interception):**
+  - Dropdowns (`Gender`, `Referring Doctor`, `Test Search`, `Payment Mode`) allow clerks to freely open, navigate down options using keyboard Arrow keys, and press `Enter` to select.
+  - Advancing to the next input box occurs **strictly upon data selection (`onSelect`)**, preventing premature Enter stealing that previously left orphaned dropdown menus stacked over each other.
+- **Step-by-Step Enter Flow:**
+  - `Patient Name` ➔ (Enter or Autocomplete select) ➔ `Gender`
+  - `Gender` ➔ (Arrow down to option + Enter to select) ➔ `Age`
   - `Age Popover`: Sequential stepper (Years ➔ Months ➔ Days ➔ Apply on Enter) ➔ `Mobile Phone`
   - `Mobile Phone` ➔ (Enter) ➔ `Referring Doctor`
-  - `Referring Doctor` ➔ (Enter) ➔ `Test Search`
-  - `Test Search`: Typing code/name and pressing Enter immediately adds test and maintains focus in search box for rapid multi-test entry. Pressing Enter with empty search box jumps to Invoice (`Syringe` / `Discount`).
-  - `Syringe` ➔ (Enter) ➔ `Discount` ➔ (Enter) ➔ `Received Cash` ➔ (Enter) ➔ `Save Button`
+  - `Referring Doctor` ➔ (Search/arrow down + Enter to select) ➔ `Test Search`
+  - `Test Search`: Typing code/name and pressing Enter immediately adds test (`handleAddTest`) and resets search box for rapid multi-test entry. Pressing Enter with empty search box advances directly to Invoice Settlement (`Syringe` / `Discount`).
+  - `Syringe` ➔ (Enter) ➔ `Discount` ➔ (Enter) ➔ `Payment Mode` ➔ (Select) ➔ `Received Cash` ➔ (Enter) ➔ `Save Button`
 - **Global Hotkeys:**
   - `F5` / `Ctrl+S`: Save Bill / New Bill
   - `F6`: Save & Direct Print
@@ -156,6 +160,14 @@
 #### 8. Role-Based Access Control (RBAC) & Privacy
 - **Amount Information Privacy**: All financial numbers (rates, totals, discounts, collections, summaries) are visible **ONLY** to Administrators.
 - Non-admin staff (receptionists/technicians) see masked financial values (`₹ •••`).
+
+#### 9. Dedicated Admin-Only Settings Panel
+- **Sidebar Navigation:** Settings is located in a dedicated sidebar tab (`Settings`, `<SettingOutlined />`), completely separated from the billing interface.
+- **Strict Administrator Visibility:** The Settings menu item is only rendered in the sidebar when `isAdmin === true`. If accessed directly, a security alert denies access.
+- **Configurations Supported:**
+  - Allow Past Bill Date Selection (toggle, default OFF).
+  - Enable Disposable Syringe Charge (toggle).
+  - Manage Gender Options Dropdown (add/remove options, saved in persistence).
 
 ---
 

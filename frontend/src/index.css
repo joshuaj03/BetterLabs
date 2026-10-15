@@ -45,39 +45,49 @@ html, body, #root {
   }
 }
 
-/* High-contrast crisp lab table borders */
-.betterlab-table-bordered .ant-table {
-  border: 1.5px solid #64748b !important;
+/* Single crisp non-overlapping lab table border */
+.betterlab-table-bordered.ant-table-wrapper .ant-table {
+  border: 1px solid #64748b !important;
   border-radius: 6px;
   overflow: hidden;
 }
 
-.betterlab-table-bordered .ant-table-container {
-  border-top: 1.5px solid #64748b !important;
-  border-left: 1.5px solid #64748b !important;
+.betterlab-table-bordered.ant-table-wrapper .ant-table-container {
+  border: none !important;
 }
 
-.betterlab-table-bordered .ant-table-thead > tr > th {
+.betterlab-table-bordered.ant-table-wrapper .ant-table-thead > tr > th {
   background-color: #f1f5f9 !important;
   color: #0f172a !important;
   font-weight: 700 !important;
-  border-bottom: 2px solid #64748b !important;
-  border-right: 1.5px solid #64748b !important;
-  padding: 8px 10px !important;
+  border-bottom: 1px solid #64748b !important;
+  border-right: 1px solid #cbd5e1 !important;
+  padding: 8px 12px !important;
 }
 
-.betterlab-table-bordered .ant-table-tbody > tr > td {
-  border-bottom: 1px solid #94a3b8 !important;
-  border-right: 1.5px solid #64748b !important;
+.betterlab-table-bordered.ant-table-wrapper .ant-table-tbody > tr > td {
+  border-bottom: 1px solid #cbd5e1 !important;
+  border-right: 1px solid #cbd5e1 !important;
   background-color: #ffffff;
-  padding: 8px 10px !important;
+  padding: 8px 12px !important;
 }
 
-.betterlab-table-bordered .ant-table-tbody > tr:nth-child(even) > td {
+/* Remove right border on the last cell in each row to prevent double border with outer frame */
+.betterlab-table-bordered.ant-table-wrapper .ant-table-thead > tr > th:last-child,
+.betterlab-table-bordered.ant-table-wrapper .ant-table-tbody > tr > td:last-child {
+  border-right: none !important;
+}
+
+/* Remove bottom border on the last row's cells to prevent double border with outer frame */
+.betterlab-table-bordered.ant-table-wrapper .ant-table-tbody > tr:last-child > td {
+  border-bottom: none !important;
+}
+
+.betterlab-table-bordered.ant-table-wrapper .ant-table-tbody > tr:nth-child(even) > td {
   background-color: #f8fafc;
 }
 
-.betterlab-table-bordered .ant-table-tbody > tr:hover > td {
-  background-color: #e0f2fe !important; /* soft sky blue row hover */
+.betterlab-table-bordered.ant-table-wrapper .ant-table-tbody > tr:hover > td {
+  background-color: #e0f2fe !important;
 }
 

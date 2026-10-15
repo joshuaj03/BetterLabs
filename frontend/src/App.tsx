@@ -31,6 +31,7 @@ import {
   DatabaseOutlined,
   LockOutlined,
   UnlockOutlined,
+  SettingOutlined,
 } from '@ant-design/icons';
 import { medicalTheme } from './theme/antdTheme';
 import { ParametersView } from './components/ParametersView';
@@ -38,6 +39,7 @@ import { LabTestsView } from './components/LabTestsView';
 import { BillingView } from './components/BillingView';
 import { ResultsView } from './components/ResultsView';
 import { DoctorsView } from './components/DoctorsView';
+import { SettingsView } from './components/SettingsView';
 import axios from 'axios';
 
 const { Header, Sider, Content } = Layout;
@@ -45,32 +47,40 @@ const { Title, Text } = Typography;
 
 type MenuItem = Required<MenuProps>['items'][number];
 
-const menuItems: MenuItem[] = [
-  { key: 'dashboard', icon: <DashboardOutlined />, label: 'Dashboard' },
-  { key: 'billing', icon: <FileTextOutlined />, label: 'Lab Billing (F5)' },
-  {
-    key: 'masters',
-    icon: <UnorderedListOutlined />,
-    label: 'Test Masters',
-    children: [
-      { key: 'parameters', label: '1. Test Parameters' },
-      { key: 'tests', label: '2. Lab Tests & Profiles' },
-    ],
-  },
-  { key: 'results', icon: <ExperimentOutlined />, label: 'Result Entry' },
-  { key: 'doctors', icon: <UserOutlined />, label: 'Doctors Directory' },
-  {
-    key: 'reports',
-    icon: <BarChartOutlined />,
-    label: 'Reports & Analytics',
-    children: [
-      { key: 'patient-report', label: 'Patient-Wise Report' },
-      { key: 'bill-summary', label: 'Lab Bill Summary' },
-      { key: 'routine-vs-special', label: 'Routine vs Special' },
-    ],
-  },
-  { key: 'backup', icon: <CloudSyncOutlined />, label: 'Backup & Security' },
-];
+const getMenuItems = (admin: boolean): MenuItem[] => {
+  const items: MenuItem[] = [
+    { key: 'dashboard', icon: <DashboardOutlined />, label: 'Dashboard' },
+    { key: 'billing', icon: <FileTextOutlined />, label: 'Lab Billing (F5)' },
+    {
+      key: 'masters',
+      icon: <UnorderedListOutlined />,
+      label: 'Test Masters',
+      children: [
+        { key: 'parameters', label: '1. Test Parameters' },
+        { key: 'tests', label: '2. Lab Tests & Profiles' },
+      ],
+    },
+    { key: 'results', icon: <ExperimentOutlined />, label: 'Result Entry' },
+    { key: 'doctors', icon: <UserOutlined />, label: 'Doctors Directory' },
+    {
+      key: 'reports',
+      icon: <BarChartOutlined />,
+      label: 'Reports & Analytics',
+      children: [
+        { key: 'patient-report', label: 'Patient-Wise Report' },
+        { key: 'bill-summary', label: 'Lab Bill Summary' },
+        { key: 'routine-vs-special', label: 'Routine vs Special' },
+      ],
+    },
+    { key: 'backup', icon: <CloudSyncOutlined />, label: 'Backup & Security' },
+  ];
+
+  if (admin) {
+    items.push({ key: 'settings', icon: <SettingOutlined />, label: 'Settings' });
+  }
+
+  return items;
+};
 
 export const App: React.FC = () => {
   const [collapsed, setCollapsed] = useState(false);
@@ -180,6 +190,8 @@ export const App: React.FC = () => {
         );
       case 'doctors':
         return <DoctorsView />;
+      case 'settings':
+        return <SettingsView isAdmin={isAdmin} />;
       case 'dashboard':
       default:
         return (
@@ -373,7 +385,7 @@ export const App: React.FC = () => {
             mode="inline"
             selectedKeys={[selectedKey]}
             defaultOpenKeys={['masters']}
-            items={menuItems}
+            items={getMenuItems(isAdmin)}
             onClick={({ key }) => setSelectedKey(key)}
             style={{ marginTop: 8 }}
           />

@@ -18,7 +18,6 @@ import {
   Modal,
   Badge,
   DatePicker,
-  Switch,
   AutoComplete,
   Alert,
 } from 'antd';
@@ -33,7 +32,6 @@ import {
   ExperimentOutlined,
   ExclamationCircleOutlined,
   ReloadOutlined,
-  SettingOutlined,
   CheckCircleOutlined,
   MedicineBoxOutlined,
   CalendarOutlined,
@@ -82,8 +80,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
   const [doctorsList, setDoctorsList] = useState<Doctor[]>([]);
   const [nextBillNo, setNextBillNo] = useState<number>(20260001);
 
-  // Settings State (Persisted in localStorage)
-  const [settingsModalVisible, setSettingsModalVisible] = useState(false);
+  // Settings State (Read from localStorage, managed in dedicated Settings sidebar tab)
   const [allowPastBillDate, setAllowPastBillDate] = useState<boolean>(() => {
     return localStorage.getItem('betterlab_allow_past_date') === 'true';
   });
@@ -93,9 +90,8 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
   });
   const [genderOptions, setGenderOptions] = useState<string[]>(() => {
     const saved = localStorage.getItem('betterlab_gender_options');
-    return saved ? JSON.parse(saved) : ['Male', 'Female', 'Prefer not to disclose'];
+    return saved ? JSON.parse(saved) : ['Female', 'Male', 'Prefer not to disclose'];
   });
-  const [newGenderOptionInput, setNewGenderOptionInput] = useState('');
 
   // Editing Mode State
   const [editingBillId, setEditingBillId] = useState<number | null>(null);
@@ -158,9 +154,23 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
   const paidAmountRef = useRef<any>(null);
   const saveBtnRef = useRef<any>(null);
 
-  // Auto-focus on Patient Name whenever activeTab is 'new-bill'
+  // Auto-focus on Patient Name & reload settings whenever activeTab is 'new-bill'
   useEffect(() => {
     if (activeTab === 'new-bill') {
+      setAllowPastBillDate(localStorage.getItem('betterlab_allow_past_date') === 'true');
+      const sVal = localStorage.getItem('betterlab_enable_syringe');
+      setEnableSyringeCharge(sVal === null ? true : sVal === 'true');
+      const gVal = localStorage.getItem('betterlab_gender_options');
+      if (gVal) {
+        try {
+          const parsed = JSON.parse(gVal);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setGenderOptions(parsed);
+          }
+        } catch {
+          // silent
+        }
+      }
       setTimeout(() => {
         patientNameRef.current?.focus();
       }, 100);
@@ -191,52 +201,6 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
   useEffect(() => {
     loadInitialData();
   }, []);
-
-  // Save Settings Handlers
-  const handleTogglePastDate = (checked: boolean) => {
-    setAllowPastBillDate(checked);
-    localStorage.setItem('betterlab_allow_past_date', String(checked));
-    if (!checked) {
-      setBillDate(dayjs());
-    }
-    message.success(`Past Bill Date selection is now ${checked ? 'Enabled' : 'Disabled'}`);
-  };
-
-  const handleToggleSyringe = (checked: boolean) => {
-    setEnableSyringeCharge(checked);
-    localStorage.setItem('betterlab_enable_syringe', String(checked));
-    if (!checked) {
-      setSyringeAmount(0);
-    }
-    message.success(`Disposable Syringe Charge is now ${checked ? 'Enabled' : 'Disabled'}`);
-  };
-
-  const handleAddGenderOption = () => {
-    const trimmed = newGenderOptionInput.trim();
-    if (!trimmed) return;
-    if (genderOptions.includes(trimmed)) {
-      message.warning('Option already exists');
-      return;
-    }
-    const updated = [...genderOptions, trimmed];
-    setGenderOptions(updated);
-    localStorage.setItem('betterlab_gender_options', JSON.stringify(updated));
-    setNewGenderOptionInput('');
-    message.success(`Added "${trimmed}" to Gender options`);
-  };
-
-  const handleRemoveGenderOption = (optToRemove: string) => {
-    if (genderOptions.length <= 1) {
-      message.warning('At least one gender option must remain');
-      return;
-    }
-    const updated = genderOptions.filter((o) => o !== optToRemove);
-    setGenderOptions(updated);
-    localStorage.setItem('betterlab_gender_options', JSON.stringify(updated));
-    if (gender === optToRemove) {
-      setGender(updated[0]);
-    }
-  };
 
   // Autocomplete patient search by name
   const handlePatientNameSearch = async (query: string) => {
@@ -583,7 +547,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // Don't intercept if modals are open
-      if (settingsModalVisible || cancelModalVisible || previewModalVisible) return;
+      if (cancelModalVisible || previewModalVisible) return;
 
       if (e.key === 'F5') {
         e.preventDefault();
@@ -610,7 +574,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [billItems, isSubmitting, settingsModalVisible, cancelModalVisible, previewModalVisible]);
+  }, [billItems, isSubmitting, cancelModalVisible, previewModalVisible]);
 
   // Crisp Table Columns for Line Items (Bordered layout & Parameters listing)
   const itemColumns = [
@@ -629,79 +593,21 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
       render: (code: string) => <Tag color="blue" style={{ fontWeight: 600 }}>{code}</Tag>,
     },
     {
-      title: 'Investigation / Test Profile & Included Parameters',
+      title: 'Investigation / Test Profile',
       dataIndex: 'testName',
       key: 'testName',
       render: (name: string, record: BillLineItem) => (
         <div style={{ padding: '2px 0' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Text strong style={{ fontSize: 13, color: '#0f172a' }}>{name}</Text>
-            <Tag color={record.testClass === 'Routine test' ? 'cyan' : 'purple'} style={{ fontSize: 10 }}>
-              {record.testClass}
-            </Tag>
-          </div>
+          <div style={{ fontWeight: 700, fontSize: 13, color: '#0f172a' }}>{name}</div>
 
-          {/* Requirement 1: If panel/multi-parameter test, list each single parameter as a sub-item */}
+          {/* Plain sub-items listing without boxes or parameter info */}
           {record.parameters && record.parameters.length > 0 && (
-            <div
-              style={{
-                marginTop: 8,
-                marginLeft: 8,
-                background: '#f8fafc',
-                borderRadius: 4,
-                border: '1.5px solid #64748b',
-                overflow: 'hidden',
-              }}
-            >
-              <div
-                style={{
-                  background: '#e2e8f0',
-                  padding: '3px 10px',
-                  fontSize: 11,
-                  fontWeight: 700,
-                  color: '#1e293b',
-                  borderBottom: '1px solid #64748b',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                }}
-              >
-                <span>Sub-Items / Parameters ({record.parameters.length}):</span>
-                <span style={{ fontSize: 10, color: '#475569' }}>Individual parameters in this profile</span>
-              </div>
-              <div>
-                {record.parameters.map((p, idx) => (
-                  <div
-                    key={p.id || idx}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: '4px 10px',
-                      fontSize: 12,
-                      borderBottom: idx < record.parameters.length - 1 ? '1px dashed #cbd5e1' : 'none',
-                      background: idx % 2 === 0 ? '#ffffff' : '#f8fafc',
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <span style={{ color: '#0284c7', fontWeight: 800, fontSize: 13 }}>↳</span>
-                      <span style={{ fontWeight: 600, color: '#0f172a' }}>
-                        {p.parameter || (p as any).parameter_name}
-                      </span>
-                      {p.unit && (
-                        <Tag style={{ fontSize: 10, lineHeight: '16px', padding: '0 4px', margin: 0, background: '#f1f5f9', border: '1px solid #cbd5e1' }}>
-                          {p.unit}
-                        </Tag>
-                      )}
-                    </div>
-                    {p.ref_range && (
-                      <span style={{ fontSize: 11, color: '#475569', fontStyle: 'italic' }}>
-                        Normal: {p.ref_range}
-                      </span>
-                    )}
-                  </div>
-                ))}
-              </div>
+            <div style={{ marginTop: 2, paddingLeft: 8, fontSize: 12, color: '#475569' }}>
+              {record.parameters.map((p, idx) => (
+                <div key={p.id || idx} style={{ padding: '1px 0' }}>
+                  - {p.parameter || (p as any).parameter_name}
+                </div>
+              ))}
             </div>
           )}
         </div>
@@ -881,15 +787,6 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
       <Tabs
         activeKey={activeTab}
         onChange={(k) => setActiveTab(k)}
-        tabBarExtraContent={
-          <Button
-            icon={<SettingOutlined />}
-            onClick={() => setSettingsModalVisible(true)}
-            style={{ fontWeight: 500 }}
-          >
-            Lab Bill Settings
-          </Button>
-        }
         items={[
           {
             key: 'new-bill',
@@ -992,14 +889,16 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
                               setGender(v);
                               setSavedBill(null);
                             }}
+                            onSelect={(v) => {
+                              setGender(v);
+                              setSavedBill(null);
+                              setTimeout(() => {
+                                ageInputRef.current?.focus();
+                              }, 60);
+                            }}
                             style={{ width: '100%' }}
                             size="large"
                             options={genderOptions.map((opt) => ({ label: opt, value: opt }))}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                ageInputRef.current?.focus();
-                              }
-                            }}
                           />
                         </Col>
 
@@ -1065,6 +964,13 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
                               setSelectedDoctorId(v);
                               setSavedBill(null);
                             }}
+                            onSelect={(v) => {
+                              setSelectedDoctorId(v);
+                              setSavedBill(null);
+                              setTimeout(() => {
+                                testSearchRef.current?.focus();
+                              }, 60);
+                            }}
                             placeholder="Select referring doctor..."
                             filterOption={(input, option) =>
                               (option?.label ?? '').toString().toLowerCase().includes(input.toLowerCase())
@@ -1073,11 +979,6 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
                               label: d.hospital ? `${d.name} (${d.hospital})` : d.name,
                               value: d.id,
                             }))}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                testSearchRef.current?.focus();
-                              }
-                            }}
                           />
                         </Col>
                       </Row>
@@ -1128,20 +1029,14 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
                           placeholder="Type Code (e.g. 'SUG', 'LFT') or Test Name (e.g. 'Sugar', 'Lipid')..."
                           value={selectedTestId}
                           onChange={(v) => setSelectedTestId(v)}
-                          style={{ flex: 1 }}
-                          filterOption={(input, option) =>
-                            (option?.label ?? '').toString().toLowerCase().includes(input.toLowerCase())
-                          }
-                          options={labTests.map((t) => ({
-                            label: `${t.test_code} - ${t.test_name} (₹${t.total_amount.toFixed(2)})`,
-                            value: t.id,
-                          }))}
-                          onKeyDown={(e) => {
+                          onSelect={(testId: number) => {
+                            handleAddTest(testId);
+                            setSelectedTestId(undefined);
+                          }}
+                          onInputKeyDown={(e) => {
                             if (e.key === 'Enter') {
-                              if (selectedTestId) {
-                                e.preventDefault();
-                                handleAddTest(selectedTestId);
-                              } else {
+                              const inputElem = e.target as HTMLInputElement;
+                              if (!inputElem.value && billItems.length > 0) {
                                 e.preventDefault();
                                 if (enableSyringeCharge) {
                                   syringeRef.current?.focus();
@@ -1151,6 +1046,14 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
                               }
                             }
                           }}
+                          style={{ flex: 1 }}
+                          filterOption={(input, option) =>
+                            (option?.label ?? '').toString().toLowerCase().includes(input.toLowerCase())
+                          }
+                          options={labTests.map((t) => ({
+                            label: `${t.test_code} - ${t.test_name} (₹${t.total_amount.toFixed(2)})`,
+                            value: t.id,
+                          }))}
                         />
                         <Button
                           type="primary"
@@ -1282,6 +1185,13 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
                             setPaymentMode(v);
                             setSavedBill(null);
                           }}
+                          onSelect={(v) => {
+                            setPaymentMode(v);
+                            setSavedBill(null);
+                            setTimeout(() => {
+                              paidAmountRef.current?.focus();
+                            }, 60);
+                          }}
                           style={{ width: '100%' }}
                           size="large"
                           options={[
@@ -1289,11 +1199,6 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
                             { label: 'UPI (GPay / PhonePe)', value: 'UPI' },
                             { label: 'Card (Debit / Credit)', value: 'Card' },
                           ]}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              paidAmountRef.current?.focus();
-                            }
-                          }}
                         />
                       </div>
 
@@ -1543,83 +1448,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
         <p>You have entered patient or test data on this bill. Are you sure you want to close and clear without saving?</p>
       </Modal>
 
-      {/* Bill Settings Modal */}
-      <Modal
-        title={
-          <Space>
-            <SettingOutlined style={{ color: '#0284c7' }} />
-            <span>Lab Bill Configurations & Settings</span>
-          </Space>
-        }
-        open={settingsModalVisible}
-        onCancel={() => setSettingsModalVisible(false)}
-        footer={[
-          <Button key="close" type="primary" onClick={() => setSettingsModalVisible(false)}>
-            Done
-          </Button>,
-        ]}
-      >
-        <div style={{ padding: '8px 0' }}>
-          {/* Setting 1: Past Date */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-            <div>
-              <Text strong>Allow Past Bill Date Selection</Text>
-              <div style={{ fontSize: 12, color: '#64748b' }}>
-                Default OFF. When enabled, receptionist can select a past date. Strictly never a future date.
-              </div>
-            </div>
-            <Switch checked={allowPastBillDate} onChange={handleTogglePastDate} />
-          </div>
 
-          <Divider style={{ margin: '12px 0' }} />
-
-          {/* Setting 2: Disposable Syringe Charge */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-            <div>
-              <Text strong>Enable Disposable Syringe Charge</Text>
-              <div style={{ fontSize: 12, color: '#64748b' }}>
-                Controls whether the "Disposable Syringe" charge box appears in the invoice region.
-              </div>
-            </div>
-            <Switch checked={enableSyringeCharge} onChange={handleToggleSyringe} />
-          </div>
-
-          <Divider style={{ margin: '12px 0' }} />
-
-          {/* Setting 3: Gender Options List */}
-          <div>
-            <Text strong>Manage Gender Options Dropdown</Text>
-            <div style={{ fontSize: 12, color: '#64748b', marginBottom: 8 }}>
-              Add, edit, or customize available gender choices for patient registration.
-            </div>
-
-            <Space wrap style={{ marginBottom: 12 }}>
-              {genderOptions.map((opt) => (
-                <Tag
-                  key={opt}
-                  closable={genderOptions.length > 1}
-                  onClose={() => handleRemoveGenderOption(opt)}
-                  color="blue"
-                >
-                  {opt}
-                </Tag>
-              ))}
-            </Space>
-
-            <Space.Compact style={{ width: '100%' }}>
-              <Input
-                placeholder="Add new gender option (e.g. Other)..."
-                value={newGenderOptionInput}
-                onChange={(e) => setNewGenderOptionInput(e.target.value)}
-                onPressEnter={handleAddGenderOption}
-              />
-              <Button type="primary" onClick={handleAddGenderOption}>
-                Add Option
-              </Button>
-            </Space.Compact>
-          </div>
-        </div>
-      </Modal>
 
       {/* Bill Cancellation Modal */}
       <Modal
