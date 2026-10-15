@@ -115,14 +115,23 @@
 - `Balance Due`: Displayed when `Received Amount < Net Amount`.
 - `Payment Modes`: Dropdown supporting `Cash`, `UPI (GPay / PhonePe)`, `Card`, `Pending / Due`.
 
-#### 4. Itemized Tests & Panel Breakdown (Plain Sub-Item Layout)
+#### 4. Itemized Tests & Panel Breakdown (Sub-Items with Individual Prices)
 - **High-Contrast Single Border Table:** Styled via `.betterlab-table-bordered` in `frontend/src/index.css`. Outer frame bordered with `#64748b`; `:last-child` column right borders and last row bottom borders removed to completely eliminate overlapping or doubled borders.
-- **Plain Minimal Sub-Item Rendering:** When a test profile contains multiple parameters (e.g. `SUGAR`), child parameters are rendered as a clean, unadorned list directly underneath without nested boxes or clutter:
+- **Individual Sub-Item Price Listing:** When a test profile contains multiple parameters (e.g. `SUGAR`), each constituent parameter is rendered with its own individual price:
+  - In `Investigation / Test Profile`: `- FBS (₹50.00)` and `- PPBS (₹50.00)`
+  - In `Rate (₹)` column: Horizontal line-for-line alignment showing parent rate (`₹100.00`) and individual child rates (`₹50.00`, `₹50.00`).
   ```
-  SUGAR
-  - FBS
-  - PPBS
+  SUGAR                                                ₹100.00
+  - FBS (₹50.00)                                        ₹50.00
+  - PPBS (₹50.00)                                       ₹50.00
   ```
+
+- **Visual Separation & Color Accents:**
+  - Layout canvas background tinted in soothing Slate-100 (`#f1f5f9`) for visual depth against white cards.
+  - Section Cards have distinct top accent borders and soft header background tints (`#f0f9ff` sky for Patient Demographics, `#f8fafc` for Test Selection, `#f0fdf4` emerald for Invoice & Settlement).
+  - Demographic fields and payment fields are grouped into distinct `.betterlab-field-group` containers with `#f8fafc` background and `#e2e8f0` borders.
+  - NET AMOUNT displays in a prominent emerald/sky gradient container (`linear-gradient(135deg, #f0fdf4 0%, #e0f2fe 100%)`).
+  - Active dropdown items during keyboard navigation highlight in a vibrant, easy-to-see sky blue (`#bae6fd` with `#0369a1` text).
 
 #### 5. Keyboard Navigation & Speed Workflows
 - **Auto-focus:** Patient Name input automatically focused when opening billing or resetting the form.

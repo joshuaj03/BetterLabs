@@ -600,12 +600,26 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
         <div style={{ padding: '2px 0' }}>
           <div style={{ fontWeight: 700, fontSize: 13, color: '#0f172a' }}>{name}</div>
 
-          {/* Plain sub-items listing without boxes or parameter info */}
+          {/* Sub-items with individual prices */}
           {record.parameters && record.parameters.length > 0 && (
             <div style={{ marginTop: 2, paddingLeft: 8, fontSize: 12, color: '#475569' }}>
               {record.parameters.map((p, idx) => (
-                <div key={p.id || idx} style={{ padding: '1px 0' }}>
-                  - {p.parameter || (p as any).parameter_name}
+                <div
+                  key={p.id || idx}
+                  style={{
+                    padding: '1px 0',
+                    lineHeight: '20px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                  }}
+                >
+                  <span>- {p.parameter || (p as any).parameter_name}</span>
+                  {isAdmin && (
+                    <span style={{ color: '#0284c7', fontSize: 11, fontWeight: 600 }}>
+                      (₹{(p.rate ?? 0).toFixed(2)})
+                    </span>
+                  )}
                 </div>
               ))}
             </div>
@@ -617,9 +631,24 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
       title: 'Rate (₹)',
       dataIndex: 'rate',
       key: 'rate',
-      width: 110,
+      width: 120,
       align: 'right' as const,
-      render: (rate: number) => (isAdmin ? <Text strong>₹{rate.toFixed(2)}</Text> : '₹ •••'),
+      render: (rate: number, record: BillLineItem) => (
+        <div style={{ padding: '2px 0' }}>
+          <div style={{ fontWeight: 700, fontSize: 13, color: '#0f172a' }}>
+            {isAdmin ? `₹${rate.toFixed(2)}` : '₹ •••'}
+          </div>
+          {record.parameters && record.parameters.length > 0 && (
+            <div style={{ marginTop: 2, fontSize: 12, color: '#64748b' }}>
+              {record.parameters.map((p, idx) => (
+                <div key={p.id || idx} style={{ padding: '1px 0', lineHeight: '20px' }}>
+                  {isAdmin ? `₹${(p.rate ?? 0).toFixed(2)}` : '•••'}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ),
     },
     {
       title: 'Action',
@@ -827,27 +856,28 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
                   <Col xs={24} lg={16}>
                     {/* Bill Header & Patient Demographics (Fields 1-6) */}
                     <Card
-                      bordered={false}
+                      className="betterlab-card-primary"
                       title={
                         <Row justify="space-between" align="middle" style={{ width: '100%' }}>
                           <Col>
                             <Space>
-                              <FileTextOutlined style={{ color: '#0284c7' }} />
-                              <span>Patient Registration & Investigation Booking</span>
+                              <FileTextOutlined style={{ color: '#0284c7', fontSize: 16 }} />
+                              <span style={{ fontWeight: 700, color: '#0369a1' }}>Patient Registration & Investigation Booking</span>
                             </Space>
                           </Col>
                           <Col>
                             <Space size="middle">
-                              <span style={{ fontSize: 13, color: '#64748b' }}>Bill Number:</span>
-                              <Tag color="cyan" style={{ fontSize: 16, fontWeight: 800, padding: '2px 10px' }}>
+                              <span style={{ fontSize: 13, color: '#64748b', fontWeight: 500 }}>Bill Number:</span>
+                              <Tag color="cyan" style={{ fontSize: 15, fontWeight: 800, padding: '2px 12px', border: '1px solid #0284c7' }}>
                                 #{editingBillNo || nextBillNo}
                               </Tag>
                             </Space>
                           </Col>
                         </Row>
                       }
-                      style={{ marginBottom: 16, boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.05)' }}
+                      style={{ marginBottom: 16 }}
                     >
+                      <div className="betterlab-field-group">
                       <Row gutter={16}>
                         {/* 2. Patient Name with Autocomplete */}
                         <Col xs={24} sm={12}>
@@ -1008,20 +1038,21 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
                           </Col>
                         </Row>
                       )}
+                      </div>
                     </Card>
 
                     {/* Test Selection Region */}
                     <Card
-                      bordered={false}
+                      className="betterlab-card-secondary"
                       title={
                         <Space>
-                          <MedicineBoxOutlined style={{ color: '#0284c7' }} />
-                          <span>Investigation / Test Selection</span>
+                          <MedicineBoxOutlined style={{ color: '#0284c7', fontSize: 16 }} />
+                          <span style={{ fontWeight: 700, color: '#0f172a' }}>Investigation / Test Selection</span>
                         </Space>
                       }
-                      style={{ marginBottom: 16, boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.05)' }}
+                      style={{ marginBottom: 16 }}
                     >
-                      <div style={{ display: 'flex', gap: 12 }}>
+                      <div style={{ background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: 8, padding: 12, display: 'flex', gap: 12 }}>
                         <Select
                           ref={testSearchRef}
                           showSearch
@@ -1086,9 +1117,14 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
                   {/* Right Column: Invoice Region & Actions (Fields 7-9 & Flow) */}
                   <Col xs={24} lg={8}>
                     <Card
-                      bordered={false}
-                      title="Invoice & Settlement"
-                      style={{ boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.05)', position: 'sticky', top: 88 }}
+                      className="betterlab-card-invoice"
+                      title={
+                        <Space>
+                          <FileTextOutlined style={{ color: '#059669', fontSize: 16 }} />
+                          <span style={{ fontWeight: 700, color: '#065f46' }}>Invoice & Settlement</span>
+                        </Space>
+                      }
+                      style={{ position: 'sticky', top: 88 }}
                     >
                       <div style={{ marginBottom: 12 }}>
                         <Row justify="space-between" align="middle" style={{ marginBottom: 8 }}>
@@ -1158,20 +1194,31 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
 
                       <Divider style={{ margin: '12px 0' }} />
 
-                      {/* Net Amount */}
-                      <div style={{ background: '#f8fafc', padding: '12px 16px', borderRadius: 8, marginBottom: 16 }}>
+                      {/* Net Amount in a soft emerald/sky gradient container */}
+                      <div
+                        style={{
+                          background: 'linear-gradient(135deg, #f0fdf4 0%, #e0f2fe 100%)',
+                          border: '1px solid #a7f3d0',
+                          padding: '12px 16px',
+                          borderRadius: 8,
+                          marginBottom: 16,
+                        }}
+                      >
                         <Statistic
-                          title={<Text strong style={{ fontSize: 13, color: '#475569' }}>NET AMOUNT</Text>}
+                          title={<Text strong style={{ fontSize: 13, color: '#065f46', letterSpacing: 0.5 }}>NET AMOUNT</Text>}
                           value={isAdmin ? totalPayable : 0}
                           precision={2}
                           prefix={isAdmin ? '₹' : ''}
                           valueRender={(node) => (
-                            <span style={{ color: '#0284c7', fontWeight: 800, fontSize: 24 }}>
+                            <span style={{ color: '#0284c7', fontWeight: 800, fontSize: 26 }}>
                               {isAdmin ? node : '₹ •••'}
                             </span>
                           )}
                         />
                       </div>
+
+                      {/* Payment & Cash in a subtle field group */}
+                      <div className="betterlab-field-group" style={{ marginBottom: 16 }}>
 
                       {/* Payment Mode Selection Dropdown (Cash, UPI, Card) */}
                       <div style={{ marginBottom: 12 }}>
@@ -1280,6 +1327,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
                           </div>
                         </Col>
                       </Row>
+                      </div>
 
                       {/* Requirement 1 Visual Alert for Return Change */}
                       {changeToReturn > 0 && isAdmin && (

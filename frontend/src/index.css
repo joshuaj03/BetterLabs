@@ -91,3 +91,87 @@ html, body, #root {
   background-color: #e0f2fe !important;
 }
 
+/* Ant Design Select & AutoComplete Dropdown Keyboard Navigation Active Highlight */
+.ant-select-dropdown .ant-select-item-option {
+  transition: background-color 0.15s ease, color 0.15s ease;
+  padding: 8px 12px !important;
+  border-radius: 4px;
+}
+
+/* Keyboard arrow navigation active highlight - very distinct, pleasing sky blue */
+.ant-select-dropdown .ant-select-item-option-active:not(.ant-select-item-option-disabled) {
+  background-color: #bae6fd !important; /* Sky-200 */
+  color: #0369a1 !important;           /* Deep sky blue */
+  font-weight: 600 !important;
+}
+
+/* Selected item highlight */
+.ant-select-dropdown .ant-select-item-option-selected:not(.ant-select-item-option-disabled) {
+  background-color: #0284c7 !important; /* Solid Medical Cyan */
+  color: #ffffff !important;
+  font-weight: 700 !important;
+}
+
+/* Selected item when actively highlighted by keyboard */
+.ant-select-dropdown .ant-select-item-option-selected.ant-select-item-option-active:not(.ant-select-item-option-disabled) {
+  background-color: #0369a1 !important;
+  color: #ffffff !important;
+}
+
+/* Card Section Header Tints for Clean Visual Separation */
+.betterlab-card-primary {
+  border: 1px solid #cbd5e1 !important;
+  border-top: 3px solid #0284c7 !important;
+  border-radius: 8px !important;
+  background-color: #ffffff !important;
+  box-shadow: 0 2px 6px -1px rgba(0, 0, 0, 0.04) !important;
+}
+
+.betterlab-card-primary .ant-card-head {
+  background-color: #f0f9ff !important;
+  border-bottom: 1px solid #e0f2fe !important;
+  border-radius: 6px 6px 0 0 !important;
+  min-height: 48px !important;
+  padding: 0 16px !important;
+}
+
+.betterlab-card-secondary {
+  border: 1px solid #cbd5e1 !important;
+  border-top: 3px solid #0284c7 !important;
+  border-radius: 8px !important;
+  background-color: #ffffff !important;
+  box-shadow: 0 2px 6px -1px rgba(0, 0, 0, 0.04) !important;
+}
+
+.betterlab-card-secondary .ant-card-head {
+  background-color: #f8fafc !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+  border-radius: 6px 6px 0 0 !important;
+  min-height: 48px !important;
+  padding: 0 16px !important;
+}
+
+.betterlab-card-invoice {
+  border: 1px solid #cbd5e1 !important;
+  border-top: 3px solid #059669 !important;
+  border-radius: 8px !important;
+  background-color: #ffffff !important;
+  box-shadow: 0 2px 8px -1px rgba(5, 150, 105, 0.08) !important;
+}
+
+.betterlab-card-invoice .ant-card-head {
+  background-color: #f0fdf4 !important;
+  border-bottom: 1px solid #dcfce7 !important;
+  border-radius: 6px 6px 0 0 !important;
+  min-height: 48px !important;
+  padding: 0 16px !important;
+}
+
+/* Subtle field group container */
+.betterlab-field-group {
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 14px 16px;
+}
+
