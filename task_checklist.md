@@ -135,13 +135,19 @@ This checklist tracks all phases and milestones for building **BetterLab**.
   - [ ] Daily end-of-day cumulative full backup
   - [ ] End-of-quarter consolidation: Archive latest full backup as quarterly milestone + sync to Google Drive
   - [ ] Automated purge of intermediate daily backups for elapsed quarters (retaining 4 quarterly backups/year)
-- [ ] Windows 7/10/11 compatibility validation
-- [ ] Standalone 1-click desktop packaging (bundled executable / desktop shortcut)
+- [ ] **Windows 7 Pentium Host Environment Validation:**
+  - [ ] Install and configure **PostgreSQL 14** (port 5432, `betterlabs`) as background Windows service
+  - [ ] Configure PyInstaller bundle with Windows 7 compatibility bridge (`api-ms-win-core-path-l1-1-0.dll` + UCRT)
+- [ ] Standalone 1-click desktop packaging (bundled executable / desktop shortcut launching in Chrome/Edge App Mode)
+- [ ] Multi-PC local network access validation (Host PC server + Client PCs over LAN at `http://<host-ip>:8000`)
 
 ---
 
 ## 🚀 Phase 7: Advanced Features (Roadmap / Phase 2+)
-- [ ] Multi-PC local network setup (Host PC server + Client PC browser access)
+- [ ] **In-App Self-Updater ("Check for Updates"):**
+  - [ ] Backend endpoint `GET /api/system/check-update` (queries GitHub Releases API)
+  - [ ] Settings UI modal/banner showing release notes and "Update Now" button
+  - [ ] Background payload download and seamless application restart
 - [ ] Google Drive automatic database backup sync
 - [ ] WhatsApp integration for digital report sharing
 - [ ] Digital signatures for authorized signatories

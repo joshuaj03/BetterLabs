@@ -39,11 +39,15 @@
 ---
 
 ## 2. Infrastructure & Environment
-- **Operating System:** Windows (Development on Windows 11, target deployment Windows 7 / 10 / 11).
+- **Target Hardware & Operating System:**
+  - **Main Lab PC (Host):** Windows 7, Intel Pentium, 4 GB RAM. Runs PostgreSQL 14 database service + BetterLab backend + 1-click desktop app for reception.
+  - **Client PCs (LAN):** Windows 7 / 10 / 11 (Technician, Doctor). Access over local network via browser (`http://<main-pc-ip>:8000`) with zero client-side database or runtime installation.
+  - **Development Machine:** Windows 11.
 - **Backend Stack:** Python 3.14 (Virtualenv at `.venv`), FastAPI, SQLAlchemy 2.0 ORM, Pydantic v2.
+  - Executable packaging for Win 7: PyInstaller bundling `api-ms-win-core-path-l1-1-0.dll` + Universal C Runtime (UCRT).
 - **Database Engine:**
-  - **Primary:** PostgreSQL 16 on port 5432 (`betterlabs` database, user `postgres`).
-  - **Fallback:** SQLite development database (`betterlab_dev.db`) for isolated test environments.
+  - **Production:** **PostgreSQL 14** (port 5432, `betterlabs` database). Note: PostgreSQL 14 is strictly the final major version supporting Windows 7 SP1; pgAdmin 4.30 or headless service.
+  - **Development / Fallback:** SQLite development database (`betterlab_dev.db`) for isolated test environments.
 - **Frontend Stack:** React 18, TypeScript, Vite, Ant Design (antd) 5.x, Dayjs.
 - **Dev Servers:**
   - Backend: `http://localhost:8000` (`python -m uvicorn app.main:app --reload`)
@@ -238,7 +242,17 @@
 
 ---
 
-## 6. File References & Key Locations
+## 6. Self-Updater & Release Management ("Check for Updates")
+- **Mechanism:** Play Store / App Store style in-app updater.
+- **Endpoint:** `GET /api/system/check-update` checks GitHub Releases API for `https://api.github.com/repos/joshuaj03/BetterLabs/releases/latest`.
+- **Workflow:**
+  1. Compares installed `settings.VERSION` with the latest GitHub release tag.
+  2. If an update is detected, displays a notification banner and a button in the Admin Settings panel: `"New Version vX.X.X Available! [Update Now]"`.
+  3. Clicking initiates `POST /api/system/apply-update`, which downloads the release payload, swaps binaries/static assets, and restarts the application cleanly.
+
+---
+
+## 7. File References & Key Locations
 - **Backend API & Services:**
   - Bill Endpoints: [`backend/app/api/endpoints/bills.py`](file:///c:/Coding/LabBiz/backend/app/api/endpoints/bills.py)
   - Bill Service: [`backend/app/services/bill_service.py`](file:///c:/Coding/LabBiz/backend/app/services/bill_service.py)
