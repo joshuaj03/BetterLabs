@@ -1,6 +1,6 @@
 # 🧠 BetterLab — Project Memory & Context Knowledge Base
 
-**Last Updated:** October 15, 2026  
+**Last Updated:** October 16, 2026  
 **Project Name:** BetterLab (Replacing legacy *Lab Biz V3.6* for TDC Medical Laboratory)  
 **Repository Path:** `c:\Coding\LabBiz`  
 **GitHub Remote:** `https://github.com/joshuaj03/BetterLabs.git` (Private)  
@@ -11,7 +11,7 @@
 ## ⚠️ Critical Development & Branching Rules
 1. **Strict Git Branch Policy:**
    - All active coding, commits, and pushes MUST stay strictly on `feature/v1`.
-   - **NEVER** push or merge directly into `develop`, `main`, or `master`.
+   - **NEVER** push or merge directly into `develop`, `main`, or `master` without explicit user sign-off.
    - Branch lifecycle:
      - `feature/v1`: Active module implementation & iterative validation.
      - `develop`: Integration branch (merges feature branches only with user approval).
@@ -101,7 +101,7 @@
 - `Age Popover`: Clean dialog without sample/preset clutter buttons. Default age is `null` (not pre-filled).
 - `Mobile Number`: Optional contact number with typeahead matching.
 - `Doctor`: Searchable dropdown defaulting to `SELF`.
-- `Department`: Clinical department selector.
+- `Department Box Removed`: Department selection removed from bill registration as it is not needed on bills, expanding layout space for Mobile and Doctor.
 - `Bill Date & Time`: Allows selecting past dates for backlogged bills (strictly forbids future dates). Backdating toggle can be configured in settings (off by default).
 
 #### 3. Financials, Invoicing & Change Return Alerts
@@ -115,17 +115,37 @@
 - `Balance Due`: Displayed when `Received Amount < Net Amount`.
 - `Payment Modes`: Dropdown supporting `Cash`, `UPI (GPay / PhonePe)`, `Card`, `Pending / Due`.
 
-#### 4. Itemized Tests & Panel Breakdown
-- Table Layout: Clean, crisp borders (`bordered={true}`).
-- Multi-parameter breakdown: If a test is a panel/multi-parameter test (e.g. Sugar, LFT, Lipid Profile), each child parameter is explicitly listed under the parent test with its units.
+#### 4. Itemized Tests & Panel Breakdown (Sub-Item Layout)
+- **High-Contrast Bordered Table:** Styled via `.betterlab-table-bordered` with `#64748b` borders and `#f1f5f9` headers for high visibility across all monitors.
+- **Hierarchical Sub-Item Rendering:** When a test profile contains multiple parameters (e.g. Sugar, LFT, Lipid Profile), all child parameters are rendered as indented sub-items under the test profile row:
+  - Branch connector (`↳`)
+  - Parameter name in clear typography
+  - Measurement unit badge
+  - Normal biological reference range
 
-#### 5. Action Gating & Buttons
+#### 5. Keyboard Navigation & Speed Workflows
+- **Auto-focus:** Patient Name input automatically focused when opening billing or resetting the form.
+- **Enter Key Flow:**
+  - `Patient Name` ➔ (Enter) ➔ `Gender`
+  - `Gender` ➔ (Enter) ➔ `Age`
+  - `Age Popover`: Sequential stepper (Years ➔ Months ➔ Days ➔ Apply on Enter) ➔ `Mobile Phone`
+  - `Mobile Phone` ➔ (Enter) ➔ `Referring Doctor`
+  - `Referring Doctor` ➔ (Enter) ➔ `Test Search`
+  - `Test Search`: Typing code/name and pressing Enter immediately adds test and maintains focus in search box for rapid multi-test entry. Pressing Enter with empty search box jumps to Invoice (`Syringe` / `Discount`).
+  - `Syringe` ➔ (Enter) ➔ `Discount` ➔ (Enter) ➔ `Received Cash` ➔ (Enter) ➔ `Save Button`
+- **Global Hotkeys:**
+  - `F5` / `Ctrl+S`: Save Bill / New Bill
+  - `F6`: Save & Direct Print
+  - `F2` / `Ctrl+K`: Jump directly to Test Search
+  - `F12`: Jump to Patient Name
+
+#### 6. Action Gating & Buttons
 - **Save**: Validates form, creates bill, locks bill number, registers in database.
 - **Preview**: Strictly **disabled** until the bill is saved (`disabled={!savedBill}`). Tooltip informs user to save first.
 - **Save & Direct Print**: Performs save and opens official receipt preview.
 - **Close**: Resets form and returns to default state.
 
-#### 6. Edit & Lifecycle of Generated Bills
+#### 7. Edit & Lifecycle of Generated Bills
 - **Edit Bills**: "Edit" action button in the Bill Registry table:
   - Validates that no laboratory results have been linked or completed for the bill.
   - Pre-populates the billing form with all patient demographics, bill date, doctor, syringe charge, discount, payment details, and itemized tests.
@@ -133,13 +153,13 @@
   - Updates bill atomically via `PUT /api/bills/{bill_id}` and logs to the audit trail.
 - **Delete / Cancel Integrity**: Only the latest bill in the sequence can be hard-deleted to prevent sequence gaps; intermediate bills must be marked as `Cancelled`.
 
-#### 7. Role-Based Access Control (RBAC) & Privacy
+#### 8. Role-Based Access Control (RBAC) & Privacy
 - **Amount Information Privacy**: All financial numbers (rates, totals, discounts, collections, summaries) are visible **ONLY** to Administrators.
 - Non-admin staff (receptionists/technicians) see masked financial values (`₹ •••`).
 
 ---
 
-## 4. Next Module Specification: Lab Results
+## 4. Next Core Module: Lab Results Entry & Verification
 
 ### 4.1 Objectives for Next Session
 1. **Bill-to-Result Workflow:**
@@ -166,7 +186,37 @@
 
 ---
 
-## 5. File References & Key Locations
+## 5. Upcoming Feature Specification: Quality Control (QC) Alerts & Operational Reminders
+*(To be developed following completion and validation of core Lab Results & Backup/Restore modules)*
+
+### 5.1 Concept & Purpose
+- Laboratory Quality Control (QC) programs (e.g. **CMC EQAS QC**) require strict periodic adherence:
+  - Samples are received monthly, weekly, or daily.
+  - Testing must be performed within a specific active window.
+  - Results must be submitted on or before a mandatory deadline (e.g. on or before the 20th of each month for CMC EQAS).
+  - Programs have renewal cycles that begin on specific dates regardless of when renewal payment occurred.
+- Also functions as a generic operational tracker for payment reminders, AMC contracts, equipment calibration schedules, and licensing renewals.
+
+### 5.2 Configurable Event Data Fields
+- `Category / Type`: `QC`, `EQAS`, `Calibration`, `Payment Reminder`, `License Renewal`, `General`.
+- `Name`: Title of event (e.g., `CMC EQAS - Clinical Biochemistry`).
+- `Description`: Operating notes, sample handling, and submission URLs or contacts.
+- `Starting Date`: Date when sample is received or cycle opens.
+- `Result Submission Deadline`: Date by which test results must be uploaded/submitted.
+- `Renewal Date`: Program expiry/renewal due date.
+- `Cycle Effective Date`: Date when the renewed cycle officially takes effect.
+- `Status`: `Pending Testing`, `Testing Completed`, `Result Submitted`, `Overdue`, `Renewed`.
+
+### 5.3 UI & Notification Workflow
+- Dedicated **Alerts & Reminders** sidebar tab for event CRUD, scheduling, and configuration.
+- **Dashboard Widget**: High-priority alert badge and banner showing:
+  - Days remaining until result submission deadline.
+  - Overdue alerts if 20th passes without submission confirmation.
+  - One-click confirmation toggle/checkbox: `"Result Submitted on [Date]"` and `"Cycle Renewed on [Date]"`.
+
+---
+
+## 6. File References & Key Locations
 - **Backend API & Services:**
   - Bill Endpoints: [`backend/app/api/endpoints/bills.py`](file:///c:/Coding/LabBiz/backend/app/api/endpoints/bills.py)
   - Bill Service: [`backend/app/services/bill_service.py`](file:///c:/Coding/LabBiz/backend/app/services/bill_service.py)
@@ -176,6 +226,7 @@
 - **Frontend Views & Components:**
   - Lab Billing View: [`frontend/src/components/BillingView.tsx`](file:///c:/Coding/LabBiz/frontend/src/components/BillingView.tsx)
   - Age Input Popover: [`frontend/src/components/AgeInputPopover.tsx`](file:///c:/Coding/LabBiz/frontend/src/components/AgeInputPopover.tsx)
+  - Global CSS & High-Contrast Borders: [`frontend/src/index.css`](file:///c:/Coding/LabBiz/frontend/src/index.css)
   - API Client: [`frontend/src/api/client.ts`](file:///c:/Coding/LabBiz/frontend/src/api/client.ts)
   - Main App Layout: [`frontend/src/App.tsx`](file:///c:/Coding/LabBiz/frontend/src/App.tsx)
   - Lab Tests View: [`frontend/src/components/LabTestsView.tsx`](file:///c:/Coding/LabBiz/frontend/src/components/LabTestsView.tsx)

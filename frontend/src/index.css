@@ -44,3 +44,40 @@ html, body, #root {
     display: none !important;
   }
 }
+
+/* High-contrast crisp lab table borders */
+.betterlab-table-bordered .ant-table {
+  border: 1.5px solid #64748b !important;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.betterlab-table-bordered .ant-table-container {
+  border-top: 1.5px solid #64748b !important;
+  border-left: 1.5px solid #64748b !important;
+}
+
+.betterlab-table-bordered .ant-table-thead > tr > th {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+  font-weight: 700 !important;
+  border-bottom: 2px solid #64748b !important;
+  border-right: 1.5px solid #64748b !important;
+  padding: 8px 10px !important;
+}
+
+.betterlab-table-bordered .ant-table-tbody > tr > td {
+  border-bottom: 1px solid #94a3b8 !important;
+  border-right: 1.5px solid #64748b !important;
+  background-color: #ffffff;
+  padding: 8px 10px !important;
+}
+
+.betterlab-table-bordered .ant-table-tbody > tr:nth-child(even) > td {
+  background-color: #f8fafc;
+}
+
+.betterlab-table-bordered .ant-table-tbody > tr:hover > td {
+  background-color: #e0f2fe !important; /* soft sky blue row hover */
+}
+

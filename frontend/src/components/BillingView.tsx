@@ -42,11 +42,10 @@ import {
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
-import type { LabTest, LabTestParameter, Doctor, Department, Patient, Bill } from '../api/client';
+import type { LabTest, LabTestParameter, Doctor, Patient, Bill } from '../api/client';
 import {
   getLabTests,
   getDoctors,
-  getDepartments,
   getPatients,
   getNextBillNumber,
   createBill,
@@ -81,7 +80,6 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
   // Master Data
   const [labTests, setLabTests] = useState<LabTest[]>([]);
   const [doctorsList, setDoctorsList] = useState<Doctor[]>([]);
-  const [departmentsList, setDepartmentsList] = useState<Department[]>([]);
   const [nextBillNo, setNextBillNo] = useState<number>(20260001);
 
   // Settings State (Persisted in localStorage)
@@ -115,7 +113,6 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
   const [phoneSearchOptions, setPhoneSearchOptions] = useState<{ value: string; patient: Patient }[]>([]);
 
   const [selectedDoctorId, setSelectedDoctorId] = useState<number | undefined>(undefined);
-  const [selectedDepartmentId, setSelectedDepartmentId] = useState<number | undefined>(undefined);
   const [billDate, setBillDate] = useState<Dayjs>(dayjs());
 
   const [billItems, setBillItems] = useState<BillLineItem[]>([]);
@@ -151,9 +148,9 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
   // Keyboard navigation refs
   const patientNameRef = useRef<any>(null);
   const genderRef = useRef<any>(null);
+  const ageInputRef = useRef<any>(null);
   const phoneRef = useRef<any>(null);
   const doctorRef = useRef<any>(null);
-  const departmentRef = useRef<any>(null);
   const testSearchRef = useRef<any>(null);
   const syringeRef = useRef<any>(null);
   const discountRef = useRef<any>(null);
@@ -161,18 +158,25 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
   const paidAmountRef = useRef<any>(null);
   const saveBtnRef = useRef<any>(null);
 
+  // Auto-focus on Patient Name whenever activeTab is 'new-bill'
+  useEffect(() => {
+    if (activeTab === 'new-bill') {
+      setTimeout(() => {
+        patientNameRef.current?.focus();
+      }, 100);
+    }
+  }, [activeTab]);
+
   // Load masters & next bill number
   const loadInitialData = async () => {
     try {
-      const [tests, docs, depts, nextNum] = await Promise.all([
+      const [tests, docs, nextNum] = await Promise.all([
         getLabTests(),
         getDoctors({ active_only: true }),
-        getDepartments(),
         getNextBillNumber(),
       ]);
       setLabTests(tests);
       setDoctorsList(docs);
-      setDepartmentsList(depts);
       setNextBillNo(nextNum.next_bill_no);
 
       const selfDoc = docs.find((d) => d.name.toUpperCase() === 'SELF');
@@ -327,6 +331,11 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
     setBillItems((prev) => [...prev, newItem]);
     setSelectedTestId(undefined);
     setSavedBill(null); // invalidate saved state
+
+    // Keep focus in testSearchRef so next test can be entered immediately
+    setTimeout(() => {
+      testSearchRef.current?.focus();
+    }, 60);
   };
 
   const handleRemoveItem = (key: string) => {
@@ -401,8 +410,6 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
           address: '',
         },
         doctor_id: selectedDoctorId,
-        department_id: selectedDepartmentId,
-        department_name: departmentsList.find((d) => d.id === selectedDepartmentId)?.name || '',
         bill_date: allowPastBillDate ? billDate.toISOString() : undefined,
         items: billItems.map((i) => ({
           lab_test_id: i.testId,
@@ -483,7 +490,6 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
     }
     setPhone(bill.patient?.phone || '');
     setSelectedDoctorId(bill.doctor_id);
-    setSelectedDepartmentId(bill.department_id);
     if (bill.bill_date || bill.created_at) {
       setBillDate(dayjs(bill.bill_date || bill.created_at));
     }
@@ -573,6 +579,39 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
     }
   };
 
+  // Global Keyboard Shortcuts for Billing View
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Don't intercept if modals are open
+      if (settingsModalVisible || cancelModalVisible || previewModalVisible) return;
+
+      if (e.key === 'F5') {
+        e.preventDefault();
+        resetForm();
+        setTimeout(() => patientNameRef.current?.focus(), 80);
+      } else if (e.key === 'F2' || (e.ctrlKey && e.key.toLowerCase() === 'k')) {
+        e.preventDefault();
+        testSearchRef.current?.focus();
+      } else if (e.key === 'F12') {
+        e.preventDefault();
+        patientNameRef.current?.focus();
+      } else if (e.key === 'F6') {
+        e.preventDefault();
+        if (billItems.length > 0 && !isSubmitting) {
+          handleSaveBill(true);
+        }
+      } else if (e.ctrlKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        if (billItems.length > 0 && !isSubmitting) {
+          handleSaveBill(false);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [billItems, isSubmitting, settingsModalVisible, cancelModalVisible, previewModalVisible]);
+
   // Crisp Table Columns for Line Items (Bordered layout & Parameters listing)
   const itemColumns = [
     {
@@ -602,35 +641,65 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
             </Tag>
           </div>
 
-          {/* Requirement 3: If panel/multi-parameter test, list each parameter under it */}
+          {/* Requirement 1: If panel/multi-parameter test, list each single parameter as a sub-item */}
           {record.parameters && record.parameters.length > 0 && (
             <div
               style={{
-                marginTop: 6,
-                padding: '6px 10px',
+                marginTop: 8,
+                marginLeft: 8,
                 background: '#f8fafc',
                 borderRadius: 4,
-                border: '1px solid #e2e8f0',
+                border: '1.5px solid #64748b',
+                overflow: 'hidden',
               }}
             >
-              <div style={{ fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 3 }}>
-                Included Parameters ({record.parameters.length}):
+              <div
+                style={{
+                  background: '#e2e8f0',
+                  padding: '3px 10px',
+                  fontSize: 11,
+                  fontWeight: 700,
+                  color: '#1e293b',
+                  borderBottom: '1px solid #64748b',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                }}
+              >
+                <span>Sub-Items / Parameters ({record.parameters.length}):</span>
+                <span style={{ fontSize: 10, color: '#475569' }}>Individual parameters in this profile</span>
               </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 8px' }}>
+              <div>
                 {record.parameters.map((p, idx) => (
-                  <span
+                  <div
                     key={p.id || idx}
                     style={{
-                      fontSize: 11,
-                      color: '#1e293b',
-                      background: '#ffffff',
-                      padding: '1px 6px',
-                      borderRadius: 3,
-                      border: '1px solid #cbd5e1',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '4px 10px',
+                      fontSize: 12,
+                      borderBottom: idx < record.parameters.length - 1 ? '1px dashed #cbd5e1' : 'none',
+                      background: idx % 2 === 0 ? '#ffffff' : '#f8fafc',
                     }}
                   >
-                    • {p.parameter || (p as any).parameter_name} {p.unit ? <span style={{ color: '#64748b' }}>({p.unit})</span> : ''}
-                  </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span style={{ color: '#0284c7', fontWeight: 800, fontSize: 13 }}>↳</span>
+                      <span style={{ fontWeight: 600, color: '#0f172a' }}>
+                        {p.parameter || (p as any).parameter_name}
+                      </span>
+                      {p.unit && (
+                        <Tag style={{ fontSize: 10, lineHeight: '16px', padding: '0 4px', margin: 0, background: '#f1f5f9', border: '1px solid #cbd5e1' }}>
+                          {p.unit}
+                        </Tag>
+                      )}
+                    </div>
+                    {p.ref_range && (
+                      <span style={{ fontSize: 11, color: '#475569', fontStyle: 'italic' }}>
+                        Normal: {p.ref_range}
+                      </span>
+                    )}
+                  </div>
                 ))}
               </div>
             </div>
@@ -928,7 +997,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
                             options={genderOptions.map((opt) => ({ label: opt, value: opt }))}
                             onKeyDown={(e) => {
                               if (e.key === 'Enter') {
-                                phoneRef.current?.focus();
+                                ageInputRef.current?.focus();
                               }
                             }}
                           />
@@ -940,6 +1009,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
                             <Text strong>Age (Years / Months / Days): *</Text>
                           </div>
                           <AgeInputPopover
+                            inputRef={ageInputRef}
                             years={ageYears}
                             months={ageMonths}
                             days={ageDays}
@@ -949,13 +1019,16 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
                               setAgeDays(d);
                               setSavedBill(null);
                             }}
+                            onComplete={() => {
+                              phoneRef.current?.focus();
+                            }}
                           />
                         </Col>
                       </Row>
 
                       <Row gutter={16} style={{ marginTop: 14 }}>
                         {/* Mobile Number with Autocomplete */}
-                        <Col xs={24} sm={8}>
+                        <Col xs={24} sm={10}>
                           <div style={{ marginBottom: 4 }}>
                             <Text strong>Mobile Phone:</Text>
                           </div>
@@ -978,7 +1051,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
                         </Col>
 
                         {/* 5. Doctor Selection Dropdown */}
-                        <Col xs={24} sm={8}>
+                        <Col xs={24} sm={14}>
                           <div style={{ marginBottom: 4 }}>
                             <Text strong>Referring Doctor: *</Text>
                           </div>
@@ -998,38 +1071,6 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
                             }
                             options={doctorsList.map((d) => ({
                               label: d.hospital ? `${d.name} (${d.hospital})` : d.name,
-                              value: d.id,
-                            }))}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                departmentRef.current?.focus();
-                              }
-                            }}
-                          />
-                        </Col>
-
-                        {/* 6. Department Selection Dropdown */}
-                        <Col xs={24} sm={8}>
-                          <div style={{ marginBottom: 4 }}>
-                            <Text strong>Department:</Text>
-                          </div>
-                          <Select
-                            ref={departmentRef}
-                            showSearch
-                            allowClear
-                            style={{ width: '100%' }}
-                            size="large"
-                            value={selectedDepartmentId}
-                            onChange={(v) => {
-                              setSelectedDepartmentId(v);
-                              setSavedBill(null);
-                            }}
-                            placeholder="Select department (optional)..."
-                            filterOption={(input, option) =>
-                              (option?.label ?? '').toString().toLowerCase().includes(input.toLowerCase())
-                            }
-                            options={departmentsList.map((d) => ({
-                              label: d.name,
                               value: d.id,
                             }))}
                             onKeyDown={(e) => {
@@ -1096,8 +1137,18 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
                             value: t.id,
                           }))}
                           onKeyDown={(e) => {
-                            if (e.key === 'Enter' && selectedTestId) {
-                              handleAddTest(selectedTestId);
+                            if (e.key === 'Enter') {
+                              if (selectedTestId) {
+                                e.preventDefault();
+                                handleAddTest(selectedTestId);
+                              } else {
+                                e.preventDefault();
+                                if (enableSyringeCharge) {
+                                  syringeRef.current?.focus();
+                                } else {
+                                  discountRef.current?.focus();
+                                }
+                              }
                             }
                           }}
                         />
@@ -1115,9 +1166,10 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
 
                       <Divider style={{ margin: '16px 0 12px' }} />
 
-                      {/* Requirement 7: Crisp Table Border and Layout */}
+                      {/* Requirement 7: High-Contrast Crisp Table Border and Layout */}
                       <Table
                         bordered
+                        className="betterlab-table-bordered"
                         dataSource={billItems}
                         columns={itemColumns}
                         pagination={false}
@@ -1457,6 +1509,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
                   <Table
                     rowKey="id"
                     bordered
+                    className="betterlab-table-bordered"
                     dataSource={bills}
                     columns={registryColumns}
                     loading={billsLoading}
@@ -1709,7 +1762,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
             {/* Items Table */}
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, marginBottom: 14 }}>
               <thead>
-                <tr style={{ borderTop: '1px solid #0284c7', borderBottom: '1px solid #0284c7' }}>
+                <tr style={{ borderTop: '2px solid #0f172a', borderBottom: '2px solid #0f172a', background: '#f8fafc' }}>
                   <th style={{ padding: '6px 4px', textAlign: 'left', width: '10%' }}>Sl #</th>
                   <th style={{ padding: '6px 4px', textAlign: 'left', width: '65%' }}>Description</th>
                   <th style={{ padding: '6px 4px', textAlign: 'right', width: '25%' }}>Amount</th>
@@ -1717,9 +1770,9 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
               </thead>
               <tbody>
                 {billToPreview.items?.map((it: any, idx: number) => (
-                  <tr key={idx} style={{ borderBottom: '1px dotted #e2e8f0' }}>
-                    <td style={{ padding: '5px 4px' }}>{idx + 1}</td>
-                    <td style={{ padding: '5px 4px' }}>
+                  <tr key={idx} style={{ borderBottom: '1px solid #cbd5e1' }}>
+                    <td style={{ padding: '6px 4px' }}>{idx + 1}</td>
+                    <td style={{ padding: '6px 4px' }}>
                       <div style={{ fontWeight: 600 }}>{it.test_name}</div>
                     </td>
                     <td style={{ padding: '5px 4px', textAlign: 'right' }}>{it.rate?.toFixed(2)}</td>
