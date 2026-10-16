@@ -216,29 +216,128 @@ def create_system_folder(path: str = Query(...)):
 
 @router.post("/browse-folder-native")
 def open_native_folder_dialog(initial_path: Optional[str] = None):
-    """Open Windows native FolderBrowserDialog directly on host machine via PowerShell STA."""
+    """Open Windows modern Explorer IFileOpenDialog directly on host machine via PowerShell STA."""
     import os
     import subprocess
 
     if os.name != "nt":
         return {"selected_path": None, "error": "Native folder browser is only supported on Windows."}
 
-    init_dir = (initial_path or "C:\\").strip().replace("'", "''")
+    init_dir = (initial_path or "").strip().replace("'", "''").replace("\\", "\\\\")
 
     ps_script = f"""
-Add-Type -AssemblyName System.Windows.Forms
-$dialog = New-Object System.Windows.Forms.FolderBrowserDialog
-$dialog.Description = "Select Backup Storage Folder"
-$dialog.ShowNewFolderButton = $true
-if ('{init_dir}' -and (Test-Path '{init_dir}')) {{
-    $dialog.SelectedPath = '{init_dir}'
+try {{
+    Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+
+public class ModernFolderPicker {{
+    [ComImport]
+    [Guid("DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7")]
+    private class FileOpenDialog {{ }}
+
+    [ComImport]
+    [Guid("42f84136-2f13-40e9-b5c4-72210db20755")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IFileOpenDialog {{
+        [PreserveSig] int Show(IntPtr hwndOwner);
+        [PreserveSig] int SetFileTypes(uint cFileTypes, IntPtr rgFilterSpec);
+        [PreserveSig] int SetFileTypeIndex(uint iFileType);
+        [PreserveSig] int GetFileTypeIndex(out uint piFileType);
+        [PreserveSig] int Advise(IntPtr pfde, out uint pdwCookie);
+        [PreserveSig] int Unadvise(uint dwCookie);
+        [PreserveSig] int SetOptions(uint fos);
+        [PreserveSig] int GetOptions(out uint pfos);
+        [PreserveSig] int SetDefaultFolder([MarshalAs(UnmanagedType.Interface)] IShellItem psi);
+        [PreserveSig] int SetFolder([MarshalAs(UnmanagedType.Interface)] IShellItem psi);
+        [PreserveSig] int GetResult(out IntPtr ppsi);
+        [PreserveSig] int AddPlace([MarshalAs(UnmanagedType.Interface)] IShellItem psi, uint fdap);
+        [PreserveSig] int SetDefaultExtension([MarshalAs(UnmanagedType.LPWStr)] string pszDefaultExtension);
+        [PreserveSig] int Close(int hr);
+        [PreserveSig] int SetClientGuid(ref Guid guid);
+        [PreserveSig] int ClearClientGuid();
+        [PreserveSig] int SetSelectedItem([MarshalAs(UnmanagedType.Interface)] IShellItem psi);
+    }}
+
+    [ComImport]
+    [Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IShellItem {{
+        [PreserveSig] int BindToHandler(IntPtr pbc, ref Guid bhid, ref Guid riid, out IntPtr ppv);
+        [PreserveSig] int GetParent(out IntPtr ppsi);
+        [PreserveSig] int GetDisplayName(uint sigdnName, out IntPtr ppszName);
+        [PreserveSig] int GetAttributes(uint sfgaoMask, out uint psfgaoAttribs);
+        [PreserveSig] int Compare(IntPtr psi, uint hint, out int piOrder);
+    }}
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
+    private static extern void SHCreateItemFromParsingName(
+        [MarshalAs(UnmanagedType.LPWStr)] string pszPath,
+        IntPtr pbc,
+        ref Guid riid,
+        [MarshalAs(UnmanagedType.Interface)] out IShellItem ppv
+    );
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    public static string PickFolder(string initialDirectory) {{
+        IFileOpenDialog dialog = (IFileOpenDialog)new FileOpenDialog();
+        
+        uint FOS_PICKFOLDERS = 0x00000020;
+        uint FOS_FORCEFILESYSTEM = 0x00000040;
+        
+        dialog.SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
+
+        if (!string.IsNullOrEmpty(initialDirectory)) {{
+            try {{
+                Guid shellItemGuid = typeof(IShellItem).GUID;
+                IShellItem initialItem = null;
+                SHCreateItemFromParsingName(initialDirectory, IntPtr.Zero, ref shellItemGuid, out initialItem);
+                if (initialItem != null) {{
+                    dialog.SetFolder(initialItem);
+                }}
+            }} catch {{
+            }}
+        }}
+
+        IntPtr hwndOwner = GetForegroundWindow();
+        int hr = dialog.Show(hwndOwner);
+        if (hr == 0) {{
+            IntPtr ppsi = IntPtr.Zero;
+            dialog.GetResult(out ppsi);
+            if (ppsi != IntPtr.Zero) {{
+                IShellItem item = (IShellItem)Marshal.GetTypedObjectForIUnknown(ppsi, typeof(IShellItem));
+                IntPtr ppszName = IntPtr.Zero;
+                item.GetDisplayName(0x80004600 /* SIGDN_FILESYSPATH */, out ppszName);
+                string path = Marshal.PtrToStringUni(ppszName);
+                Marshal.FreeCoTaskMem(ppszName);
+                Marshal.Release(ppsi);
+                return path;
+            }}
+        }}
+        return null;
+    }}
 }}
+"@ -ErrorAction Stop
 
-$result = $dialog.ShowDialog()
-
-if ($result -eq [System.Windows.Forms.DialogResult]::OK) {{
     [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-    Write-Output $dialog.SelectedPath
+    $res = [ModernFolderPicker]::PickFolder('{init_dir}')
+    if ($res) {{
+        Write-Output $res
+    }}
+}} catch {{
+    Add-Type -AssemblyName System.Windows.Forms
+    $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
+    $dialog.Description = "Select Backup Storage Folder"
+    $dialog.ShowNewFolderButton = $true
+    if ('{init_dir}' -and (Test-Path '{init_dir}')) {{
+        $dialog.SelectedPath = '{init_dir}'
+    }}
+    if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{
+        [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+        Write-Output $dialog.SelectedPath
+    }}
 }}
 """
 

@@ -23,7 +23,7 @@ def test_get_and_update_settings():
         "telephone": "0484-998877",
         "mobile": "9876543210",
         "registration_no": "KL/M/9999/2026",
-        "backup_storage_path": "C:\\LabBizBackups",
+        "backup_storage_path": "C:\\BetterLab_Backups",
         "secondary_backup_path": "D:\\MirrorBackups",
         "secondary_backup_enabled": True,
         "retention_daily_days": 45,
@@ -70,6 +70,9 @@ def test_get_and_update_settings():
     client.put("/api/settings", json={
         "company_name": "TDC Medical Laboratory",
         "short_name": "TDC",
+        "backup_storage_path": "",
+        "secondary_backup_path": "",
+        "secondary_backup_enabled": False,
         "google_drive_enabled": False,
     })
 

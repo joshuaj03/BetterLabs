@@ -280,7 +280,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
       message.destroy('folder-picker');
       if (res.selected_path) {
         form.setFieldsValue({ [fieldName]: res.selected_path });
-        message.success(`Selected folder: ${res.selected_path}`);
+        // Immediately persist to backend database so refreshing preserves the choice
+        try {
+          await updateSettings({ [fieldName]: res.selected_path });
+          message.success(`Selected and saved folder: ${res.selected_path}`);
+        } catch {
+          message.success(`Selected folder: ${res.selected_path}`);
+        }
         if (fieldName === 'backup_storage_path') {
           setVerifyingPath(true);
           const check = await verifyFolderPath(res.selected_path);
@@ -705,7 +711,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
                           <Space.Compact style={{ width: '100%' }}>
                             <Form.Item name="backup_storage_path" noStyle>
                               <Input
-                                placeholder="e.g. C:\LabBizBackups or D:\BetterLab_Backups"
+                                placeholder="e.g. C:\BetterLab_Backups or D:\BetterLab_Backups"
                                 size="large"
                               />
                             </Form.Item>
@@ -780,7 +786,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
                           <Space.Compact style={{ width: '100%' }}>
                             <Form.Item name="secondary_backup_path" noStyle>
                               <Input
-                                placeholder="e.g. E:\Lab_External_USB_Backup or D:\MirrorBackups"
+                                placeholder="e.g. E:\BetterLab_External_Backup or D:\BetterLab_MirrorBackups"
                                 size="large"
                               />
                             </Form.Item>
