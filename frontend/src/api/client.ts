@@ -622,4 +622,48 @@ export const syncBackupToCloud = async (filename: string): Promise<{ success: bo
   return res.data;
 };
 
+// ==========================================
+// MASTER SETTINGS & COMPANY PROFILE APIS
+// ==========================================
+export interface LabSetting {
+  id?: number;
+  company_name: string;
+  short_name: string;
+  tagline?: string;
+  address?: string;
+  phone?: string;
+  email?: string;
+  license_no?: string;
+  logo_svg?: string;
+  logo_url?: string;
+  report_header_text?: string;
+  report_footer_text?: string;
+  backup_storage_path?: string;
+  google_drive_folder?: string;
+  google_drive_enabled?: boolean;
+  google_drive_auth_email?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export const getSettings = async (): Promise<LabSetting> => {
+  const res = await apiClient.get<LabSetting>('/settings');
+  return res.data;
+};
+
+export const updateSettings = async (data: Partial<LabSetting>): Promise<LabSetting> => {
+  const res = await apiClient.put<LabSetting>('/settings', data);
+  return res.data;
+};
+
+export const verifyFolderPath = async (folder_path: string): Promise<{ valid: boolean; message: string; absolute_path?: string }> => {
+  const res = await apiClient.post('/settings/verify-folder', null, { params: { folder_path } });
+  return res.data;
+};
+
+export const authenticateGoogleDrive = async (email: string, action: 'connect' | 'disconnect' = 'connect'): Promise<{ success: boolean; message: string; setting: LabSetting }> => {
+  const res = await apiClient.post('/settings/google-drive-auth', null, { params: { email, action } });
+  return res.data;
+};
+
 

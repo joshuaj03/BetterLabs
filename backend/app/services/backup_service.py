@@ -240,8 +240,28 @@ def create_postgres_backup(
         raise RuntimeError("PostgreSQL utility 'pg_dump' could not be found on PATH or Program Files.")
 
     timestamp_str = now.strftime("%Y%m%d_%H%M%S")
-    target_folder = QUARTERLY_DIR if is_quarterly_archive else DAILY_DIR
-    filename = f"betterlab_backup_{timestamp_str}.sql.gz"
+
+    # Name based on company short name from settings
+    prefix = "betterlab"
+    custom_storage = None
+    try:
+        from app.models.lab_setting import LabSetting
+        lab_cfg = db.query(LabSetting).first()
+        if lab_cfg:
+            if lab_cfg.short_name:
+                cleaned_short = re.sub(r'[^a-zA-Z0-9_]', '_', lab_cfg.short_name.strip()).lower()
+                if cleaned_short:
+                    prefix = cleaned_short
+            if lab_cfg.backup_storage_path and os.path.isdir(lab_cfg.backup_storage_path):
+                custom_storage = lab_cfg.backup_storage_path
+    except Exception:
+        pass
+
+    target_base = custom_storage if custom_storage else BACKUP_DIR
+    target_folder = os.path.join(target_base, "quarterly") if is_quarterly_archive else os.path.join(target_base, "daily")
+    os.makedirs(target_folder, exist_ok=True)
+
+    filename = f"{prefix}_backup_{timestamp_str}.sql.gz"
     filepath = os.path.join(target_folder, filename)
 
     # Build pg_dump command
@@ -299,6 +319,17 @@ def create_postgres_backup(
     # Check Google Drive Auto-Sync
     manifest = load_manifest()
     gd_config = manifest.get("google_drive", {})
+    try:
+        from app.models.lab_setting import LabSetting
+        lab_cfg = db.query(LabSetting).first()
+        if lab_cfg:
+            if lab_cfg.google_drive_folder:
+                gd_config["target_folder"] = lab_cfg.google_drive_folder
+            if lab_cfg.google_drive_enabled is not None:
+                gd_config["enabled"] = lab_cfg.google_drive_enabled
+    except Exception:
+        pass
+
     gd_synced = False
     if gd_config.get("enabled") and gd_config.get("target_folder"):
         target_folder = gd_config.get("target_folder")

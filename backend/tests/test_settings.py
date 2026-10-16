@@ -1,0 +1,51 @@
+"""Unit tests for Lab Settings endpoints."""
+
+import pytest
+from fastapi.testclient import TestClient
+from app.main import app
+
+client = TestClient(app)
+
+
+def test_get_and_update_settings():
+    # 1. Fetch current settings
+    res = client.get("/api/settings")
+    assert res.status_code == 200
+    data = res.json()
+    assert "company_name" in data
+    assert "short_name" in data
+
+    # 2. Update company name and storage path
+    update_payload = {
+        "company_name": "TDC Medical Laboratory Test",
+        "short_name": "TDCTEST",
+        "tagline": "Advanced Clinical Diagnostics",
+        "backup_storage_path": "C:\\LabBizBackups",
+        "google_drive_folder": "G:\\My Drive\\TDC_Backups",
+        "google_drive_enabled": True,
+        "google_drive_auth_email": "admin@tdclab.com",
+    }
+    update_res = client.put("/api/settings", json=update_payload)
+    assert update_res.status_code == 200
+    updated = update_res.json()
+    assert updated["company_name"] == "TDC Medical Laboratory Test"
+    assert updated["short_name"] == "TDCTEST"
+    assert updated["google_drive_auth_email"] == "admin@tdclab.com"
+    assert updated["google_drive_enabled"] is True
+
+    # 3. Google drive auth endpoint
+    auth_res = client.post("/api/settings/google-drive-auth?email=testlab%40gmail.com&action=connect")
+    assert auth_res.status_code == 200
+    assert auth_res.json()["success"] is True
+
+    # Disconnect
+    disc_res = client.post("/api/settings/google-drive-auth?email=testlab%40gmail.com&action=disconnect")
+    assert disc_res.status_code == 200
+    assert disc_res.json()["setting"]["google_drive_enabled"] is False
+
+    # 4. Revert back to TDC defaults
+    client.put("/api/settings", json={
+        "company_name": "TDC Medical Laboratory",
+        "short_name": "TDC",
+        "google_drive_enabled": False,
+    })

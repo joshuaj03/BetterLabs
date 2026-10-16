@@ -43,6 +43,7 @@ import { DoctorsView } from './components/DoctorsView';
 import { EmployeesView } from './components/EmployeesView';
 import { SettingsView } from './components/SettingsView';
 import { BackupView } from './components/BackupView';
+import { getSettings, type LabSetting } from './api/client';
 import axios from 'axios';
 
 const { Header, Sider, Content } = Layout;
@@ -94,6 +95,14 @@ export const App: React.FC = () => {
   const [dbEngine, setDbEngine] = useState<string>('checking...');
   const [isAdmin, setIsAdmin] = useState(true); // Toggle to simulate Staff vs Admin mode
   const [selectedBillIdForResult, setSelectedBillIdForResult] = useState<number | null>(null);
+  const [companyProfile, setCompanyProfile] = useState<LabSetting | null>(null);
+
+  // Load Laboratory Master Settings & Profile
+  useEffect(() => {
+    getSettings()
+      .then((data) => setCompanyProfile(data))
+      .catch((err) => console.error('Could not load company profile:', err));
+  }, []);
 
   // Clock
   useEffect(() => {
@@ -197,7 +206,7 @@ export const App: React.FC = () => {
       case 'employees':
         return <EmployeesView isAdmin={isAdmin} />;
       case 'settings':
-        return <SettingsView isAdmin={isAdmin} />;
+        return <SettingsView isAdmin={isAdmin} onSettingsSaved={(s) => setCompanyProfile(s)} />;
       case 'backup':
         return <BackupView isAdmin={isAdmin} />;
       case 'dashboard':
@@ -372,17 +381,25 @@ export const App: React.FC = () => {
                 fontWeight: 700,
                 fontSize: 18,
                 boxShadow: '0 2px 6px rgba(2, 132, 199, 0.4)',
+                overflow: 'hidden',
               }}
             >
-              +
+              {companyProfile?.logo_svg && companyProfile.logo_svg.trim().startsWith('<svg') ? (
+                <div
+                  style={{ width: 28, height: 28, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                  dangerouslySetInnerHTML={{ __html: companyProfile.logo_svg }}
+                />
+              ) : (
+                companyProfile?.short_name?.[0] || '+'
+              )}
             </div>
             {!collapsed && (
               <div>
                 <div style={{ color: '#f8fafc', fontWeight: 700, fontSize: 16, letterSpacing: -0.3 }}>
-                  BetterLab
+                  {companyProfile?.short_name || 'TDC'}
                 </div>
                 <div style={{ color: '#94a3b8', fontSize: 11 }}>
-                  TDC Medical Laboratory
+                  {companyProfile?.company_name || 'TDC Medical Laboratory'}
                 </div>
               </div>
             )}
@@ -422,10 +439,10 @@ export const App: React.FC = () => {
           >
             <Space size="middle">
               <Title level={4} style={{ margin: 0, color: '#0f172a' }}>
-                TDC Medical Laboratory
+                {companyProfile?.company_name || 'TDC Medical Laboratory'}
               </Title>
               <Text type="secondary" style={{ fontSize: 13 }}>
-                • Thonniyakavu, N. Paravur
+                • {companyProfile?.address ? companyProfile.address.split(',')[0] : 'Thonniyakavu, N. Paravur'}
               </Text>
             </Space>
 
