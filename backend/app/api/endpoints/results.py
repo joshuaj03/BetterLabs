@@ -44,6 +44,12 @@ def format_result_out(result: LabResult) -> dict:
         "printed_by": result.printed_by,
         "technician_name": result.technician_name or "",
         "printed_departments": result.printed_departments or "",
+        "culture_specimen": result.culture_specimen or "",
+        "culture_growth": result.culture_growth or "",
+        "culture_colony_count": result.culture_colony_count or "",
+        "culture_organism_1": result.culture_organism_1 or "",
+        "culture_organism_2": result.culture_organism_2 or "",
+        "culture_organism_3": result.culture_organism_3 or "",
         "received_at": bill.created_at if bill else result.created_at,
         "notes": result.notes or "",
         "items": [
@@ -63,6 +69,23 @@ def format_result_out(result: LabResult) -> dict:
                 "remarks": item.remarks or "",
             }
             for item in result.items
+        ],
+        "sensitivities": [
+            {
+                "id": s.id,
+                "order_idx": s.order_idx,
+                "antibiotic_name": s.antibiotic_name,
+                "sensitivity_pattern_1": s.sensitivity_pattern_1 or "",
+                "sensitivity_pattern_2": s.sensitivity_pattern_2 or "",
+                "sensitivity_pattern_3": s.sensitivity_pattern_3 or "",
+                "zone_of_inhibition_1": s.zone_of_inhibition_1 or "",
+                "zone_of_inhibition_2": s.zone_of_inhibition_2 or "",
+                "zone_of_inhibition_3": s.zone_of_inhibition_3 or "",
+                "diameter_s": s.diameter_s or "",
+                "diameter_ms": s.diameter_ms or "",
+                "diameter_r": s.diameter_r or "",
+            }
+            for s in (result.sensitivities or [])
         ],
         "created_at": result.created_at,
         "updated_at": result.updated_at,

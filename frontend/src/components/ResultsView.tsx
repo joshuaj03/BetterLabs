@@ -19,6 +19,8 @@ import {
   Spin,
   Tabs,
   Checkbox,
+  Radio,
+  AutoComplete,
 } from 'antd';
 import {
   ExperimentOutlined,
@@ -39,8 +41,12 @@ import {
   ClockCircleOutlined,
   TeamOutlined,
   CloseCircleOutlined,
+  MedicineBoxOutlined,
+  PlusOutlined,
+  ThunderboltOutlined,
+  ClearOutlined,
 } from '@ant-design/icons';
-import type { Bill, LabResult, Employee } from '../api/client';
+import type { Bill, LabResult, Employee, LabCultureSensitivityItem } from '../api/client';
 import {
   getBills,
   getResults,
@@ -87,6 +93,65 @@ const getDepartmentColor = (dept?: string): string => {
   return '#475569';
 };
 
+// Legacy LabBiz V3.6 default antibiotic sensitivity panel with CLSI breakpoints
+export const DEFAULT_ANTIBIOTICS: Omit<LabCultureSensitivityItem, 'id'>[] = [
+  { order_idx: 1, antibiotic_name: 'AMIKACIN', sensitivity_pattern_1: '', zone_of_inhibition_1: '', diameter_s: '17', diameter_ms: '15-16', diameter_r: '14' },
+  { order_idx: 2, antibiotic_name: 'AMPICILLIN/SULBACTAM', sensitivity_pattern_1: '', zone_of_inhibition_1: '', diameter_s: '18', diameter_ms: '14-15', diameter_r: '13' },
+  { order_idx: 3, antibiotic_name: 'CEFIXIME', sensitivity_pattern_1: '', zone_of_inhibition_1: '', diameter_s: '17', diameter_ms: '13-16', diameter_r: '12' },
+  { order_idx: 4, antibiotic_name: 'CEFOTAXIME', sensitivity_pattern_1: '', zone_of_inhibition_1: '', diameter_s: '18', diameter_ms: '17-12', diameter_r: '11' },
+  { order_idx: 5, antibiotic_name: 'CEFTIZOXIME', sensitivity_pattern_1: '', zone_of_inhibition_1: '', diameter_s: '20', diameter_ms: '-', diameter_r: '19' },
+  { order_idx: 6, antibiotic_name: 'CEFTRIAXONE', sensitivity_pattern_1: '', zone_of_inhibition_1: '', diameter_s: '19', diameter_ms: '14-18', diameter_r: '13' },
+  { order_idx: 7, antibiotic_name: 'CEPHALEXIN', sensitivity_pattern_1: '', zone_of_inhibition_1: '', diameter_s: '18', diameter_ms: '15-17', diameter_r: '14' },
+  { order_idx: 8, antibiotic_name: 'CHLORAMPHENICOL', sensitivity_pattern_1: '', zone_of_inhibition_1: '', diameter_s: '18', diameter_ms: '13-17', diameter_r: '12' },
+  { order_idx: 9, antibiotic_name: 'CIPROFLOXACIN', sensitivity_pattern_1: '', zone_of_inhibition_1: '', diameter_s: '21', diameter_ms: '16-20', diameter_r: '15' },
+  { order_idx: 10, antibiotic_name: 'CO-TRIMOXAZOLE', sensitivity_pattern_1: '', zone_of_inhibition_1: '', diameter_s: '16', diameter_ms: '11-15', diameter_r: '10' },
+  { order_idx: 11, antibiotic_name: 'GATIFLOXACIN', sensitivity_pattern_1: '', zone_of_inhibition_1: '', diameter_s: '15', diameter_ms: '-', diameter_r: '14' },
+  { order_idx: 12, antibiotic_name: 'GENTAMICIN', sensitivity_pattern_1: '', zone_of_inhibition_1: '', diameter_s: '15', diameter_ms: '13-14', diameter_r: '12' },
+  { order_idx: 13, antibiotic_name: 'MEROPENEM', sensitivity_pattern_1: '', zone_of_inhibition_1: '', diameter_s: '16', diameter_ms: '14-15', diameter_r: '13' },
+  { order_idx: 14, antibiotic_name: 'NITROFURANTOIN', sensitivity_pattern_1: '', zone_of_inhibition_1: '', diameter_s: '17', diameter_ms: '15-16', diameter_r: '14' },
+  { order_idx: 15, antibiotic_name: 'NORFLOXACIN', sensitivity_pattern_1: '', zone_of_inhibition_1: '', diameter_s: '17', diameter_ms: '13-16', diameter_r: '12' },
+  { order_idx: 16, antibiotic_name: 'PIPERACILLIN/TAZOBACTAM', sensitivity_pattern_1: '', zone_of_inhibition_1: '', diameter_s: '21', diameter_ms: '18-20', diameter_r: '17' },
+  { order_idx: 17, antibiotic_name: 'LEVOFLOXACIN', sensitivity_pattern_1: '', zone_of_inhibition_1: '', diameter_s: '17', diameter_ms: '14-16', diameter_r: '13' },
+  { order_idx: 18, antibiotic_name: 'LINEZOLID', sensitivity_pattern_1: '', zone_of_inhibition_1: '', diameter_s: '21', diameter_ms: '-', diameter_r: '20' },
+];
+
+export const COMMON_ANTIBIOTIC_OPTIONS = [
+  'AMIKACIN',
+  'AMPICILLIN/SULBACTAM',
+  'CEFIXIME',
+  'CEFOTAXIME',
+  'CEFTIZOXIME',
+  'CEFTRIAXONE',
+  'CEPHALEXIN',
+  'CHLORAMPHENICOL',
+  'CIPROFLOXACIN',
+  'CO-TRIMOXAZOLE',
+  'GATIFLOXACIN',
+  'GENTAMICIN',
+  'MEROPENEM',
+  'NITROFURANTOIN',
+  'NORFLOXACIN',
+  'PIPERACILLIN/TAZOBACTAM',
+  'LEVOFLOXACIN',
+  'LINEZOLID',
+  'AMOXICILLIN/CLAVULANIC ACID',
+  'AZITHROMYCIN',
+  'CEFEPIME',
+  'CEFUROXIME',
+  'CLINDAMYCIN',
+  'COLISTIN',
+  'DOXYCYCLINE',
+  'ERTAPENEM',
+  'ERYTHROMYCIN',
+  'IMIPENEM',
+  'NETILMICIN',
+  'OFLOXACIN',
+  'POLYMYXIN B',
+  'TEICOPLANIN',
+  'TOBRAMYCIN',
+  'VANCOMYCIN',
+];
+
 export const ResultsView: React.FC<ResultsViewProps> = ({
   isAdmin,
   initialBillId,
@@ -94,6 +159,22 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
 }) => {
   // Navigation Tab State
   const [activeTab, setActiveTab] = useState<'entry' | 'registry'>('entry');
+
+  // Sub-Tab Switcher in Result Entry (General vs Medicines)
+  const [entrySubTab, setEntrySubTab] = useState<'general' | 'medicines'>('general');
+
+  // Culture & Sensitivity (Medicines Tab) State
+  const [cultureSpecimen, setCultureSpecimen] = useState<string>('');
+  const [cultureGrowth, setCultureGrowth] = useState<string>('');
+  const [cultureColonyCount, setCultureColonyCount] = useState<string>('');
+  const [cultureOrganism1, setCultureOrganism1] = useState<string>('');
+  const [cultureOrganism2, setCultureOrganism2] = useState<string>('');
+  const [cultureOrganism3, setCultureOrganism3] = useState<string>('');
+  const [sensitivities, setSensitivities] = useState<LabCultureSensitivityItem[]>([]);
+
+  // Print Medicines Modal State
+  const [printMedicineModalVisible, setPrintMedicineModalVisible] = useState(false);
+  const printMedicineAreaRef = useRef<HTMLDivElement>(null);
 
   // ==========================================
   // Bill Selection & Pending Queue State
@@ -239,6 +320,14 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
       setTechnicianName(res.technician_name || '');
       setSelectedDept('All');
 
+      setCultureSpecimen(res.culture_specimen || '');
+      setCultureGrowth(res.culture_growth || '');
+      setCultureColonyCount(res.culture_colony_count || '');
+      setCultureOrganism1(res.culture_organism_1 || '');
+      setCultureOrganism2(res.culture_organism_2 || '');
+      setCultureOrganism3(res.culture_organism_3 || '');
+      setSensitivities(res.sensitivities || []);
+
       const editableItems: EditableObservation[] = (res.items || []).map((it) => ({
         parameter_id: it.parameter_id,
         parameter_name: it.parameter_name,
@@ -261,6 +350,13 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
       }
       setCurrentResult(null);
       setObservations([]);
+      setCultureSpecimen('');
+      setCultureGrowth('');
+      setCultureColonyCount('');
+      setCultureOrganism1('');
+      setCultureOrganism2('');
+      setCultureOrganism3('');
+      setSensitivities([]);
     } finally {
       loadingBillRef.current = null;
       setLoadingResult(false);
@@ -275,6 +371,13 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
     } else {
       setCurrentResult(null);
       setObservations([]);
+      setCultureSpecimen('');
+      setCultureGrowth('');
+      setCultureColonyCount('');
+      setCultureOrganism1('');
+      setCultureOrganism2('');
+      setCultureOrganism3('');
+      setSensitivities([]);
     }
   }, [selectedBillId]);
 
@@ -302,6 +405,25 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
       loadResultsRegistry();
     }
   }, [activeTab, registrySearch, registryStatus]);
+
+  // Auto-detect if this bill contains Culture / Sensitivity tests
+  const hasCultureTest = useMemo(() => {
+    return observations.some((o) => {
+      const text = `${o.test_name} ${o.parameter_name} ${o.department_name || ''}`.toLowerCase();
+      return (
+        text.includes('culture') ||
+        text.includes('sensitivity') ||
+        text.includes('c/s') ||
+        text.includes('microbiology') ||
+        text.includes('pus') ||
+        text.includes('sputum') ||
+        text.includes('urine c/s') ||
+        text.includes('wound') ||
+        text.includes('swab') ||
+        text.includes('antibiotic')
+      );
+    });
+  }, [observations]);
 
   // ==========================================
   // Observation Item Edits (Instance-Level)
@@ -366,6 +488,139 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
         : observations.length > 0 && observations.every((o) => o.is_locked)));
 
   // ==========================================
+  // Culture & Sensitivity (Medicines) Handlers
+  // ==========================================
+  const handleLoadStandardAntibiotics = () => {
+    if (sensitivities.length > 0) {
+      Modal.confirm({
+        title: 'Load Standard Antibiotics Panel?',
+        content:
+          'This will replace your current antibiotic rows with the standard TDC CLSI panel (18 antibiotics). Do you want to proceed?',
+        okText: 'Yes, Load Panel',
+        onOk: () => {
+          setSensitivities(
+            DEFAULT_ANTIBIOTICS.map((item, idx) => ({
+              ...item,
+              order_idx: idx + 1,
+            }))
+          );
+          message.success('Standard antibiotic sensitivity panel loaded.');
+        },
+      });
+    } else {
+      setSensitivities(
+        DEFAULT_ANTIBIOTICS.map((item, idx) => ({
+          ...item,
+          order_idx: idx + 1,
+        }))
+      );
+      message.success('Standard antibiotic sensitivity panel loaded.');
+    }
+  };
+
+  const handleAddAntibiotic = () => {
+    setSensitivities((prev) => [
+      ...prev,
+      {
+        order_idx: prev.length + 1,
+        antibiotic_name: '',
+        sensitivity_pattern_1: '',
+        sensitivity_pattern_2: '',
+        sensitivity_pattern_3: '',
+        zone_of_inhibition_1: '',
+        zone_of_inhibition_2: '',
+        zone_of_inhibition_3: '',
+        diameter_s: '',
+        diameter_ms: '',
+        diameter_r: '',
+      },
+    ]);
+  };
+
+  const handleRemoveAntibiotic = (index: number) => {
+    setSensitivities((prev) =>
+      prev
+        .filter((_, i) => i !== index)
+        .map((item, idx) => ({ ...item, order_idx: idx + 1 }))
+    );
+  };
+
+  const handleClearAntibiotics = () => {
+    if (sensitivities.length === 0) return;
+    Modal.confirm({
+      title: 'Clear Antibiotics List?',
+      content: 'Are you sure you want to clear all antibiotic sensitivity entries?',
+      okText: 'Yes, Clear',
+      okButtonProps: { danger: true },
+      onOk: () => {
+        setSensitivities([]);
+        message.info('Antibiotics list cleared.');
+      },
+    });
+  };
+
+  const handleSensitivityCellChange = (
+    index: number,
+    field: keyof LabCultureSensitivityItem,
+    value: string
+  ) => {
+    setSensitivities((prev) =>
+      prev.map((item, idx) => (idx === index ? { ...item, [field]: value } : item))
+    );
+  };
+
+  const handlePatternQuickSelect = (
+    index: number,
+    patternField: 'sensitivity_pattern_1' | 'sensitivity_pattern_2' | 'sensitivity_pattern_3',
+    code: 'S' | 'MS' | 'R'
+  ) => {
+    setSensitivities((prev) =>
+      prev.map((item, idx) => {
+        if (idx !== index) return item;
+        const current = (item[patternField] || '').toUpperCase();
+        const nextVal = current === code ? '' : code;
+        return { ...item, [patternField]: nextVal };
+      })
+    );
+  };
+
+  const handleSaveMedicines = async () => {
+    if (!selectedBillId) return;
+    try {
+      setIsSaving(true);
+      const payload = {
+        items: observations.map((o) => ({
+          parameter_id: o.parameter_id,
+          result_value: o.result_value,
+          unit: o.unit,
+          ref_range: o.ref_range,
+          is_abnormal: o.is_abnormal,
+          remarks: o.remarks,
+        })),
+        technician_name: technicianName.trim(),
+        notes: notes,
+        status: currentResult?.status || 'Draft',
+        user_name: isAdmin ? 'Admin' : 'Staff',
+        force_override: isUnlockedForAmendment,
+        culture_specimen: cultureSpecimen,
+        culture_growth: cultureGrowth,
+        culture_colony_count: cultureColonyCount,
+        culture_organism_1: cultureOrganism1,
+        culture_organism_2: cultureOrganism2,
+        culture_organism_3: cultureOrganism3,
+        sensitivities: sensitivities,
+      };
+      const updated = await saveResult(selectedBillId, payload);
+      setCurrentResult(updated);
+      message.success('Culture & Antibiotic Sensitivity (Medicines) saved successfully!');
+    } catch (err: any) {
+      message.error(err.response?.data?.detail || 'Failed to save Medicines data');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  // ==========================================
   // Save Observations (Draft vs Completed)
   // ==========================================
   const handleSaveResult = async (status: 'Draft' | 'Completed') => {
@@ -387,6 +642,13 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
         status: status,
         user_name: isAdmin ? 'Admin' : 'Staff',
         force_override: isUnlockedForAmendment,
+        culture_specimen: cultureSpecimen,
+        culture_growth: cultureGrowth,
+        culture_colony_count: cultureColonyCount,
+        culture_organism_1: cultureOrganism1,
+        culture_organism_2: cultureOrganism2,
+        culture_organism_3: cultureOrganism3,
+        sensitivities: sensitivities,
       };
 
       const updated = await saveResult(selectedBillId, payload);
@@ -475,6 +737,13 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
         status: 'Completed',
         user_name: isAdmin ? 'Admin' : 'Staff',
         force_override: isUnlockedForAmendment,
+        culture_specimen: cultureSpecimen,
+        culture_growth: cultureGrowth,
+        culture_colony_count: cultureColonyCount,
+        culture_organism_1: cultureOrganism1,
+        culture_organism_2: cultureOrganism2,
+        culture_organism_3: cultureOrganism3,
+        sensitivities: sensitivities,
       });
 
       // Mark as printed & locked for this specific department in backend
@@ -1334,287 +1603,826 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
               </Card>
 
               {/* ======================================================== */}
-              {/* Department Scoped Selector & Actions Bar (Requirement 3) */}
+              {/* Sub-Tabs: General Observations vs Medicines (Antibiotics)*/}
+              {/* Matches LabBiz V3.6: General | Solution | Medicines      */}
               {/* ======================================================== */}
-              <Card
-                bordered={false}
+              <div
                 style={{
                   marginBottom: 16,
-                  boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.05)',
-                  background: '#ffffff',
-                  border: '1px solid #e2e8f0',
-                  borderRadius: 8,
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 12,
                 }}
               >
-                <Row gutter={[16, 12]} align="middle" justify="space-between">
-                  {/* Department Buttons with Rich Color Chips */}
-                  <Col xs={24} md={13}>
-                    <Space align="center" wrap size="small">
-                      <Text strong style={{ color: '#1e293b', fontSize: 13, marginRight: 4 }}>
-                        Department:
-                      </Text>
-                      <Button
-                        type={selectedDept === 'All' ? 'primary' : 'default'}
-                        onClick={() => setSelectedDept('All')}
-                        style={{
-                          borderRadius: 6,
-                          fontWeight: 600,
-                          background: selectedDept === 'All' ? '#0f172a' : '#ffffff',
-                          borderColor: selectedDept === 'All' ? '#0f172a' : '#cbd5e1',
-                        }}
-                      >
-                        All Departments ({observations.length})
-                      </Button>
+                <Radio.Group
+                  value={entrySubTab}
+                  onChange={(e) => setEntrySubTab(e.target.value)}
+                  buttonStyle="solid"
+                  size="middle"
+                >
+                  <Radio.Button value="general">
+                    <Space>
+                      <ExperimentOutlined />
+                      <span>General Observations</span>
+                      <Badge count={observations.length} style={{ backgroundColor: '#0284c7' }} />
+                    </Space>
+                  </Radio.Button>
+                  <Radio.Button value="medicines">
+                    <Space>
+                      <MedicineBoxOutlined />
+                      <span>Medicines (Antibiotic Sensitivity)</span>
+                      {hasCultureTest && (
+                        <Tag color="purple" style={{ margin: 0, fontSize: 10, fontWeight: 700 }}>
+                          Culture Test
+                        </Tag>
+                      )}
+                      {sensitivities.length > 0 && (
+                        <Badge count={sensitivities.length} style={{ backgroundColor: '#7c3aed' }} />
+                      )}
+                    </Space>
+                  </Radio.Button>
+                </Radio.Group>
 
-                      {departments.map((dept) => {
-                        const deptItems = observations.filter(
-                          (o) => (o.department_name || 'General') === dept
-                        );
-                        const count = deptItems.length;
-                        const isSelected = selectedDept === dept;
-                        const color = getDepartmentColor(dept);
-                        const isDeptLocked = deptItems.length > 0 && deptItems.every((o) => o.is_locked);
-                        return (
+                {hasCultureTest && entrySubTab === 'general' && (
+                  <Alert
+                    type="info"
+                    showIcon
+                    style={{ padding: '4px 12px', borderRadius: 6, fontSize: 12 }}
+                    message={
+                      <span>
+                        Culture / Sensitivity test detected on this bill.{' '}
+                        <a
+                          style={{ fontWeight: 700, color: '#7c3aed', marginLeft: 4 }}
+                          onClick={() => setEntrySubTab('medicines')}
+                        >
+                          Switch to Medicines Tab &rarr;
+                        </a>
+                      </span>
+                    }
+                  />
+                )}
+              </div>
+
+              {/* ======================================================== */}
+              {/* SUB-TAB 1: GENERAL OBSERVATIONS (ROUTINE WORKFLOW)       */}
+              {/* ======================================================== */}
+              {entrySubTab === 'general' && (
+                <>
+                  {/* Department Scoped Selector & Actions Bar (Requirement 3) */}
+                  <Card
+                    bordered={false}
+                    style={{
+                      marginBottom: 16,
+                      boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.05)',
+                      background: '#ffffff',
+                      border: '1px solid #e2e8f0',
+                      borderRadius: 8,
+                    }}
+                  >
+                    <Row gutter={[16, 12]} align="middle" justify="space-between">
+                      {/* Department Buttons with Rich Color Chips */}
+                      <Col xs={24} md={13}>
+                        <Space align="center" wrap size="small">
+                          <Text strong style={{ color: '#1e293b', fontSize: 13, marginRight: 4 }}>
+                            Department:
+                          </Text>
                           <Button
-                            key={dept}
-                            type={isSelected ? 'primary' : 'default'}
-                            icon={isDeptLocked ? <LockOutlined /> : undefined}
-                            onClick={() => setSelectedDept(dept)}
+                            type={selectedDept === 'All' ? 'primary' : 'default'}
+                            onClick={() => setSelectedDept('All')}
                             style={{
                               borderRadius: 6,
                               fontWeight: 600,
-                              background: isSelected ? color : '#ffffff',
-                              borderColor: isSelected ? color : isDeptLocked ? '#a855f7' : '#cbd5e1',
-                              color: isSelected ? '#ffffff' : color,
+                              background: selectedDept === 'All' ? '#0f172a' : '#ffffff',
+                              borderColor: selectedDept === 'All' ? '#0f172a' : '#cbd5e1',
                             }}
                           >
-                            {dept} ({count}) {isDeptLocked ? '• Locked' : ''}
+                            All Departments ({observations.length})
                           </Button>
-                        );
-                      })}
-                    </Space>
-                  </Col>
 
-                  {/* Actions Command Bar with Distinct Visual Colors */}
-                  <Col xs={24} md={11} style={{ textAlign: 'right' }}>
-                    <Space wrap size="small">
-                      {/* Unlock to Edit / Amend (When locked) */}
-                      {isCurrentDeptLocked && (
-                        <Tooltip title="Unlock this locked report to amend observations (recorded in audit log)">
-                          <Button
-                            type="primary"
-                            icon={<UnlockOutlined />}
-                            onClick={() => setAmendModalVisible(true)}
-                            style={{
-                              background: '#7c3aed',
-                              borderColor: '#7c3aed',
-                              color: '#ffffff',
-                              fontWeight: 600,
-                              boxShadow: '0 2px 4px rgba(124, 58, 237, 0.3)',
-                            }}
-                          >
-                            Unlock to Edit / Amend
-                          </Button>
-                        </Tooltip>
-                      )}
+                          {departments.map((dept) => {
+                            const deptItems = observations.filter(
+                              (o) => (o.department_name || 'General') === dept
+                            );
+                            const count = deptItems.length;
+                            const isSelected = selectedDept === dept;
+                            const color = getDepartmentColor(dept);
+                            const isDeptLocked = deptItems.length > 0 && deptItems.every((o) => o.is_locked);
+                            return (
+                              <Button
+                                key={dept}
+                                type={isSelected ? 'primary' : 'default'}
+                                icon={isDeptLocked ? <LockOutlined /> : undefined}
+                                onClick={() => setSelectedDept(dept)}
+                                style={{
+                                  borderRadius: 6,
+                                  fontWeight: 600,
+                                  background: isSelected ? color : '#ffffff',
+                                  borderColor: isSelected ? color : isDeptLocked ? '#a855f7' : '#cbd5e1',
+                                  color: isSelected ? '#ffffff' : color,
+                                }}
+                              >
+                                {dept} ({count}) {isDeptLocked ? '• Locked' : ''}
+                              </Button>
+                            );
+                          })}
+                        </Space>
+                      </Col>
 
-                      {/* Cancel Amendment (When actively in amendment mode) */}
-                      {isUnlockedForAmendment && (
+                      {/* Actions Command Bar with Distinct Visual Colors */}
+                      <Col xs={24} md={11} style={{ textAlign: 'right' }}>
+                        <Space wrap size="small">
+                          {/* Unlock to Edit / Amend (When locked) */}
+                          {isCurrentDeptLocked && (
+                            <Tooltip title="Unlock this locked report to amend observations (recorded in audit log)">
+                              <Button
+                                type="primary"
+                                icon={<UnlockOutlined />}
+                                onClick={() => setAmendModalVisible(true)}
+                                style={{
+                                  background: '#7c3aed',
+                                  borderColor: '#7c3aed',
+                                  color: '#ffffff',
+                                  fontWeight: 600,
+                                  boxShadow: '0 2px 4px rgba(124, 58, 237, 0.3)',
+                                }}
+                              >
+                                Unlock to Edit / Amend
+                              </Button>
+                            </Tooltip>
+                          )}
+
+                          {/* Cancel Amendment (When actively in amendment mode) */}
+                          {isUnlockedForAmendment && (
+                            <Button
+                              icon={<CloseCircleOutlined />}
+                              onClick={() => {
+                                setIsUnlockedForAmendment(false);
+                                if (selectedBillId) loadResultForBill(selectedBillId);
+                              }}
+                              style={{ fontWeight: 600 }}
+                            >
+                              Cancel Amendment
+                            </Button>
+                          )}
+
+                          {/* Save Draft */}
+                          <Tooltip title="Save observations without locking. Keeps bill in pending queue.">
+                            <Button
+                              icon={<SaveOutlined />}
+                              loading={isSaving}
+                              disabled={isCurrentDeptLocked}
+                              onClick={() => handleSaveResult('Draft')}
+                              style={{
+                                background: '#fffbeb',
+                                borderColor: '#f59e0b',
+                                color: '#b45309',
+                                fontWeight: 600,
+                              }}
+                            >
+                              Save Draft
+                            </Button>
+                          </Tooltip>
+
+                          {/* Save (Completed) */}
+                          <Tooltip title={isUnlockedForAmendment ? 'Save amended results with audit trail' : 'Complete results and save.'}>
+                            <Button
+                              type="primary"
+                              icon={<CheckOutlined />}
+                              loading={isSaving}
+                              disabled={isCurrentDeptLocked}
+                              onClick={() => handleSaveResult('Completed')}
+                              style={{
+                                background: '#059669',
+                                borderColor: '#059669',
+                                fontWeight: 600,
+                                boxShadow: '0 2px 4px rgba(5, 150, 105, 0.25)',
+                              }}
+                            >
+                              {isUnlockedForAmendment ? 'Save Changes (Amend)' : 'Save (Completed)'}
+                            </Button>
+                          </Tooltip>
+
+                          {/* Preview Report */}
+                          <Tooltip title="Preview official report without saving or locking.">
+                            <Button
+                              type="default"
+                              icon={<EyeOutlined />}
+                              onClick={handlePreviewReport}
+                              style={{
+                                background: '#f0f9ff',
+                                borderColor: '#0284c7',
+                                color: '#0284c7',
+                                fontWeight: 600,
+                              }}
+                            >
+                              Preview
+                            </Button>
+                          </Tooltip>
+
+                          {/* Print Report (Always available anytime!) */}
+                          <Tooltip title="Print official report and lock against unauthorized edits.">
+                            <Button
+                              type="primary"
+                              icon={<PrinterOutlined />}
+                              loading={isSaving}
+                              onClick={() => handlePrintReport(selectedDept)}
+                              style={{
+                                background: '#4f46e5',
+                                borderColor: '#4f46e5',
+                                fontWeight: 600,
+                                boxShadow: '0 2px 4px rgba(79, 70, 229, 0.3)',
+                              }}
+                            >
+                              Print {selectedDept !== 'All' ? selectedDept : 'Report'}
+                            </Button>
+                          </Tooltip>
+
+                          {/* Delete Report (Admin Only) */}
+                          {isAdmin && currentResult && (
+                            <Tooltip title="Delete Report to unlock bill">
+                              <Button
+                                danger
+                                icon={<DeleteOutlined />}
+                                onClick={() => {
+                                  setResultToDeleteId(currentResult.id);
+                                  setDeleteModalVisible(true);
+                                }}
+                              />
+                            </Tooltip>
+                          )}
+                        </Space>
+                      </Col>
+                    </Row>
+                  </Card>
+
+                  {/* Observations Table (Requirements 1, 4, 5) */}
+                  <Card
+                    bordered={false}
+                    title={
+                      <Space>
+                        <ExperimentOutlined style={{ color: '#0284c7' }} />
+                        <span style={{ fontWeight: 700, color: '#0f172a' }}>
+                          {selectedDept === 'All'
+                            ? 'Diagnostic Test Parameters & Observations'
+                            : `${selectedDept} Department Parameters`}
+                        </span>
+                        <Badge
+                          count={displayedObservations.length}
+                          style={{ backgroundColor: getDepartmentColor(selectedDept) }}
+                        />
+                      </Space>
+                    }
+                    style={{
+                      marginBottom: 16,
+                      boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.05)',
+                      border: '1px solid #e2e8f0',
+                      borderRadius: 8,
+                    }}
+                  >
+                    <Table
+                      rowKey="parameter_id"
+                      dataSource={displayedObservations}
+                      columns={entryColumns}
+                      pagination={false}
+                      size="middle"
+                      className="betterlab-table-bordered"
+                      locale={{ emptyText: 'No parameters found for the selected department.' }}
+                    />
+
+                    {/* Technician & Pathologist Remarks (Requirements 6, 7) */}
+                    <Divider style={{ margin: '20px 0 16px' }} />
+                    <Card
+                      bordered={false}
+                      style={{
+                        background: '#f8fafc',
+                        border: '1px solid #e2e8f0',
+                        borderLeft: '4px solid #6366f1',
+                        borderRadius: 6,
+                      }}
+                    >
+                      <Row gutter={[24, 16]}>
+                        {/* Requirement 7: Technician Selection from Staff Directory */}
+                        <Col xs={24} md={8}>
+                          <Space align="center" style={{ marginBottom: 6 }}>
+                            <TeamOutlined style={{ color: '#6366f1' }} />
+                            <Text strong style={{ fontSize: 13, color: '#334155' }}>
+                              Technician / Staff Name:
+                            </Text>
+                          </Space>
+                          <div>
+                            <Select
+                              allowClear
+                              showSearch
+                              disabled={currentResult?.is_locked && !isUnlockedForAmendment}
+                              style={{ width: '100%' }}
+                              placeholder="Select technician from staff directory..."
+                              value={technicianName || undefined}
+                              onChange={(val) => setTechnicianName(val || '')}
+                              options={staffList.map((e) => ({
+                                value: e.name,
+                                label: `${e.name} (${e.designation})`,
+                              }))}
+                            />
+                            <Text type="secondary" style={{ fontSize: 11, display: 'block', marginTop: 4 }}>
+                              Managed in Staff & Employee directory. Printed above signature line.
+                            </Text>
+                          </div>
+                        </Col>
+
+                        {/* Notes / Clinical Remarks */}
+                        <Col xs={24} md={16}>
+                          <Text strong style={{ fontSize: 13, color: '#334155' }}>
+                            Technician / Pathologist Notes & Remarks:
+                          </Text>
+                          <TextArea
+                            rows={2}
+                            disabled={currentResult?.is_locked && !isUnlockedForAmendment}
+                            placeholder="e.g. Specimen fasting, slightly hemolyzed, clinical correlation suggested..."
+                            value={notes}
+                            onChange={(e) => setNotes(e.target.value)}
+                            style={{ marginTop: 6, borderRadius: 6 }}
+                          />
+                        </Col>
+                      </Row>
+                    </Card>
+                  </Card>
+                </>
+              )}
+
+              {/* ======================================================== */}
+              {/* SUB-TAB 2: MEDICINES (ANTIBIOTIC SENSITIVITY WORKSTATION) */}
+              {/* ======================================================== */}
+              {entrySubTab === 'medicines' && (
+                <>
+                  {/* Culture Examination Findings Card */}
+                  <Card
+                    bordered={false}
+                    title={
+                      <Space>
+                        <MedicineBoxOutlined style={{ color: '#7c3aed', fontSize: 18 }} />
+                        <span style={{ fontWeight: 700, color: '#0f172a' }}>
+                          Microbiological Examination & Culture Findings
+                        </span>
+                        <Tag color="purple">Culture & Sensitivity</Tag>
+                      </Space>
+                    }
+                    style={{
+                      marginBottom: 16,
+                      boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.05)',
+                      border: '1px solid #e2e8f0',
+                      borderRadius: 8,
+                    }}
+                  >
+                    <Row gutter={[16, 12]}>
+                      <Col xs={24} md={6}>
+                        <Text strong style={{ fontSize: 12, color: '#334155' }}>
+                          Specimen / Source:
+                        </Text>
+                        <AutoComplete
+                          style={{ width: '100%', marginTop: 4 }}
+                          placeholder="e.g. Urine, Pus, Sputum, Blood..."
+                          value={cultureSpecimen}
+                          onChange={(v) => setCultureSpecimen(v)}
+                          options={[
+                            { value: 'Urine (Midstream Clean Catch)' },
+                            { value: 'Pus / Wound Exudate' },
+                            { value: 'Sputum' },
+                            { value: 'Blood' },
+                            { value: 'High Vaginal Swab (HVS)' },
+                            { value: 'Endocervical Swab' },
+                            { value: 'Throat Swab' },
+                            { value: 'Stool' },
+                            { value: 'Synovial Fluid' },
+                            { value: 'Pleural Fluid' },
+                            { value: 'Ear Swab' },
+                            { value: 'CSF' },
+                          ]}
+                        />
+                      </Col>
+
+                      <Col xs={24} md={12}>
+                        <Text strong style={{ fontSize: 12, color: '#334155' }}>
+                          Growth Observation:
+                        </Text>
+                        <AutoComplete
+                          style={{ width: '100%', marginTop: 4 }}
+                          placeholder="e.g. Significant growth of pathogen isolated..."
+                          value={cultureGrowth}
+                          onChange={(v) => setCultureGrowth(v)}
+                          options={[
+                            { value: 'Significant growth of pathogen isolated' },
+                            { value: 'No growth of pathogenic organisms after 48 hours of aerobic incubation at 37°C' },
+                            { value: 'Sterile after 48 hours of aerobic incubation at 37°C' },
+                            { value: 'Scanty growth of skin commensals only' },
+                            { value: 'Polymicrobial growth isolated' },
+                          ]}
+                        />
+                      </Col>
+
+                      <Col xs={24} md={6}>
+                        <Text strong style={{ fontSize: 12, color: '#334155' }}>
+                          Colony Count (CFU/mL):
+                        </Text>
+                        <AutoComplete
+                          style={{ width: '100%', marginTop: 4 }}
+                          placeholder="e.g. > 10^5 CFU/mL..."
+                          value={cultureColonyCount}
+                          onChange={(v) => setCultureColonyCount(v)}
+                          options={[
+                            { value: '> 10^5 CFU/mL (Significant bacteriuria)' },
+                            { value: '10^4 - 10^5 CFU/mL (Repeat sample recommended)' },
+                            { value: '< 10^4 CFU/mL (Not significant)' },
+                            { value: 'N/A' },
+                          ]}
+                        />
+                      </Col>
+
+                      <Col xs={24} md={8}>
+                        <Text strong style={{ fontSize: 12, color: '#334155' }}>
+                          Organism 1 (Primary Pathogen):
+                        </Text>
+                        <AutoComplete
+                          style={{ width: '100%', marginTop: 4 }}
+                          placeholder="Search or enter primary organism..."
+                          value={cultureOrganism1}
+                          onChange={(v) => setCultureOrganism1(v)}
+                          options={[
+                            { value: 'Escherichia coli (E. coli)' },
+                            { value: 'Klebsiella pneumoniae' },
+                            { value: 'Pseudomonas aeruginosa' },
+                            { value: 'Staphylococcus aureus (MRSA)' },
+                            { value: 'Staphylococcus aureus (MSSA)' },
+                            { value: 'Enterococcus faecalis' },
+                            { value: 'Proteus mirabilis' },
+                            { value: 'Acinetobacter baumannii' },
+                            { value: 'Candida albicans' },
+                            { value: 'Streptococcus pneumoniae' },
+                            { value: 'Citrobacter koseri' },
+                          ]}
+                        />
+                      </Col>
+
+                      <Col xs={24} md={8}>
+                        <Text strong style={{ fontSize: 12, color: '#334155' }}>
+                          Organism 2 (Optional Co-Pathogen):
+                        </Text>
+                        <Input
+                          style={{ marginTop: 4 }}
+                          placeholder="Optional secondary organism..."
+                          value={cultureOrganism2}
+                          onChange={(e) => setCultureOrganism2(e.target.value)}
+                        />
+                      </Col>
+
+                      <Col xs={24} md={8}>
+                        <Text strong style={{ fontSize: 12, color: '#334155' }}>
+                          Organism 3 (Optional):
+                        </Text>
+                        <Input
+                          style={{ marginTop: 4 }}
+                          placeholder="Optional tertiary organism..."
+                          value={cultureOrganism3}
+                          onChange={(e) => setCultureOrganism3(e.target.value)}
+                        />
+                      </Col>
+                    </Row>
+                  </Card>
+
+                  {/* Antibiotic Sensitivity Matrix Card */}
+                  <Card
+                    bordered={false}
+                    title={
+                      <Row justify="space-between" align="middle" style={{ width: '100%' }}>
+                        <Col>
+                          <Space>
+                            <ExperimentOutlined style={{ color: '#0284c7' }} />
+                            <span style={{ fontWeight: 700, color: '#0f172a' }}>
+                              Antibiotic Sensitivity Matrix (Zone of Inhibition & CLSI Breakpoints)
+                            </span>
+                            <Badge count={sensitivities.length} style={{ backgroundColor: '#7c3aed' }} />
+                          </Space>
+                        </Col>
+                      </Row>
+                    }
+                    extra={
+                      <Space wrap size="small">
                         <Button
-                          icon={<CloseCircleOutlined />}
-                          onClick={() => {
-                            setIsUnlockedForAmendment(false);
-                            if (selectedBillId) loadResultForBill(selectedBillId);
-                          }}
+                          icon={<PlusOutlined />}
+                          onClick={handleAddAntibiotic}
                           style={{ fontWeight: 600 }}
                         >
-                          Cancel Amendment
+                          + Add Antibiotic
                         </Button>
-                      )}
-
-                      {/* Save Draft */}
-                      <Tooltip title="Save observations without locking. Keeps bill in pending queue.">
                         <Button
-                          icon={<SaveOutlined />}
-                          loading={isSaving}
-                          disabled={isCurrentDeptLocked}
-                          onClick={() => handleSaveResult('Draft')}
+                          icon={<ThunderboltOutlined />}
+                          onClick={handleLoadStandardAntibiotics}
                           style={{
-                            background: '#fffbeb',
-                            borderColor: '#f59e0b',
-                            color: '#b45309',
+                            background: '#f5f3ff',
+                            borderColor: '#7c3aed',
+                            color: '#6d28d9',
                             fontWeight: 600,
                           }}
                         >
-                          Save Draft
+                          Load Standard Panel
                         </Button>
-                      </Tooltip>
-
-                      {/* Save (Completed) */}
-                      <Tooltip title={isUnlockedForAmendment ? 'Save amended results with audit trail' : 'Complete results and save.'}>
+                        <Button
+                          icon={<ClearOutlined />}
+                          danger
+                          onClick={handleClearAntibiotics}
+                          disabled={sensitivities.length === 0}
+                        >
+                          Clear
+                        </Button>
                         <Button
                           type="primary"
-                          icon={<CheckOutlined />}
+                          icon={<SaveOutlined />}
                           loading={isSaving}
-                          disabled={isCurrentDeptLocked}
-                          onClick={() => handleSaveResult('Completed')}
-                          style={{
-                            background: '#059669',
-                            borderColor: '#059669',
-                            fontWeight: 600,
-                            boxShadow: '0 2px 4px rgba(5, 150, 105, 0.25)',
-                          }}
+                          onClick={handleSaveMedicines}
+                          style={{ background: '#059669', borderColor: '#059669', fontWeight: 600 }}
                         >
-                          {isUnlockedForAmendment ? 'Save Changes (Amend)' : 'Save (Completed)'}
+                          Save Sensitivity
                         </Button>
-                      </Tooltip>
-
-                      {/* Preview Report */}
-                      <Tooltip title="Preview official report without saving or locking.">
-                        <Button
-                          type="default"
-                          icon={<EyeOutlined />}
-                          onClick={handlePreviewReport}
-                          style={{
-                            background: '#f0f9ff',
-                            borderColor: '#0284c7',
-                            color: '#0284c7',
-                            fontWeight: 600,
-                          }}
-                        >
-                          Preview
-                        </Button>
-                      </Tooltip>
-
-                      {/* Print Report (Always available anytime!) */}
-                      <Tooltip title="Print official report and lock against unauthorized edits.">
                         <Button
                           type="primary"
                           icon={<PrinterOutlined />}
-                          loading={isSaving}
-                          onClick={() => handlePrintReport(selectedDept)}
+                          onClick={() => setPrintMedicineModalVisible(true)}
                           style={{
-                            background: '#4f46e5',
-                            borderColor: '#4f46e5',
+                            background: '#7c3aed',
+                            borderColor: '#7c3aed',
                             fontWeight: 600,
-                            boxShadow: '0 2px 4px rgba(79, 70, 229, 0.3)',
+                            boxShadow: '0 2px 4px rgba(124, 58, 237, 0.3)',
                           }}
                         >
-                          Print {selectedDept !== 'All' ? selectedDept : 'Report'}
+                          Print Medicine Report
                         </Button>
-                      </Tooltip>
-
-                      {/* Delete Report (Admin Only) */}
-                      {isAdmin && currentResult && (
-                        <Tooltip title="Delete Report to unlock bill">
-                          <Button
-                            danger
-                            icon={<DeleteOutlined />}
-                            onClick={() => {
-                              setResultToDeleteId(currentResult.id);
-                              setDeleteModalVisible(true);
-                            }}
-                          />
-                        </Tooltip>
-                      )}
-                    </Space>
-                  </Col>
-                </Row>
-              </Card>
-
-              {/* ======================================================== */}
-              {/* Observations Table (Requirements 1, 4, 5)                */}
-              {/* ======================================================== */}
-              <Card
-                bordered={false}
-                title={
-                  <Space>
-                    <ExperimentOutlined style={{ color: '#0284c7' }} />
-                    <span style={{ fontWeight: 700, color: '#0f172a' }}>
-                      {selectedDept === 'All'
-                        ? 'Diagnostic Test Parameters & Observations'
-                        : `${selectedDept} Department Parameters`}
-                    </span>
-                    <Badge
-                      count={displayedObservations.length}
-                      style={{ backgroundColor: getDepartmentColor(selectedDept) }}
-                    />
-                  </Space>
-                }
-                style={{
-                  marginBottom: 16,
-                  boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.05)',
-                  border: '1px solid #e2e8f0',
-                  borderRadius: 8,
-                }}
-              >
-                <Table
-                  rowKey="parameter_id"
-                  dataSource={displayedObservations}
-                  columns={entryColumns}
-                  pagination={false}
-                  size="middle"
-                  className="betterlab-table-bordered"
-                  locale={{ emptyText: 'No parameters found for the selected department.' }}
-                />
-
-                {/* Technician & Pathologist Remarks (Requirements 6, 7) */}
-                <Divider style={{ margin: '20px 0 16px' }} />
-                <Card
-                  bordered={false}
-                  style={{
-                    background: '#f8fafc',
-                    border: '1px solid #e2e8f0',
-                    borderLeft: '4px solid #6366f1',
-                    borderRadius: 6,
-                  }}
-                >
-                  <Row gutter={[24, 16]}>
-                    {/* Requirement 7: Technician Selection from Staff Directory */}
-                    <Col xs={24} md={8}>
-                      <Space align="center" style={{ marginBottom: 6 }}>
-                        <TeamOutlined style={{ color: '#6366f1' }} />
-                        <Text strong style={{ fontSize: 13, color: '#334155' }}>
-                          Technician / Staff Name:
-                        </Text>
                       </Space>
-                      <div>
-                        <Select
-                          allowClear
-                          showSearch
-                          disabled={currentResult?.is_locked && !isUnlockedForAmendment}
-                          style={{ width: '100%' }}
-                          placeholder="Select technician from staff directory..."
-                          value={technicianName || undefined}
-                          onChange={(val) => setTechnicianName(val || '')}
-                          options={staffList.map((e) => ({
-                            value: e.name,
-                            label: `${e.name} (${e.designation})`,
-                          }))}
-                        />
-                        <Text type="secondary" style={{ fontSize: 11, display: 'block', marginTop: 4 }}>
-                          Managed in Staff & Employee directory. Printed above signature line.
-                        </Text>
+                    }
+                    style={{
+                      marginBottom: 16,
+                      boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.05)',
+                      border: '1px solid #e2e8f0',
+                      borderRadius: 8,
+                    }}
+                  >
+                    {sensitivities.length === 0 ? (
+                      <div style={{ textAlign: 'center', padding: '40px 0' }}>
+                        <MedicineBoxOutlined style={{ fontSize: 40, color: '#cbd5e1', marginBottom: 12 }} />
+                        <div style={{ color: '#64748b', fontSize: 14, marginBottom: 16 }}>
+                          No antibiotic sensitivity entries yet. Click <strong>Load Standard Panel</strong> to load standard TDC antibiotics, or <strong>+ Add Antibiotic</strong> to create rows.
+                        </div>
+                        <Space>
+                          <Button
+                            type="primary"
+                            icon={<ThunderboltOutlined />}
+                            onClick={handleLoadStandardAntibiotics}
+                            style={{ background: '#7c3aed', borderColor: '#7c3aed', fontWeight: 600 }}
+                          >
+                            Load Standard Panel (18 Antibiotics)
+                          </Button>
+                          <Button icon={<PlusOutlined />} onClick={handleAddAntibiotic}>
+                            + Add Single Row
+                          </Button>
+                        </Space>
                       </div>
-                    </Col>
+                    ) : (
+                      <div style={{ overflowX: 'auto' }}>
+                        <table
+                          className="betterlab-table-bordered"
+                          style={{
+                            width: '100%',
+                            borderCollapse: 'collapse',
+                            fontSize: 12,
+                          }}
+                        >
+                          <thead>
+                            <tr style={{ background: '#f8fafc', borderBottom: '2px solid #cbd5e1', textAlign: 'left' }}>
+                              <th style={{ padding: '8px 6px', width: 45, textAlign: 'center' }}>No</th>
+                              <th style={{ padding: '8px 6px', minWidth: 200 }}>Antibiotics</th>
+                              <th style={{ padding: '8px 6px', width: 220 }}>Sensitivity Pattern 1</th>
+                              <th style={{ padding: '8px 6px', width: 130 }}>Zone Of Inhibition 1</th>
+                              <th style={{ padding: '8px 6px', width: 140 }}>Sensitivity Pattern 2</th>
+                              <th style={{ padding: '8px 6px', width: 130 }}>Zone Of Inhibition 2</th>
+                              <th style={{ padding: '8px 6px', width: 90, textAlign: 'center' }}>Diameter S</th>
+                              <th style={{ padding: '8px 6px', width: 90, textAlign: 'center' }}>Diameter MS</th>
+                              <th style={{ padding: '8px 6px', width: 90, textAlign: 'center' }}>Diameter R</th>
+                              <th style={{ padding: '8px 6px', width: 50, textAlign: 'center' }}></th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {sensitivities.map((row, idx) => {
+                              const p1 = (row.sensitivity_pattern_1 || '').toUpperCase();
+                              const p2 = (row.sensitivity_pattern_2 || '').toUpperCase();
+                              return (
+                                <tr
+                                  key={idx}
+                                  style={{
+                                    borderBottom: '1px solid #e2e8f0',
+                                    background: idx % 2 === 0 ? '#ffffff' : '#fbfcfd',
+                                  }}
+                                >
+                                  {/* Index */}
+                                  <td style={{ padding: '6px', textAlign: 'center', fontWeight: 700, color: '#64748b' }}>
+                                    {idx + 1}
+                                  </td>
 
-                    {/* Notes / Clinical Remarks */}
-                    <Col xs={24} md={16}>
-                      <Text strong style={{ fontSize: 13, color: '#334155' }}>
-                        Technician / Pathologist Notes & Remarks:
-                      </Text>
-                      <TextArea
-                        rows={2}
-                        disabled={currentResult?.is_locked && !isUnlockedForAmendment}
-                        placeholder="e.g. Specimen fasting, slightly hemolyzed, clinical correlation suggested..."
-                        value={notes}
-                        onChange={(e) => setNotes(e.target.value)}
-                        style={{ marginTop: 6, borderRadius: 6 }}
-                      />
-                    </Col>
-                  </Row>
-                </Card>
-              </Card>
+                                  {/* Antibiotic Name with AutoComplete */}
+                                  <td style={{ padding: '6px' }}>
+                                    <AutoComplete
+                                      style={{ width: '100%' }}
+                                      size="small"
+                                      value={row.antibiotic_name}
+                                      onChange={(val) => handleSensitivityCellChange(idx, 'antibiotic_name', val)}
+                                      options={COMMON_ANTIBIOTIC_OPTIONS.map((name) => ({ value: name }))}
+                                      placeholder="Antibiotic Name"
+                                    />
+                                  </td>
+
+                                  {/* Sensitivity Pattern 1 (Interactive S/MS/R buttons + display) */}
+                                  <td style={{ padding: '6px' }}>
+                                    <Space.Compact style={{ width: '100%' }}>
+                                      <Button
+                                        size="small"
+                                        onClick={() => handlePatternQuickSelect(idx, 'sensitivity_pattern_1', 'S')}
+                                        style={{
+                                          fontSize: 11,
+                                          fontWeight: 700,
+                                          background: p1 === 'S' || (p1.includes('SENSITIVE') && !p1.includes('MOD')) ? '#059669' : '#ffffff',
+                                          color: p1 === 'S' || (p1.includes('SENSITIVE') && !p1.includes('MOD')) ? '#ffffff' : '#059669',
+                                          borderColor: '#059669',
+                                        }}
+                                      >
+                                        S
+                                      </Button>
+                                      <Button
+                                        size="small"
+                                        onClick={() => handlePatternQuickSelect(idx, 'sensitivity_pattern_1', 'MS')}
+                                        style={{
+                                          fontSize: 11,
+                                          fontWeight: 700,
+                                          background: p1 === 'MS' || p1.includes('MOD') || p1 === 'I' ? '#d97706' : '#ffffff',
+                                          color: p1 === 'MS' || p1.includes('MOD') || p1 === 'I' ? '#ffffff' : '#d97706',
+                                          borderColor: '#d97706',
+                                        }}
+                                      >
+                                        MS
+                                      </Button>
+                                      <Button
+                                        size="small"
+                                        onClick={() => handlePatternQuickSelect(idx, 'sensitivity_pattern_1', 'R')}
+                                        style={{
+                                          fontSize: 11,
+                                          fontWeight: 700,
+                                          background: p1 === 'R' || p1.includes('RESISTANT') ? '#dc2626' : '#ffffff',
+                                          color: p1 === 'R' || p1.includes('RESISTANT') ? '#ffffff' : '#dc2626',
+                                          borderColor: '#dc2626',
+                                        }}
+                                      >
+                                        R
+                                      </Button>
+                                      <Input
+                                        size="small"
+                                        value={row.sensitivity_pattern_1}
+                                        onChange={(e) => handleSensitivityCellChange(idx, 'sensitivity_pattern_1', e.target.value)}
+                                        placeholder="Pattern 1"
+                                        style={{
+                                          fontSize: 11,
+                                          fontWeight: 700,
+                                          color: p1 === 'R' ? '#dc2626' : p1 === 'S' ? '#059669' : p1 === 'MS' ? '#d97706' : '#0f172a',
+                                        }}
+                                      />
+                                    </Space.Compact>
+                                  </td>
+
+                                  {/* Zone of Inhibition 1 */}
+                                  <td style={{ padding: '6px' }}>
+                                    <Input
+                                      size="small"
+                                      value={row.zone_of_inhibition_1}
+                                      onChange={(e) => handleSensitivityCellChange(idx, 'zone_of_inhibition_1', e.target.value)}
+                                      placeholder="mm"
+                                      style={{ textAlign: 'center' }}
+                                    />
+                                  </td>
+
+                                  {/* Sensitivity Pattern 2 (Optional) */}
+                                  <td style={{ padding: '6px' }}>
+                                    <Space.Compact style={{ width: '100%' }}>
+                                      <Button
+                                        size="small"
+                                        onClick={() => handlePatternQuickSelect(idx, 'sensitivity_pattern_2', 'S')}
+                                        style={{
+                                          fontSize: 11,
+                                          fontWeight: 700,
+                                          background: p2 === 'S' ? '#059669' : '#ffffff',
+                                          color: p2 === 'S' ? '#ffffff' : '#059669',
+                                          borderColor: '#059669',
+                                        }}
+                                      >
+                                        S
+                                      </Button>
+                                      <Button
+                                        size="small"
+                                        onClick={() => handlePatternQuickSelect(idx, 'sensitivity_pattern_2', 'MS')}
+                                        style={{
+                                          fontSize: 11,
+                                          fontWeight: 700,
+                                          background: p2 === 'MS' ? '#d97706' : '#ffffff',
+                                          color: p2 === 'MS' ? '#ffffff' : '#d97706',
+                                          borderColor: '#d97706',
+                                        }}
+                                      >
+                                        MS
+                                      </Button>
+                                      <Button
+                                        size="small"
+                                        onClick={() => handlePatternQuickSelect(idx, 'sensitivity_pattern_2', 'R')}
+                                        style={{
+                                          fontSize: 11,
+                                          fontWeight: 700,
+                                          background: p2 === 'R' ? '#dc2626' : '#ffffff',
+                                          color: p2 === 'R' ? '#ffffff' : '#dc2626',
+                                          borderColor: '#dc2626',
+                                        }}
+                                      >
+                                        R
+                                      </Button>
+                                      <Input
+                                        size="small"
+                                        value={row.sensitivity_pattern_2}
+                                        onChange={(e) => handleSensitivityCellChange(idx, 'sensitivity_pattern_2', e.target.value)}
+                                        placeholder="P2"
+                                        style={{ fontSize: 11, fontWeight: 700 }}
+                                      />
+                                    </Space.Compact>
+                                  </td>
+
+                                  {/* Zone of Inhibition 2 */}
+                                  <td style={{ padding: '6px' }}>
+                                    <Input
+                                      size="small"
+                                      value={row.zone_of_inhibition_2}
+                                      onChange={(e) => handleSensitivityCellChange(idx, 'zone_of_inhibition_2', e.target.value)}
+                                      placeholder="mm"
+                                      style={{ textAlign: 'center' }}
+                                    />
+                                  </td>
+
+                                  {/* Diameter S */}
+                                  <td style={{ padding: '6px' }}>
+                                    <Input
+                                      size="small"
+                                      value={row.diameter_s}
+                                      onChange={(e) => handleSensitivityCellChange(idx, 'diameter_s', e.target.value)}
+                                      placeholder="S"
+                                      style={{ textAlign: 'center', fontFamily: 'monospace' }}
+                                    />
+                                  </td>
+
+                                  {/* Diameter MS */}
+                                  <td style={{ padding: '6px' }}>
+                                    <Input
+                                      size="small"
+                                      value={row.diameter_ms}
+                                      onChange={(e) => handleSensitivityCellChange(idx, 'diameter_ms', e.target.value)}
+                                      placeholder="MS"
+                                      style={{ textAlign: 'center', fontFamily: 'monospace' }}
+                                    />
+                                  </td>
+
+                                  {/* Diameter R */}
+                                  <td style={{ padding: '6px' }}>
+                                    <Input
+                                      size="small"
+                                      value={row.diameter_r}
+                                      onChange={(e) => handleSensitivityCellChange(idx, 'diameter_r', e.target.value)}
+                                      placeholder="R"
+                                      style={{ textAlign: 'center', fontFamily: 'monospace' }}
+                                    />
+                                  </td>
+
+                                  {/* Delete Row Action */}
+                                  <td style={{ padding: '6px', textAlign: 'center' }}>
+                                    <Button
+                                      size="small"
+                                      type="text"
+                                      danger
+                                      icon={<DeleteOutlined />}
+                                      onClick={() => handleRemoveAntibiotic(idx)}
+                                      title="Remove antibiotic row"
+                                    />
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </Card>
+                </>
+              )}
             </>
           )}
         </>
@@ -2037,6 +2845,362 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
             <div>
               Working Hours : 6.00 AM to 6.00 PM, Sunday 6.30 AM to 12.00 noon
             </div>
+            <div>Email : tdc.nparavur@gmail.com</div>
+          </div>
+        </div>
+      </Modal>
+
+      {/* ======================================================== */}
+      {/* Official Microbiology / Culture & Sensitivity Print Modal*/}
+      {/* Requirement: Print button for this page separately       */}
+      {/* ======================================================== */}
+      <Modal
+        title={
+          <Space>
+            <MedicineBoxOutlined style={{ color: '#7c3aed' }} />
+            <span>Official Microbiology Culture & Sensitivity Report Preview</span>
+            <Tag color="purple">Microbiology</Tag>
+          </Space>
+        }
+        open={printMedicineModalVisible}
+        onCancel={() => setPrintMedicineModalVisible(false)}
+        width={850}
+        footer={[
+          <Button key="close" onClick={() => setPrintMedicineModalVisible(false)}>
+            Close
+          </Button>,
+          <Button
+            key="print"
+            type="primary"
+            icon={<PrinterOutlined />}
+            onClick={() => window.print()}
+            style={{ background: '#7c3aed', borderColor: '#7c3aed' }}
+          >
+            Print Culture & Sensitivity Report
+          </Button>,
+        ]}
+      >
+        <div
+          ref={printMedicineAreaRef}
+          style={{
+            background: '#ffffff',
+            padding: 32,
+            border: '1px solid #e2e8f0',
+            fontFamily: "'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
+            color: '#0f172a',
+          }}
+        >
+          {/* Header matching TDC layout */}
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              borderBottom: '2px solid #7c3aed',
+              paddingBottom: 12,
+              marginBottom: 16,
+            }}
+          >
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span
+                  style={{
+                    fontSize: 28,
+                    fontWeight: 900,
+                    color: '#dc2626',
+                    letterSpacing: 1,
+                  }}
+                >
+                  TDC
+                </span>
+                <span
+                  style={{
+                    fontSize: 24,
+                    fontWeight: 700,
+                    color: '#7c3aed',
+                  }}
+                >
+                  Laboratory
+                </span>
+              </div>
+              <div
+                style={{
+                  display: 'inline-block',
+                  border: '1px solid #dc2626',
+                  color: '#dc2626',
+                  fontSize: 10,
+                  fontWeight: 600,
+                  padding: '1px 6px',
+                  marginBottom: 4,
+                }}
+              >
+                Sincere and Accurate
+              </div>
+              <div style={{ fontSize: 12, color: '#334155' }}>
+                Near Thoniyakavu Temple, Krishna Building, N. Paravur - 683 513
+              </div>
+              <div style={{ fontSize: 12, color: '#334155' }}>
+                Phone : 0484-2449405, Mob : 9447209405
+              </div>
+            </div>
+
+            {/* TDC Logo Graphic */}
+            <div
+              style={{
+                width: 90,
+                height: 54,
+                border: '3px solid #dc2626',
+                background: '#7c3aed',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: '#ffffff',
+                fontWeight: 900,
+                fontSize: 22,
+                letterSpacing: 2,
+              }}
+            >
+              tdc
+            </div>
+          </div>
+
+          {/* Department and Report Title */}
+          <div
+            style={{
+              textAlign: 'center',
+              fontWeight: 700,
+              fontSize: 13,
+              letterSpacing: 1.5,
+              color: '#6d28d9',
+              marginBottom: 4,
+            }}
+          >
+            DEPARTMENT OF CLINICAL MICROBIOLOGY
+          </div>
+          <div
+            style={{
+              textAlign: 'center',
+              fontWeight: 800,
+              fontSize: 16,
+              letterSpacing: 1.5,
+              textDecoration: 'underline',
+              marginBottom: 16,
+            }}
+          >
+            CULTURE & ANTIBIOTIC SUSCEPTIBILITY REPORT
+          </div>
+
+          {/* Patient Details Banner */}
+          <div
+            style={{
+              border: '1px solid #cbd5e1',
+              padding: '8px 12px',
+              fontSize: 13,
+              marginBottom: 16,
+              lineHeight: 1.7,
+            }}
+          >
+            <Row>
+              <Col span={8}>
+                <strong>Patient :</strong> {activePatient?.name || 'Walk-in'}
+              </Col>
+              <Col span={8}>
+                <strong>Age / Gender :</strong> {activePatient?.age_display || '-'} /{' '}
+                {activePatient?.gender || '-'}
+              </Col>
+              <Col span={8}>
+                <strong>Reg No :</strong> #{activeBillNo}
+              </Col>
+            </Row>
+            <Row>
+              <Col span={8}>
+                <strong>Doctor :</strong> {activeDoctorName}
+              </Col>
+              <Col span={8}>
+                <strong>Received :</strong> {formatDateTime(activeCreatedAt)}
+              </Col>
+              <Col span={8}>
+                <strong>Report :</strong>{' '}
+                {formatDateTime(
+                  currentResult?.updated_at || currentResult?.created_at || new Date()
+                )}
+              </Col>
+            </Row>
+          </div>
+
+          {/* Specimen and Examination Details */}
+          <div
+            style={{
+              background: '#f8fafc',
+              border: '1px solid #e2e8f0',
+              padding: '10px 14px',
+              borderRadius: 4,
+              marginBottom: 16,
+              fontSize: 13,
+              lineHeight: 1.8,
+            }}
+          >
+            <Row>
+              <Col span={12}>
+                <strong>Specimen :</strong> {cultureSpecimen || 'Not Specified'}
+              </Col>
+              <Col span={12}>
+                <strong>Incubation :</strong> Aerobic at 37°C for 48 Hours
+              </Col>
+            </Row>
+            <Row>
+              <Col span={12}>
+                <strong>Colony Count :</strong> {cultureColonyCount || '-'}
+              </Col>
+              <Col span={12}>
+                <strong>Culture Growth :</strong> {cultureGrowth || 'Significant Growth'}
+              </Col>
+            </Row>
+            <Row style={{ marginTop: 4 }}>
+              <Col span={24}>
+                <strong>Organism(s) Isolated :</strong>{' '}
+                <span style={{ fontWeight: 700, color: '#0f172a' }}>
+                  {[cultureOrganism1, cultureOrganism2, cultureOrganism3].filter(Boolean).join(' • ') || 'No organism specified'}
+                </span>
+              </Col>
+            </Row>
+          </div>
+
+          {/* Antibiotic Sensitivity Table */}
+          <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 8, color: '#334155' }}>
+            ANTIBIOTIC SUSCEPTIBILITY TEST (CLSI Breakpoints):
+          </div>
+          <table
+            style={{
+              width: '100%',
+              borderCollapse: 'collapse',
+              fontSize: 12,
+              marginBottom: 20,
+            }}
+          >
+            <thead>
+              <tr style={{ borderBottom: '2px solid #0f172a', textAlign: 'left', background: '#f8fafc' }}>
+                <th style={{ padding: '6px 4px', width: '6%', textAlign: 'center' }}>Sl</th>
+                <th style={{ padding: '6px 4px', width: '32%' }}>Antibiotic</th>
+                <th style={{ padding: '6px 4px', width: '22%' }}>Sensitivity Result</th>
+                <th style={{ padding: '6px 4px', width: '16%', textAlign: 'center' }}>Zone of Inhibition</th>
+                <th style={{ padding: '6px 4px', width: '24%', textAlign: 'center' }}>CLSI Diameters (S | MS | R)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sensitivities.map((item, idx) => {
+                const pat = (item.sensitivity_pattern_1 || '').toUpperCase();
+                let badgeColor = '#475569';
+                let label = pat || '-';
+                if (pat === 'S' || (pat.includes('SENSITIVE') && !pat.includes('MOD'))) {
+                  badgeColor = '#059669';
+                  label = 'SENSITIVE (S)';
+                } else if (pat === 'MS' || pat.includes('MOD') || pat === 'I') {
+                  badgeColor = '#d97706';
+                  label = 'MOD. SENSITIVE (MS)';
+                } else if (pat === 'R' || pat.includes('RESISTANT')) {
+                  badgeColor = '#dc2626';
+                  label = 'RESISTANT (R)';
+                }
+
+                return (
+                  <tr
+                    key={idx}
+                    style={{
+                      borderBottom: '1px dotted #e2e8f0',
+                    }}
+                  >
+                    <td style={{ padding: '6px 4px', textAlign: 'center', color: '#64748b' }}>
+                      {idx + 1}
+                    </td>
+                    <td style={{ padding: '6px 4px', fontWeight: 600 }}>
+                      {item.antibiotic_name}
+                    </td>
+                    <td style={{ padding: '6px 4px' }}>
+                      <span
+                        style={{
+                          display: 'inline-block',
+                          padding: '2px 8px',
+                          borderRadius: 4,
+                          fontWeight: 700,
+                          fontSize: 11,
+                          color: '#ffffff',
+                          background: badgeColor,
+                        }}
+                      >
+                        {label}
+                      </span>
+                    </td>
+                    <td style={{ padding: '6px 4px', textAlign: 'center', fontFamily: 'monospace' }}>
+                      {item.zone_of_inhibition_1 ? `${item.zone_of_inhibition_1} mm` : '-'}
+                    </td>
+                    <td style={{ padding: '6px 4px', textAlign: 'center', color: '#64748b', fontSize: 11, fontFamily: 'monospace' }}>
+                      {item.diameter_s || '-'} | {item.diameter_ms || '-'} | {item.diameter_r || '-'}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+
+          {/* Clinical Method Disclaimer */}
+          <div style={{ fontSize: 11, color: '#64748b', lineHeight: 1.6, marginBottom: 24 }}>
+            <div>* Method: Kirby-Bauer Disc Diffusion Technique conforming to CLSI (Clinical and Laboratory Standards Institute) guidelines.</div>
+            <div>* S: Sensitive | MS / I: Moderately Sensitive (Intermediate) | R: Resistant.</div>
+            <div>* Advised to correlate with clinical presentation, site of infection, and dosage before administration of antibiotics.</div>
+          </div>
+
+          {/* End of report & Signature line */}
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'flex-end',
+              marginTop: 30,
+              paddingTop: 16,
+            }}
+          >
+            <div style={{ fontSize: 11, color: '#64748b' }}>
+              --- End of Microbiology Report ---
+            </div>
+            <div style={{ textAlign: 'center' }}>
+              <div
+                style={{
+                  fontWeight: 700,
+                  fontStyle: 'italic',
+                  color: '#7c3aed',
+                  minHeight: 20,
+                  fontSize: 14,
+                }}
+              >
+                {technicianName || currentResult?.technician_name || ''}
+              </div>
+              <div
+                style={{
+                  borderTop: '1px solid #94a3b8',
+                  width: 160,
+                  paddingTop: 4,
+                  fontSize: 12,
+                }}
+              >
+                Medical Microbiologist / Pathologist
+              </div>
+            </div>
+          </div>
+
+          {/* Footer strip */}
+          <div
+            style={{
+              borderTop: '2px solid #7c3aed',
+              marginTop: 30,
+              paddingTop: 8,
+              fontSize: 11,
+              display: 'flex',
+              justifyContent: 'space-between',
+              color: '#334155',
+            }}
+          >
+            <div>Working Hours : 6.00 AM to 6.00 PM, Sunday 6.30 AM to 12.00 noon</div>
             <div>Email : tdc.nparavur@gmail.com</div>
           </div>
         </div>

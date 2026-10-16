@@ -45,6 +45,12 @@ class LabResult(Base):
     printed_by = Column(String(100), nullable=True, default="")
     technician_name = Column(String(100), nullable=True, default="")
     printed_departments = Column(String(255), nullable=True, default="")
+    culture_specimen = Column(String(100), nullable=True, default="")
+    culture_growth = Column(Text, nullable=True, default="")
+    culture_colony_count = Column(String(100), nullable=True, default="")
+    culture_organism_1 = Column(String(150), nullable=True, default="")
+    culture_organism_2 = Column(String(150), nullable=True, default="")
+    culture_organism_3 = Column(String(150), nullable=True, default="")
     notes = Column(Text, nullable=True, default="")
     created_at = Column(
         DateTime,
@@ -61,9 +67,40 @@ class LabResult(Base):
     bill = relationship("Bill", back_populates="results")
     patient = relationship("Patient", back_populates="results")
     items = relationship("LabResultItem", back_populates="result", cascade="all, delete-orphan")
+    sensitivities = relationship(
+        "LabCultureSensitivity",
+        back_populates="result",
+        cascade="all, delete-orphan",
+        order_by="LabCultureSensitivity.order_idx",
+    )
 
     def __repr__(self) -> str:
         return f"<LabResult(id={self.id}, bill_id={self.bill_id}, status='{self.status}', locked={self.is_locked})>"
+
+
+class LabCultureSensitivity(Base):
+    """Antibiotic sensitivity test record for culture tests (Medicines tab)."""
+
+    __tablename__ = "lab_culture_sensitivities"
+
+    id = Column(Integer, primary_key=True, index=True)
+    result_id = Column(Integer, ForeignKey("lab_results.id", ondelete="CASCADE"), nullable=False, index=True)
+    order_idx = Column(Integer, default=0, nullable=False)
+    antibiotic_name = Column(String(150), nullable=False)
+    sensitivity_pattern_1 = Column(String(50), nullable=True, default="")
+    sensitivity_pattern_2 = Column(String(50), nullable=True, default="")
+    sensitivity_pattern_3 = Column(String(50), nullable=True, default="")
+    zone_of_inhibition_1 = Column(String(50), nullable=True, default="")
+    zone_of_inhibition_2 = Column(String(50), nullable=True, default="")
+    zone_of_inhibition_3 = Column(String(50), nullable=True, default="")
+    diameter_s = Column(String(50), nullable=True, default="")
+    diameter_ms = Column(String(50), nullable=True, default="")
+    diameter_r = Column(String(50), nullable=True, default="")
+
+    result = relationship("LabResult", back_populates="sensitivities")
+
+    def __repr__(self) -> str:
+        return f"<LabCultureSensitivity(id={self.id}, antibiotic='{self.antibiotic_name}', pattern1='{self.sensitivity_pattern_1}')>"
 
 
 class LabResultItem(Base):

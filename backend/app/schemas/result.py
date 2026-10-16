@@ -20,15 +20,41 @@ class LabResultItemUpdate(BaseModel):
     remarks: Optional[str] = Field(default="", description="Technician remark or comment")
 
 
+class LabCultureSensitivityItem(BaseModel):
+    """Schema for individual antibiotic sensitivity record in Medicines tab."""
+    id: Optional[int] = None
+    order_idx: int = 0
+    antibiotic_name: str = Field(..., description="Antibiotic medicine name")
+    sensitivity_pattern_1: Optional[str] = Field(default="", description="Sensitive (S), Resistant (R), Intermediate (MS)")
+    sensitivity_pattern_2: Optional[str] = Field(default="", description="Optional second organism pattern")
+    sensitivity_pattern_3: Optional[str] = Field(default="", description="Optional third organism pattern")
+    zone_of_inhibition_1: Optional[str] = Field(default="", description="Zone of inhibition in mm")
+    zone_of_inhibition_2: Optional[str] = Field(default="", description="Zone of inhibition in mm")
+    zone_of_inhibition_3: Optional[str] = Field(default="", description="Zone of inhibition in mm")
+    diameter_s: Optional[str] = Field(default="", description="CLSI breakpoint diameter for sensitive")
+    diameter_ms: Optional[str] = Field(default="", description="CLSI breakpoint diameter for intermediate")
+    diameter_r: Optional[str] = Field(default="", description="CLSI breakpoint diameter for resistant")
+
+    class Config:
+        from_attributes = True
+
+
 class LabResultSaveRequest(BaseModel):
     """Schema for saving, updating, or completing test results."""
-    items: List[LabResultItemUpdate] = Field(..., description="List of parameter findings")
+    items: List[LabResultItemUpdate] = Field(default=[], description="List of parameter findings")
     technician_name: Optional[str] = Field(default=None, description="Staff / technician name")
     notes: Optional[str] = Field(default="", description="Overall report notes")
     status: str = Field(default="Completed", description="'Draft' or 'Completed'")
     user_name: str = Field(default="Staff", description="Technician or pathologist user")
     force_override: bool = Field(default=False, description="True if modifying an already printed/locked report")
     department: Optional[str] = Field(default=None, description="Optional department context for save")
+    culture_specimen: Optional[str] = Field(default=None, description="Sample specimen (e.g. Mid-stream Urine, Pus)")
+    culture_growth: Optional[str] = Field(default=None, description="Culture growth observation")
+    culture_colony_count: Optional[str] = Field(default=None, description="Colony count e.g. >10^5 CFU/mL")
+    culture_organism_1: Optional[str] = Field(default=None, description="Primary isolated organism name")
+    culture_organism_2: Optional[str] = Field(default=None, description="Secondary isolated organism name")
+    culture_organism_3: Optional[str] = Field(default=None, description="Tertiary isolated organism name")
+    sensitivities: Optional[List[LabCultureSensitivityItem]] = Field(default=None, description="Antibiotic sensitivity rows")
 
 
 class LabResultItemOut(BaseModel):
@@ -64,9 +90,16 @@ class LabResultOut(BaseModel):
     printed_by: Optional[str] = None
     technician_name: Optional[str] = None
     printed_departments: Optional[str] = ""
+    culture_specimen: Optional[str] = ""
+    culture_growth: Optional[str] = ""
+    culture_colony_count: Optional[str] = ""
+    culture_organism_1: Optional[str] = ""
+    culture_organism_2: Optional[str] = ""
+    culture_organism_3: Optional[str] = ""
     received_at: Optional[datetime] = None
     notes: Optional[str] = None
     items: List[LabResultItemOut] = []
+    sensitivities: List[LabCultureSensitivityItem] = []
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 

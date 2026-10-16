@@ -40,8 +40,24 @@ html, body, #root {
   body {
     background: #fff !important;
   }
-  .no-print {
+  .no-print,
+  .ant-modal-mask,
+  .ant-modal-header,
+  .ant-modal-footer,
+  .ant-modal-close {
     display: none !important;
+  }
+  .ant-modal {
+    top: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+    width: 100% !important;
+  }
+  .ant-modal-content {
+    box-shadow: none !important;
+    padding: 0 !important;
+    border: none !important;
   }
 }
 

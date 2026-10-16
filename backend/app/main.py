@@ -28,6 +28,16 @@ async def lifespan(app: FastAPI):
                     conn.execute(text("ALTER TABLE lab_results ADD COLUMN technician_name VARCHAR(100) DEFAULT ''"))
                 if cols_res and "printed_departments" not in cols_res:
                     conn.execute(text("ALTER TABLE lab_results ADD COLUMN printed_departments VARCHAR(255) DEFAULT ''"))
+                for col, ctype in [
+                    ("culture_specimen", "VARCHAR(100) DEFAULT ''"),
+                    ("culture_growth", "TEXT DEFAULT ''"),
+                    ("culture_colony_count", "VARCHAR(100) DEFAULT ''"),
+                    ("culture_organism_1", "VARCHAR(150) DEFAULT ''"),
+                    ("culture_organism_2", "VARCHAR(150) DEFAULT ''"),
+                    ("culture_organism_3", "VARCHAR(150) DEFAULT ''"),
+                ]:
+                    if cols_res and col not in cols_res:
+                        conn.execute(text(f"ALTER TABLE lab_results ADD COLUMN {col} {ctype}"))
                 cols_items = [r[1] for r in conn.execute(text("PRAGMA table_info(lab_result_items)")).fetchall()]
                 if cols_items and "is_locked" not in cols_items:
                     conn.execute(text("ALTER TABLE lab_result_items ADD COLUMN is_locked BOOLEAN DEFAULT 0"))
@@ -37,6 +47,15 @@ async def lifespan(app: FastAPI):
             else:
                 conn.execute(text("ALTER TABLE lab_results ADD COLUMN IF NOT EXISTS technician_name VARCHAR(100) DEFAULT ''"))
                 conn.execute(text("ALTER TABLE lab_results ADD COLUMN IF NOT EXISTS printed_departments VARCHAR(255) DEFAULT ''"))
+                for col, ctype in [
+                    ("culture_specimen", "VARCHAR(100) DEFAULT ''"),
+                    ("culture_growth", "TEXT DEFAULT ''"),
+                    ("culture_colony_count", "VARCHAR(100) DEFAULT ''"),
+                    ("culture_organism_1", "VARCHAR(150) DEFAULT ''"),
+                    ("culture_organism_2", "VARCHAR(150) DEFAULT ''"),
+                    ("culture_organism_3", "VARCHAR(150) DEFAULT ''"),
+                ]:
+                    conn.execute(text(f"ALTER TABLE lab_results ADD COLUMN IF NOT EXISTS {col} {ctype}"))
                 conn.execute(text("ALTER TABLE lab_result_items ADD COLUMN IF NOT EXISTS is_locked BOOLEAN DEFAULT FALSE"))
                 conn.execute(text("ALTER TABLE employees ADD COLUMN IF NOT EXISTS date_of_joining VARCHAR(50) DEFAULT ''"))
     except Exception as e:

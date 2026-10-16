@@ -13,7 +13,7 @@ from sqlalchemy import desc, or_, and_
 from fastapi import HTTPException, status
 
 from app.models.bill import Bill
-from app.models.result import LabResult, LabResultItem
+from app.models.result import LabResult, LabResultItem, LabCultureSensitivity
 from app.models.lab_test import LabTest, LabTestParameterLink
 from app.models.test_parameter import LabTestParameter
 from app.models.patient import Patient
@@ -167,6 +167,38 @@ def save_result_data(db: Session, bill_id: int, data: LabResultSaveRequest) -> L
 
     if data.notes is not None:
         result.notes = data.notes.strip()
+
+    if data.culture_specimen is not None:
+        result.culture_specimen = data.culture_specimen.strip()
+    if data.culture_growth is not None:
+        result.culture_growth = data.culture_growth.strip()
+    if data.culture_colony_count is not None:
+        result.culture_colony_count = data.culture_colony_count.strip()
+    if data.culture_organism_1 is not None:
+        result.culture_organism_1 = data.culture_organism_1.strip()
+    if data.culture_organism_2 is not None:
+        result.culture_organism_2 = data.culture_organism_2.strip()
+    if data.culture_organism_3 is not None:
+        result.culture_organism_3 = data.culture_organism_3.strip()
+
+    if data.sensitivities is not None:
+        db.query(LabCultureSensitivity).filter(LabCultureSensitivity.result_id == result.id).delete()
+        for idx, item in enumerate(data.sensitivities):
+            sens_row = LabCultureSensitivity(
+                result_id=result.id,
+                order_idx=idx + 1,
+                antibiotic_name=item.antibiotic_name.strip(),
+                sensitivity_pattern_1=(item.sensitivity_pattern_1 or "").strip(),
+                sensitivity_pattern_2=(item.sensitivity_pattern_2 or "").strip(),
+                sensitivity_pattern_3=(item.sensitivity_pattern_3 or "").strip(),
+                zone_of_inhibition_1=(item.zone_of_inhibition_1 or "").strip(),
+                zone_of_inhibition_2=(item.zone_of_inhibition_2 or "").strip(),
+                zone_of_inhibition_3=(item.zone_of_inhibition_3 or "").strip(),
+                diameter_s=(item.diameter_s or "").strip(),
+                diameter_ms=(item.diameter_ms or "").strip(),
+                diameter_r=(item.diameter_r or "").strip(),
+            )
+            db.add(sens_row)
 
     # Determine status & locking state
     all_locked = all(it.is_locked for it in result.items) and len(result.items) > 0

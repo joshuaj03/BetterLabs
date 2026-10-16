@@ -316,6 +316,21 @@ export interface LabResultItem {
   remarks: string;
 }
 
+export interface LabCultureSensitivityItem {
+  id?: number;
+  order_idx: number;
+  antibiotic_name: string;
+  sensitivity_pattern_1?: string;
+  sensitivity_pattern_2?: string;
+  sensitivity_pattern_3?: string;
+  zone_of_inhibition_1?: string;
+  zone_of_inhibition_2?: string;
+  zone_of_inhibition_3?: string;
+  diameter_s?: string;
+  diameter_ms?: string;
+  diameter_r?: string;
+}
+
 export interface LabResult {
   id: number;
   bill_id: number;
@@ -328,9 +343,16 @@ export interface LabResult {
   printed_by?: string;
   technician_name?: string;
   printed_departments?: string;
+  culture_specimen?: string;
+  culture_growth?: string;
+  culture_colony_count?: string;
+  culture_organism_1?: string;
+  culture_organism_2?: string;
+  culture_organism_3?: string;
   received_at?: string;
   notes?: string;
   items: LabResultItem[];
+  sensitivities?: LabCultureSensitivityItem[];
   created_at?: string;
   updated_at?: string;
 }
@@ -361,7 +383,7 @@ export const getResultForBill = async (billId: number): Promise<LabResult> => {
 export const saveResult = async (
   billId: number,
   data: {
-    items: {
+    items?: {
       parameter_id: number;
       result_value: string;
       unit?: string;
@@ -374,6 +396,13 @@ export const saveResult = async (
     status?: string;
     user_name?: string;
     force_override?: boolean;
+    culture_specimen?: string;
+    culture_growth?: string;
+    culture_colony_count?: string;
+    culture_organism_1?: string;
+    culture_organism_2?: string;
+    culture_organism_3?: string;
+    sensitivities?: LabCultureSensitivityItem[];
   }
 ): Promise<LabResult> => {
   const res = await apiClient.post<LabResult>(`/results/bill/${billId}`, data);
