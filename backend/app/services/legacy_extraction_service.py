@@ -19,6 +19,7 @@ import shutil
 import struct
 import zipfile
 import logging
+import time
 from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, List, Optional
 from sqlalchemy.orm import Session
@@ -191,7 +192,7 @@ def parse_page_records(page: bytes) -> List[Dict[str, Any]]:
 def execute_full_legacy_migration(
     db: Session,
     file_path: Optional[str] = None,
-    max_bills: int = 10000  # Default to recent 10,000 bills for snappy performance, or 0 for unlimited
+    max_bills: int = 0  # 0 or negative for all historical records (unlimited)
 ) -> Dict[str, Any]:
     """Execute complete legacy data extraction and insert into BetterLab PostgreSQL database."""
     global LEGACY_PROGRESS
@@ -268,6 +269,7 @@ def execute_full_legacy_migration(
                     LEGACY_PROGRESS["percent"] = min(scan_pct, 60)
                     LEGACY_PROGRESS["current_page"] = page_idx
                     LEGACY_PROGRESS["message"] = f"Scanning database pages: {page_idx:,} / {total_pages:,} ({len(raw_bills):,} bills discovered)"
+                    time.sleep(0.001)  # Yield GIL for snappy progress polling response
 
                 recs = parse_page_records(page)
                 for r in recs:
@@ -428,11 +430,14 @@ def execute_full_legacy_migration(
 
         db.commit()
 
-        # 4. Limit Bills if Specified (Take Most Recent Bills to ensure top performance)
+        # 4. Limit Bills if Specified (0 or negative means unlimited / all historical bills)
         if max_bills > 0 and len(raw_bills) > max_bills:
             # Sort by date descending and take max_bills
             raw_bills.sort(key=lambda x: x["bill_date"], reverse=True)
             raw_bills = raw_bills[:max_bills]
+        else:
+            # Sort chronologically for sequential historical ordering
+            raw_bills.sort(key=lambda x: x["bill_date"])
 
         # Map Bill Details by Bill No
         details_by_bill: Dict[int, List[Dict[str, Any]]] = {}
@@ -450,12 +455,17 @@ def execute_full_legacy_migration(
         LEGACY_PROGRESS["percent"] = 65
         LEGACY_PROGRESS["message"] = f"Importing records (0 / {total_to_import:,} bills)..."
 
-        patient_cache: Dict[str, int] = {}
-        for p in db.query(Patient).all():
-            patient_cache[p.name.strip().upper()] = p.id
+        patient_cache: Dict[str, int] = {
+            row[0].strip().upper(): row[1]
+            for row in db.query(Patient.name, Patient.id).all()
+            if row[0]
+        }
+        existing_bills_set: set = {
+            row[0] for row in db.query(Bill.bill_no).all()
+        }
 
         for idx, b_data in enumerate(raw_bills, start=1):
-            if idx % 100 == 0 or idx == total_to_import:
+            if idx % 250 == 0 or idx == total_to_import:
                 bill_pct = 65 + int((idx / max(total_to_import, 1)) * 33)
                 LEGACY_PROGRESS["percent"] = min(bill_pct, 98)
                 LEGACY_PROGRESS["current_bill"] = idx
@@ -482,11 +492,11 @@ def execute_full_legacy_migration(
                 patient_cache[p_key] = patient_id
                 imported_patients += 1
 
-            # Check existing bill
+            # Check existing bill via in-memory set (instant O(1))
             bill_no = b_data["bill_no"]
-            existing_bill = db.query(Bill).filter(Bill.bill_no == bill_no).first()
-            if existing_bill:
+            if bill_no in existing_bills_set:
                 continue
+            existing_bills_set.add(bill_no)
 
             doc_name = b_data["doctor_name"]
             doc_id = doc_map.get(doc_name, self_doc.id)
@@ -545,21 +555,19 @@ def execute_full_legacy_migration(
                     rate=test_obj.total_amount
                 ))
 
-            # Create Lab Result
-            lab_result = db.query(LabResult).filter(LabResult.bill_id == new_bill.id).first()
-            if not lab_result:
-                lab_result = LabResult(
-                    bill_id=new_bill.id,
-                    patient_id=patient_id,
-                    status="Approved",
-                    is_locked=True,
-                    technician_name="ADMIN",
-                    created_at=b_data["bill_date"],
-                    updated_at=b_data["bill_date"]
-                )
-                db.add(lab_result)
-                db.flush()
-                imported_results += 1
+            # Create Lab Result directly
+            lab_result = LabResult(
+                bill_id=new_bill.id,
+                patient_id=patient_id,
+                status="Approved",
+                is_locked=True,
+                technician_name="ADMIN",
+                created_at=b_data["bill_date"],
+                updated_at=b_data["bill_date"]
+            )
+            db.add(lab_result)
+            db.flush()
+            imported_results += 1
 
             # Add Result Items
             for item_data in bill_items_data:
@@ -570,7 +578,6 @@ def execute_full_legacy_migration(
                     # Find or link parameter
                     p_id = param_map.get(t_code)
                     if not p_id:
-                        # Create param
                         new_p = LabTestParameter(
                             parameter=t_code,
                             ref_range=item_data.get("ref_range", ""),
@@ -594,6 +601,11 @@ def execute_full_legacy_migration(
                         is_abnormal=False,
                         is_locked=True
                     ))
+
+            # Periodic batch commit every 500 bills to prevent memory bloating and yield GIL
+            if idx % 500 == 0:
+                db.commit()
+                time.sleep(0.001)
 
         db.commit()
         logger.info(

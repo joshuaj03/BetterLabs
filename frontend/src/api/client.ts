@@ -640,9 +640,13 @@ export interface LegacyMigrationResult {
 }
 
 export const executeLegacyMigration = async (params?: { filename?: string; max_bills?: number }): Promise<LegacyMigrationResult> => {
+  const queryParams = {
+    max_bills: 0,
+    ...(params || {}),
+  };
   const res = await apiClient.post<LegacyMigrationResult>('/backups/execute-legacy-migration', null, {
-    params,
-    timeout: 180000,
+    params: queryParams,
+    timeout: 300000,
   });
   return res.data;
 };
@@ -664,8 +668,14 @@ export interface LegacyProgress {
 }
 
 export const getLegacyRestoreProgress = async (): Promise<LegacyProgress> => {
-  const res = await apiClient.get<LegacyProgress>('/backups/legacy-progress');
+  const res = await apiClient.get<LegacyProgress>('/backups/legacy-progress', {
+    timeout: 4000,
+  });
   return res.data;
+};
+
+export const resetLegacyRestoreProgress = async (): Promise<void> => {
+  await apiClient.post('/backups/reset-legacy-progress', null, { timeout: 4000 });
 };
 
 export const uploadAndRestoreLegacyBackup = async (file: File): Promise<LegacyMigrationResult> => {

@@ -53,6 +53,7 @@ import {
   uploadAndRestoreLegacyBackup,
   executeLegacyMigration,
   getLegacyRestoreProgress,
+  resetLegacyRestoreProgress,
   clearTestData,
   listLegacyFiles,
   getCloudConfig,
@@ -144,23 +145,29 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNaviga
     setProgressVisible(true);
 
     let isPolling = true;
-    const interval = setInterval(async () => {
+    const poll = async () => {
       if (!isPolling) return;
       try {
         const prog = await getLegacyRestoreProgress();
-        if (prog && prog.active) {
-          setProgressPercent(Math.max(5, Math.min(prog.percent || 5, 99)));
+        if (prog) {
+          if (prog.percent > 0) {
+            setProgressPercent(Math.max(5, Math.min(prog.percent, 99)));
+          }
           if (prog.message) {
             setProgressStage(prog.message);
           }
-        } else if (prog && prog.completed) {
-          setProgressPercent(100);
-          setProgressStage(prog.message || 'Restoration complete!');
+          if (prog.completed) {
+            setProgressPercent(100);
+            setProgressStage(prog.message || 'Restoration complete!');
+          }
         }
-      } catch {
-        // Polling error silently handled
+      } catch (err) {
+        console.warn('Legacy restore progress polling error:', err);
       }
-    }, 400);
+    };
+
+    poll();
+    const interval = setInterval(poll, 400);
 
     return () => {
       isPolling = false;
@@ -385,6 +392,7 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNaviga
   // Upload and Direct Restore Legacy LabBiz File (.BAC / .ZIP)
   const executeUploadLegacyRestore = async (file: File) => {
     setActionLoading(true);
+    await resetLegacyRestoreProgress().catch(() => {});
     const cancelProgress = startRealProgressTracking(
       'restore',
       `Extracting & Restoring ${file.name}...`,
@@ -432,8 +440,8 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNaviga
           <Alert
             type="info"
             showIcon
-            message="Non-Destructive Merge & Restoration"
-            description="Existing records are preserved; legacy clinical records will be correlated and imported into the active PostgreSQL database."
+            message="Non-Destructive Merge & Complete Archive Restoration"
+            description="Existing records are preserved; all historical clinical records will be correlated and imported into the active PostgreSQL database."
           />
         </div>
       ),
@@ -451,6 +459,7 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNaviga
   // Start Legacy Data Migration from Selected Detected File
   const executeStartLegacyMigration = async (fileToUse: string) => {
     setActionLoading(true);
+    await resetLegacyRestoreProgress().catch(() => {});
     const cancelProgress = startRealProgressTracking(
       'restore',
       `Restoring Legacy Data from ${fileToUse}...`,
@@ -458,7 +467,7 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNaviga
     );
 
     try {
-      const res = await executeLegacyMigration({ filename: fileToUse });
+      const res = await executeLegacyMigration({ filename: fileToUse, max_bills: 0 });
       cancelProgress();
       finishProgressSimulation('Legacy database restoration completed successfully!');
       setLegacyMigrationResult(res);
@@ -483,7 +492,7 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNaviga
       content: (
         <div style={{ marginTop: 12, fontSize: 13, lineHeight: 1.6 }}>
           <p>
-            You are about to restore historical laboratory data from <strong>{fileToUse}</strong> directly into BetterLab's PostgreSQL database.
+            You are about to restore all historical laboratory records from <strong>{fileToUse}</strong> directly into BetterLab's PostgreSQL database.
           </p>
           <div style={{ background: '#f8fafc', padding: '12px 16px', borderRadius: 8, border: '1px solid #e2e8f0', marginBottom: 12 }}>
             <div><strong>Clinical Tables Restored (12 Core):</strong></div>
@@ -500,8 +509,8 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNaviga
           <Alert
             type="info"
             showIcon
-            message="Non-Destructive Merge & Restoration"
-            description="Existing records will be preserved; legacy records will be appended and correlated with the new relational schemas."
+            message="Non-Destructive Merge & Complete Archive Restoration"
+            description="Existing records will be preserved; all historical records will be appended and correlated with the relational database schema."
           />
         </div>
       ),
@@ -1138,10 +1147,10 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNaviga
                           boxShadow: '0 4px 12px rgba(5, 150, 105, 0.3)',
                         }}
                       >
-                        🚀 Restore Selected File ({selectedLegacyFileName || 'TDC113-Oct-202617_23_40.bac'}) to BetterLab Database
+                        🚀 Restore All Historical Records ({selectedLegacyFileName || 'TDC113-Oct-202617_23_40.bac'}) to PostgreSQL
                       </Button>
                       <div style={{ fontSize: 12, color: '#64748b', marginTop: 8 }}>
-                        Safely maps &amp; restores 12 core clinical tables (Patients, Bills, Doctors, Parameters, Results, Antibiotics) into PostgreSQL.
+                        Safely maps &amp; restores all 160,000+ bills and 12 core clinical tables (Patients, Bills, Doctors, Parameters, Results, Antibiotics) into BetterLab.
                       </div>
                     </div>
                   </Card>

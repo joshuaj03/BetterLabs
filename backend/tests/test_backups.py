@@ -67,3 +67,20 @@ def test_clear_test_data_endpoint():
     assert data["success"] is True
     assert "cleared_tables" in data
 
+
+def test_legacy_progress_and_reset_endpoints():
+    """Verify legacy migration progress tracking and reset endpoints."""
+    # Reset
+    reset_res = client.post("/api/backups/reset-legacy-progress")
+    assert reset_res.status_code == 200
+    assert reset_res.json()["success"] is True
+
+    # Check progress
+    prog_res = client.get("/api/backups/legacy-progress")
+    assert prog_res.status_code == 200
+    prog = prog_res.json()
+    assert prog["active"] is False
+    assert prog["percent"] == 0
+    assert prog["stage"] == "idle"
+
+

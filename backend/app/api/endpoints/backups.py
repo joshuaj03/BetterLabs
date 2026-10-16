@@ -177,7 +177,7 @@ def list_legacy_files():
 @router.post("/execute-legacy-migration")
 def execute_legacy_migration(
     filename: Optional[str] = Query(None, description="Specific legacy .BAC file to migrate"),
-    max_bills: int = Query(10000, description="Max bills to migrate (default 10,000 for top performance)"),
+    max_bills: int = Query(0, description="Max bills to migrate (0 for all historical records)"),
     db: Session = Depends(get_db)
 ):
     """Trigger verified legacy migration of mapped clinical tables into PostgreSQL."""
@@ -209,7 +209,7 @@ def execute_legacy_migration(
 @router.post("/restore-legacy-upload")
 async def upload_and_restore_legacy_backup(
     file: UploadFile = File(...),
-    max_bills: int = Query(10000, description="Max bills to migrate"),
+    max_bills: int = Query(0, description="Max bills to migrate (0 for all historical records)"),
     db: Session = Depends(get_db)
 ):
     """Upload a legacy Lab Biz V3.6 .BAC, .bak, or .zip file and immediately extract and restore into PostgreSQL."""
@@ -237,10 +237,18 @@ async def upload_and_restore_legacy_backup(
 
 
 @router.get("/legacy-progress")
-def get_legacy_progress_endpoint():
+async def get_legacy_progress_endpoint():
     """Retrieve real-time legacy extraction and restoration progress."""
     from app.services.legacy_extraction_service import get_legacy_progress
     return get_legacy_progress()
+
+
+@router.post("/reset-legacy-progress")
+async def reset_legacy_progress_endpoint():
+    """Reset legacy migration progress tracker."""
+    from app.services.legacy_extraction_service import reset_legacy_progress
+    reset_legacy_progress()
+    return {"success": True}
 
 
 @router.post("/clear-test-data")
