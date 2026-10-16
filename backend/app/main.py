@@ -17,6 +17,19 @@ async def lifespan(app: FastAPI):
     # Create tables on startup
     logger.info(f"Initializing database tables on {db_type}...")
     Base.metadata.create_all(bind=engine)
+
+    # Safe migration check for technician_name on lab_results table
+    try:
+        from sqlalchemy import text
+        with engine.begin() as conn:
+            if db_type == "sqlite":
+                cols = [r[1] for r in conn.execute(text("PRAGMA table_info(lab_results)")).fetchall()]
+                if cols and "technician_name" not in cols:
+                    conn.execute(text("ALTER TABLE lab_results ADD COLUMN technician_name VARCHAR(100) DEFAULT ''"))
+            else:
+                conn.execute(text("ALTER TABLE lab_results ADD COLUMN IF NOT EXISTS technician_name VARCHAR(100) DEFAULT ''"))
+    except Exception as e:
+        logger.debug(f"Column migration check note: {e}")
     
     # Auto-seed if empty
     db = SessionLocal()

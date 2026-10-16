@@ -263,3 +263,76 @@ def test_patient_typeahead_search(client):
     assert res_phone.status_code == 200
     assert any(p["phone"] == "9847112233" for p in res_phone.json())
 
+
+def test_result_registry_pending_bills_and_custom_ranges(client):
+    """Verify pending bills queue, result registry list, technician assignment,
+    and instance-level unit/reference range overrides without altering master parameters.
+    """
+    doc, test = get_default_setup_data(client)
+
+    # 1. Create a bill for pending queue test
+    bill_res = client.post("/api/bills", json={
+        "patient": {"name": "DEVAKI AMMA", "age_years": 62, "gender": "Female", "phone": "9447112244"},
+        "doctor_id": doc["id"],
+        "items": [{"lab_test_id": test["id"], "rate": test["total_amount"]}],
+        "paid_amount": test["total_amount"],
+        "payment_mode": "Cash",
+    })
+    assert bill_res.status_code == 201
+    bill = bill_res.json()
+    bill_id = bill["id"]
+
+    # 2. Check pending bills queue contains this bill
+    pending_res = client.get("/api/results/pending-bills")
+    assert pending_res.status_code == 200
+    pending_bills = pending_res.json()
+    assert any(b["id"] == bill_id for b in pending_bills)
+
+    # 3. Retrieve template and get original parameter unit and ref_range
+    tmpl = client.get(f"/api/results/bill/{bill_id}").json()
+    orig_item = tmpl["items"][0]
+    param_id = orig_item["parameter_id"]
+    orig_unit = orig_item["unit"]
+    orig_ref = orig_item["ref_range"]
+
+    # 4. Save result with instance-level custom unit, custom ref_range, and technician name
+    custom_unit = "mg/dL (Custom)"
+    custom_ref = "70 - 110 (Fasting Adult)"
+    save_res = client.post(f"/api/results/bill/{bill_id}", json={
+        "items": [
+            {
+                "parameter_id": param_id,
+                "result_value": "104",
+                "unit": custom_unit,
+                "ref_range": custom_ref,
+                "is_abnormal": False,
+            }
+        ],
+        "technician_name": "Sunitha",
+        "notes": "Sample collected under fasting state.",
+        "status": "Completed",
+        "user_name": "Technician",
+    })
+    assert save_res.status_code == 200
+    saved = save_res.json()
+    assert saved["technician_name"] == "Sunitha"
+    assert saved["status"] == "Completed"
+    saved_item = next(it for it in saved["items"] if it["parameter_id"] == param_id)
+    assert saved_item["unit"] == custom_unit
+    assert saved_item["ref_range"] == custom_ref
+    assert saved_item["department_name"] is not None
+
+    # 5. Verify the master parameter was NOT modified in the database
+    params_res = client.get("/api/parameters").json()
+    master_param = next(p for p in params_res if p["id"] == param_id)
+    assert master_param["unit"] == orig_unit
+    assert master_param["ref_range"] == orig_ref
+
+    # 6. Verify Result Registry listing
+    reg_res = client.get(f"/api/results?search={bill['bill_no']}")
+    assert reg_res.status_code == 200
+    registry_list = reg_res.json()
+    assert len(registry_list) >= 1
+    assert any(r["bill_no"] == bill["bill_no"] for r in registry_list)
+
+

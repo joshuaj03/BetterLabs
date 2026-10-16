@@ -14,11 +14,14 @@ from app.db.session import get_db
 from app.models.result import LabResult
 from app.models.bill import Bill
 from app.schemas.result import LabResultOut, LabResultSaveRequest
+from app.schemas.bill import BillOut
 from app.services.result_service import (
     get_or_create_result_for_bill,
     save_result_data,
     mark_result_as_printed,
     delete_result_report,
+    get_results_list,
+    get_pending_result_bills,
 )
 
 logger = logging.getLogger("betterlab.results")
@@ -39,12 +42,16 @@ def format_result_out(result: LabResult) -> dict:
         "is_locked": result.is_locked,
         "printed_at": result.printed_at,
         "printed_by": result.printed_by,
+        "technician_name": result.technician_name or "",
+        "received_at": bill.created_at if bill else result.created_at,
         "notes": result.notes or "",
         "items": [
             {
                 "id": item.id,
                 "lab_test_id": item.lab_test_id,
                 "test_name": item.lab_test.test_name if item.lab_test else "",
+                "department_id": item.lab_test.department_id if item.lab_test else None,
+                "department_name": item.lab_test.department.name if (item.lab_test and item.lab_test.department) else "General",
                 "parameter_id": item.parameter_id,
                 "parameter_name": item.parameter_name,
                 "unit": item.unit or "",
@@ -58,6 +65,29 @@ def format_result_out(result: LabResult) -> dict:
         "created_at": result.created_at,
         "updated_at": result.updated_at,
     }
+
+
+@router.get("", response_model=List[LabResultOut])
+def get_results_endpoint(
+    search: Optional[str] = Query(None, description="Search by bill number, patient name, doctor, or phone"),
+    status: Optional[str] = Query(None, description="Filter by status ('Draft', 'Completed', 'Printed')"),
+    limit: int = Query(100, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+):
+    """Retrieve list of laboratory results for Result Registry and Management."""
+    results = get_results_list(db, search=search, status=status, limit=limit, offset=offset)
+    return [format_result_out(r) for r in results]
+
+
+@router.get("/pending-bills", response_model=List[BillOut])
+def get_pending_bills_endpoint(
+    search: Optional[str] = Query(None, description="Search pending bills"),
+    limit: int = Query(100, ge=1, le=200),
+    db: Session = Depends(get_db),
+):
+    """Retrieve bills that either have no result entered yet or have pending/draft results."""
+    return get_pending_result_bills(db, search=search, limit=limit)
 
 
 @router.get("/bill/{bill_id}", response_model=LabResultOut)

@@ -185,30 +185,37 @@
 
 ---
 
-## 4. Next Core Module: Lab Results Entry & Verification
+## 4. Core Module: Lab Results Entry, Registry & Reporting (Completed Refinements)
 
-### 4.1 Objectives for Next Session
-1. **Bill-to-Result Workflow:**
-   - Technician selects or searches a pending bill number or patient from the result entry queue.
-   - The form expands all billed tests and constituent parameters for that bill.
-2. **Result Entry Form:**
-   - Parameter name, biological reference range, and units displayed side-by-side.
-   - Rapid keyboard navigation (Tab / Enter) between parameter result value boxes.
-   - Textbox or numeric entry depending on parameter type.
-   - Automatic evaluation against normal reference ranges:
-     - Normal: Standard text.
-     - Abnormal High / Low: Color highlights (red/amber) and visual badges (`H` / `L`).
-     - Critical Alerts: Highlighted with warning indicators.
-3. **Special Workflows:**
-   - **Urine Culture & Sensitivity (Urine CA):**
-     - Antibiotic sensitivity grid (Sensitive [S], Intermediate [I], Resistant [R], Organism, Colony count) conditionally displayed only when culture growth is positive.
-4. **Approval & Status Lifecycle:**
-   - Statuses: `Pending` ➔ `In Progress` ➔ `Completed` ➔ `Approved` (by Pathologist / Doctor).
-   - Once approved, results are locked from routine modification without audit approval.
-5. **Report Printing:**
-   - Official A4 Diagnostic Report matching lab letterhead (TDC Medical Laboratory), dual logos, patient demographics, and 3-column table (`Name of Test`, `Result`, `Reference Value`).
-   - Hide Test Name Header logic: Honors `hide_test_name_in_result` checkbox.
-   - Edit & Re-print capabilities for authorized staff.
+### 4.1 Implemented Features & Specifications
+1. **Results Registry & Manage (`/api/results`):**
+   - Dual-tab navigation on Results view: **Result Entry Queue** vs. **Results Registry & Manage**.
+   - Result Registry table features search (Bill #, Patient Name, Phone, Doctor, Technician), status filter (`Printed & Locked`, `Completed`, `Draft (Pending)`), and quick actions (Open/Edit in Entry view, Print Preview, Delete if Admin).
+   - "Results Registry & Manage" button in Result Entry header allows 1-click jump to the registry, and "Go to Result Entry" jumps back.
+2. **Pending Results Filter Queue (`/api/results/pending-bills`):**
+   - Dropdown on the Result Entry page focuses strictly on bills with unentered or pending/draft results (`pendingOnly: true`).
+   - "Pending / Unentered Results Only" checkbox allows clerks to toggle all bills if needed.
+3. **Instance-Level Editable Unit & Reference Range:**
+   - In Result Entry table, `Referance Range` and `Unit` are rendered as editable input fields.
+   - Modifying unit or reference range updates only the specific result instance row (`lab_result_items`), strictly preserving master parameter definitions in `lab_test_parameters`.
+4. **Department Selection & Scoped Save/Print:**
+   - Unique departments extracted dynamically from the bill's tests.
+   - Segmented department selector: `All Departments`, `Biochemistry`, `Hematology`, etc.
+   - Staff can save observations and print official reports for an individual department alone while awaiting remaining test results.
+   - Printed report header dynamically reflects active department (`DEPARTMENT OF BIOCHEMISTRY`, etc.).
+5. **Exact 4-Column Order:**
+   - Both entry table and print report layout strictly follow: **`Name of test`**, **`Result`**, **`Referance range`**, **`Unit`** (with optional remarks).
+6. **Abnormal Value Highlighting (Bold Black, No Red):**
+   - Out-of-range / abnormal findings render with **bold font (`fontWeight: 800`) and the same black text (`color: '#000000'`)**, eliminating red or pink backgrounds.
+   - Toggle button renders as high-contrast dark badge (`#0f172a` with white text) when abnormal and neutral light when normal.
+7. **Complete Header Timestamps:**
+   - Top banner and printed report patient box display:
+     - `Registration No:` `#{bill_no}`
+     - `Received Time:` Sample receipt date and time (matching bill creation timestamp, e.g. `16-Oct-2026 10:30 AM`).
+     - `Report Time:` Result saved / reported date and time (e.g. `16-Oct-2026 04:45 PM`).
+8. **Technician Name Selection & Signature:**
+   - `technician_name` field on Result Entry with suggestions (`Sunitha`, `Anju`, `Reshma`, `Staff`) or custom input.
+   - Default is empty; when chosen, prints above the "Technician" signature line on the official report. If empty, provides clean signature space.
 
 ---
 

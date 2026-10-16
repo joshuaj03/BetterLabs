@@ -6,13 +6,16 @@ print-locking enforcement, and full audit logging of result amendments.
 
 import logging
 import json
+from typing import Optional, List
 from datetime import datetime, timezone
 from sqlalchemy.orm import Session
+from sqlalchemy import desc, or_
 from fastapi import HTTPException, status
 
 from app.models.bill import Bill
 from app.models.result import LabResult, LabResultItem
 from app.models.lab_test import LabTest
+from app.models.patient import Patient
 from app.models.audit_log import AuditLog
 from app.schemas.result import LabResultSaveRequest
 
@@ -40,6 +43,7 @@ def get_or_create_result_for_bill(db: Session, bill_id: int) -> LabResult:
         patient_id=bill.patient_id,
         status="Draft",
         is_locked=False,
+        technician_name="",
         notes="",
     )
     db.add(new_result)
@@ -75,8 +79,8 @@ def get_or_create_result_for_bill(db: Session, bill_id: int) -> LabResult:
 
 
 def save_result_data(db: Session, bill_id: int, data: LabResultSaveRequest) -> LabResult:
-    """Save or update test observations with abnormal flags, print-lock verification,
-    and audit trail tracking.
+    """Save or update test observations with abnormal flags, instance-level unit/ref_range overrides,
+    technician assignment, print-lock verification, and audit trail tracking.
     """
     result = db.query(LabResult).filter(LabResult.bill_id == bill_id).first()
     if not result:
@@ -94,7 +98,12 @@ def save_result_data(db: Session, bill_id: int, data: LabResultSaveRequest) -> L
 
     # Capture old state for audit
     old_state = {
-        item.parameter_name: {"value": item.result_value, "abnormal": item.is_abnormal}
+        item.parameter_name: {
+            "value": item.result_value,
+            "abnormal": item.is_abnormal,
+            "unit": item.unit,
+            "ref_range": item.ref_range,
+        }
         for item in result.items
     }
 
@@ -105,8 +114,15 @@ def save_result_data(db: Session, bill_id: int, data: LabResultSaveRequest) -> L
         if existing_item:
             existing_item.result_value = update_item.result_value.strip()
             existing_item.is_abnormal = update_item.is_abnormal
+            if update_item.unit is not None:
+                existing_item.unit = update_item.unit.strip()
+            if update_item.ref_range is not None:
+                existing_item.ref_range = update_item.ref_range.strip()
             if update_item.remarks is not None:
                 existing_item.remarks = update_item.remarks.strip()
+
+    if data.technician_name is not None:
+        result.technician_name = data.technician_name.strip()
 
     if data.notes is not None:
         result.notes = data.notes.strip()
@@ -119,7 +135,12 @@ def save_result_data(db: Session, bill_id: int, data: LabResultSaveRequest) -> L
         bill.is_locked = True
 
     new_state = {
-        item.parameter_name: {"value": item.result_value, "abnormal": item.is_abnormal}
+        item.parameter_name: {
+            "value": item.result_value,
+            "abnormal": item.is_abnormal,
+            "unit": item.unit,
+            "ref_range": item.ref_range,
+        }
         for item in result.items
     }
 
@@ -139,6 +160,83 @@ def save_result_data(db: Session, bill_id: int, data: LabResultSaveRequest) -> L
     db.commit()
     db.refresh(result)
     return result
+
+
+def get_results_list(
+    db: Session,
+    search: Optional[str] = None,
+    status: Optional[str] = None,
+    limit: int = 100,
+    offset: int = 0,
+) -> List[LabResult]:
+    """Retrieve laboratory results with search, status filtering, and pagination for Result Registry."""
+    query = (
+        db.query(LabResult)
+        .join(Bill, LabResult.bill_id == Bill.id)
+        .join(Patient, LabResult.patient_id == Patient.id)
+    )
+
+    if status:
+        query = query.filter(LabResult.status == status)
+
+    if search:
+        search_fmt = f"%{search.strip()}%"
+        if search.strip().isdigit():
+            query = query.filter(
+                or_(
+                    Bill.bill_no == int(search.strip()),
+                    Patient.name.ilike(search_fmt),
+                    Patient.phone.ilike(search_fmt),
+                    Bill.doctor_name.ilike(search_fmt),
+                    LabResult.technician_name.ilike(search_fmt),
+                )
+            )
+        else:
+            query = query.filter(
+                or_(
+                    Patient.name.ilike(search_fmt),
+                    Patient.phone.ilike(search_fmt),
+                    Bill.doctor_name.ilike(search_fmt),
+                    LabResult.technician_name.ilike(search_fmt),
+                )
+            )
+
+    return query.order_by(desc(LabResult.updated_at)).offset(offset).limit(limit).all()
+
+
+def get_pending_result_bills(db: Session, search: Optional[str] = None, limit: int = 100) -> List[Bill]:
+    """Retrieve bills that either have no result entered yet or have pending/draft results."""
+    query = (
+        db.query(Bill)
+        .outerjoin(LabResult, Bill.id == LabResult.bill_id)
+        .filter(
+            Bill.is_cancelled == False,
+            or_(
+                LabResult.id == None,
+                LabResult.status == "Draft",
+            ),
+        )
+    )
+
+    if search:
+        search_fmt = f"%{search.strip()}%"
+        if search.strip().isdigit():
+            query = query.filter(
+                or_(
+                    Bill.bill_no == int(search.strip()),
+                    Bill.patient.has(Patient.name.ilike(search_fmt)),
+                    Bill.patient.has(Patient.phone.ilike(search_fmt)),
+                )
+            )
+        else:
+            query = query.filter(
+                or_(
+                    Bill.patient.has(Patient.name.ilike(search_fmt)),
+                    Bill.patient.has(Patient.phone.ilike(search_fmt)),
+                )
+            )
+
+    return query.order_by(desc(Bill.created_at)).limit(limit).all()
 
 
 def mark_result_as_printed(db: Session, result_id: int, user_name: str = "Staff") -> LabResult:

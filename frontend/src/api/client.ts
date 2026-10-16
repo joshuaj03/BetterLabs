@@ -304,6 +304,8 @@ export interface LabResultItem {
   id: number;
   lab_test_id: number;
   test_name?: string;
+  department_id?: number;
+  department_name?: string;
   parameter_id: number;
   parameter_name: string;
   unit: string;
@@ -323,10 +325,31 @@ export interface LabResult {
   is_locked: boolean;
   printed_at?: string;
   printed_by?: string;
+  technician_name?: string;
+  received_at?: string;
   notes?: string;
   items: LabResultItem[];
   created_at?: string;
+  updated_at?: string;
 }
+
+export const getResults = async (params?: {
+  search?: string;
+  status?: string;
+  limit?: number;
+  offset?: number;
+}): Promise<LabResult[]> => {
+  const res = await apiClient.get<LabResult[]>('/results', { params });
+  return res.data;
+};
+
+export const getPendingResultBills = async (params?: {
+  search?: string;
+  limit?: number;
+}): Promise<Bill[]> => {
+  const res = await apiClient.get<Bill[]>('/results/pending-bills', { params });
+  return res.data;
+};
 
 export const getResultForBill = async (billId: number): Promise<LabResult> => {
   const res = await apiClient.get<LabResult>(`/results/bill/${billId}`);
@@ -339,9 +362,12 @@ export const saveResult = async (
     items: {
       parameter_id: number;
       result_value: string;
+      unit?: string;
+      ref_range?: string;
       is_abnormal: boolean;
       remarks?: string;
     }[];
+    technician_name?: string;
     notes?: string;
     status?: string;
     user_name?: string;

@@ -14,6 +14,8 @@ class LabResultItemUpdate(BaseModel):
     """Schema for recording a single parameter observation."""
     parameter_id: int = Field(..., description="ID of the parameter")
     result_value: str = Field(..., description="Observed result value (e.g. '98', 'Negative')")
+    unit: Optional[str] = Field(default=None, description="Optional instance unit override")
+    ref_range: Optional[str] = Field(default=None, description="Optional instance reference range override")
     is_abnormal: bool = Field(default=False, description="Flag if value falls outside reference range")
     remarks: Optional[str] = Field(default="", description="Technician remark or comment")
 
@@ -21,6 +23,7 @@ class LabResultItemUpdate(BaseModel):
 class LabResultSaveRequest(BaseModel):
     """Schema for saving, updating, or completing test results."""
     items: List[LabResultItemUpdate] = Field(..., description="List of parameter findings")
+    technician_name: Optional[str] = Field(default=None, description="Staff / technician name")
     notes: Optional[str] = Field(default="", description="Overall report notes")
     status: str = Field(default="Completed", description="'Draft' or 'Completed'")
     user_name: str = Field(default="Staff", description="Technician or pathologist user")
@@ -32,6 +35,8 @@ class LabResultItemOut(BaseModel):
     id: int
     lab_test_id: int
     test_name: Optional[str] = ""
+    department_id: Optional[int] = None
+    department_name: Optional[str] = "General"
     parameter_id: int
     parameter_name: str
     unit: str
@@ -55,6 +60,8 @@ class LabResultOut(BaseModel):
     is_locked: bool
     printed_at: Optional[datetime] = None
     printed_by: Optional[str] = None
+    technician_name: Optional[str] = None
+    received_at: Optional[datetime] = None
     notes: Optional[str] = None
     items: List[LabResultItemOut] = []
     created_at: Optional[datetime] = None
