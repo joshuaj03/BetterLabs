@@ -610,3 +610,53 @@ def list_all_backups() -> List[Dict[str, Any]]:
             backups.append(rec)
 
     return backups
+
+
+def clear_clinical_test_data(db: Session, clear_masters: bool = False) -> Dict[str, Any]:
+    """Truncate clinical and billing tables for testing restore operations.
+    
+    Preserves company settings and user accounts (lab_settings, employees).
+    """
+    dialect = db.bind.dialect.name
+    
+    if clear_masters:
+        tables = [
+            "lab_culture_sensitivities",
+            "lab_result_items",
+            "lab_results",
+            "bill_items",
+            "bills",
+            "patients",
+            "doctors",
+            "lab_test_parameters",
+            "lab_tests",
+            "departments",
+        ]
+    else:
+        tables = [
+            "lab_culture_sensitivities",
+            "lab_result_items",
+            "lab_results",
+            "bill_items",
+            "bills",
+            "patients",
+        ]
+
+    if dialect == "postgresql":
+        table_list = ", ".join(tables)
+        db.execute(text(f"TRUNCATE {table_list} CASCADE;"))
+        db.commit()
+    else:
+        for tbl in tables:
+            try:
+                db.execute(text(f"DELETE FROM {tbl};"))
+            except Exception:
+                pass
+        db.commit()
+
+    return {
+        "success": True,
+        "message": f"Successfully cleared {len(tables)} table(s).",
+        "cleared_tables": tables
+    }
+

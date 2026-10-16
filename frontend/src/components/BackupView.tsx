@@ -40,6 +40,7 @@ import {
   FileTextOutlined,
   ExperimentOutlined,
   HistoryOutlined,
+  ClearOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import {
@@ -51,6 +52,7 @@ import {
   uploadAndRestoreBackup,
   uploadAndRestoreLegacyBackup,
   executeLegacyMigration,
+  clearTestData,
   listLegacyFiles,
   getCloudConfig,
   syncBackupToCloud,
@@ -543,6 +545,55 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNaviga
     }
   };
 
+  const handleClearTestDataModal = () => {
+    Modal.confirm({
+      title: 'Clear Database Records for Testing',
+      icon: <WarningOutlined style={{ color: '#ef4444' }} />,
+      width: 560,
+      content: (
+        <div style={{ marginTop: 12 }}>
+          <p>
+            This action clears clinical and transaction data so you can test <strong>Legacy Restore (.BAC)</strong> or <strong>BetterLab Native Restore</strong> on a completely fresh database.
+          </p>
+          <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, padding: '12px 16px', marginBottom: 16 }}>
+            <Text strong style={{ color: '#991b1b' }}>What will be cleared:</Text>
+            <div style={{ fontSize: 13, color: '#7f1d1d', marginTop: 4 }}>
+              • All Bills, Invoices &amp; Bill Items<br />
+              • All Diagnostic Results &amp; Culture Sensitivities<br />
+              • All Patients Records<br />
+              • Doctors, Lab Tests &amp; Parameters
+            </div>
+            <div style={{ fontSize: 12, color: '#15803d', marginTop: 8, fontWeight: 600 }}>
+              🛡️ Safe: Clinic settings, company profile, and user logins are safely preserved!
+            </div>
+          </div>
+          <Alert
+            type="warning"
+            showIcon
+            message="Proceed with caution"
+            description="If you have real data you need, ensure you have taken a backup snapshot first."
+          />
+        </div>
+      ),
+      okText: 'Yes, Clear All Clinical Data',
+      okButtonProps: { danger: true },
+      cancelText: 'Cancel',
+      onOk: async () => {
+        setActionLoading(true);
+        try {
+          const res = await clearTestData(true);
+          message.success(res.message || 'Database records cleared successfully!');
+          setLegacyMigrationResult(null);
+          await loadData();
+        } catch (err: any) {
+          message.error(err?.response?.data?.detail || 'Failed to clear data');
+        } finally {
+          setActionLoading(false);
+        }
+      },
+    });
+  };
+
   const totalBytes = backups.reduce((acc, curr) => acc + (curr.size_bytes || 0), 0);
   const totalFormatted = (totalBytes / (1024 * 1024)).toFixed(2);
 
@@ -744,6 +795,26 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNaviga
                 ☁️ Backup to Google Drive
               </Button>
 
+              {isAdmin && (
+                <Button
+                  danger
+                  size="large"
+                  icon={<ClearOutlined />}
+                  onClick={handleClearTestDataModal}
+                  loading={actionLoading}
+                  style={{
+                    height: 48,
+                    paddingInline: 16,
+                    fontSize: 14,
+                    fontWeight: 600,
+                    borderRadius: 8,
+                  }}
+                  title="Clear clinical records to test restore operations from scratch"
+                >
+                  🧹 Clear Data (Testing)
+                </Button>
+              )}
+
               <Tooltip title="Verify database changes and refresh list">
                 <Button icon={<ReloadOutlined />} onClick={loadData} size="large" />
               </Tooltip>
@@ -892,6 +963,30 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNaviga
                       Use the <strong>.BAC</strong> or <strong>.ZIP</strong> backup files exported from your legacy Lab Biz system to restore historical laboratory records directly into BetterLab's PostgreSQL database.
                     </Paragraph>
                   </div>
+
+                  <Alert
+                    type="info"
+                    showIcon
+                    icon={<ClearOutlined style={{ color: '#0284c7' }} />}
+                    message="Testing Restoration from a Fresh Slate?"
+                    description={
+                      <span>
+                        You can wipe existing clinical records (bills, results, patients, tests) to test restoring from scratch.
+                      </span>
+                    }
+                    action={
+                      isAdmin ? (
+                        <Button
+                          size="small"
+                          danger
+                          onClick={handleClearTestDataModal}
+                        >
+                          🧹 Clear Data for Testing
+                        </Button>
+                      ) : undefined
+                    }
+                    style={{ marginBottom: 20, borderRadius: 8 }}
+                  />
 
                   {/* Option A: Select Detected Legacy Backup Files */}
                   <Card

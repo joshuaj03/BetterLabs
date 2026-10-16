@@ -58,3 +58,12 @@ def test_legacy_files_endpoint():
     assert "size_mb" in first_file
     assert first_file["filename"].lower().endswith((".bac", ".bak", ".zip"))
 
+
+def test_clear_test_data_endpoint():
+    """Verify clearing test data runs safely."""
+    res = client.post("/api/backups/clear-test-data?include_masters=false")
+    assert res.status_code == 200
+    data = res.json()
+    assert data["success"] is True
+    assert "cleared_tables" in data
+

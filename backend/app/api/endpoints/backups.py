@@ -236,6 +236,22 @@ async def upload_and_restore_legacy_backup(
         )
 
 
+@router.post("/clear-test-data")
+def clear_test_data(
+    include_masters: bool = Query(True, description="Also clear tests, parameters, and doctors for a clean slate"),
+    db: Session = Depends(get_db)
+):
+    """Clear clinical records (bills, results, patients, doctors, tests) for testing restoration."""
+    try:
+        from app.services.backup_service import clear_clinical_test_data
+        return clear_clinical_test_data(db=db, clear_masters=include_masters)
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to clear test data: {str(e)}"
+        )
+
+
 @router.get("/cloud-config")
 def get_cloud_config(db: Session = Depends(get_db)):
     """Retrieve Google Drive auto-sync configuration."""

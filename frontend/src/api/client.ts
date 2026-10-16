@@ -642,6 +642,13 @@ export const uploadAndRestoreLegacyBackup = async (file: File): Promise<LegacyMi
   return res.data;
 };
 
+export const clearTestData = async (include_masters: boolean = true): Promise<{ success: boolean; message: string; cleared_tables: string[] }> => {
+  const res = await apiClient.post<{ success: boolean; message: string; cleared_tables: string[] }>('/backups/clear-test-data', null, {
+    params: { include_masters },
+  });
+  return res.data;
+};
+
 export interface CloudConfig {
   enabled: boolean;
   target_folder: string;
