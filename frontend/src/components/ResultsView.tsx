@@ -221,7 +221,20 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
   const [registryResults, setRegistryResults] = useState<LabResult[]>([]);
   const [registryLoading, setRegistryLoading] = useState(false);
   const [registrySearch, setRegistrySearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [registryStatus, setRegistryStatus] = useState<string | undefined>(undefined);
+  const [registryPage, setRegistryPage] = useState(1);
+  const [registryPageSize, setRegistryPageSize] = useState(12);
+  const [registryTotal, setRegistryTotal] = useState(0);
+
+  // Debounce search input by 300ms
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      setDebouncedSearch(registrySearch);
+      setRegistryPage(1);
+    }, 300);
+    return () => clearTimeout(handler);
+  }, [registrySearch]);
 
   // ==========================================
   // Print & Preview Modal State
@@ -287,10 +300,12 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
       } else {
         // Fetch all non-cancelled bills
         const res = await getBills({ include_cancelled: false, limit: 100 });
-        setBills(res);
-        if (!selectedBillId && res.length > 0) {
-          setSelectedBillId(res[0].id);
+        const billList = Array.isArray(res) ? res : (res.items || []);
+        setBills(billList);
+        if (!selectedBillId && billList.length > 0) {
+          setSelectedBillId(billList[0].id);
         }
+
       }
     } catch (err: any) {
       console.error('Failed to load laboratory bills:', err);
@@ -402,15 +417,17 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
   // ==========================================
   // Load Results Registry
   // ==========================================
-  const loadResultsRegistry = async () => {
+  const loadResultsRegistry = async (page = registryPage, pageSize = registryPageSize) => {
     try {
       setRegistryLoading(true);
       const res = await getResults({
-        search: registrySearch || undefined,
+        search: debouncedSearch.trim() || undefined,
         status: registryStatus || undefined,
-        limit: 100,
+        limit: pageSize,
+        offset: (page - 1) * pageSize,
       });
-      setRegistryResults(res);
+      setRegistryResults(res.items);
+      setRegistryTotal(res.total);
     } catch (err: any) {
       message.error('Failed to load result registry: ' + (err.message || 'Error'));
     } finally {
@@ -420,9 +437,10 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
 
   useEffect(() => {
     if (activeTab === 'registry') {
-      loadResultsRegistry();
+      loadResultsRegistry(registryPage, registryPageSize);
     }
-  }, [activeTab, registrySearch, registryStatus]);
+  }, [activeTab, debouncedSearch, registryStatus, registryPage, registryPageSize]);
+
 
   // Auto-detect if this bill contains Culture / Sensitivity tests
   const hasCultureTest = useMemo(() => {
@@ -1460,11 +1478,10 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
               <Space>
                 <FileTextOutlined />
                 <span style={{ fontWeight: 600 }}>Results Registry & Manage</span>
-                {registryResults.length > 0 && (
-                  <Badge count={registryResults.length} style={{ backgroundColor: '#7c3aed' }} />
-                )}
+                <Badge count={registryTotal || registryResults.length} overflowCount={99999} style={{ backgroundColor: '#7c3aed' }} />
               </Space>
             ),
+
           },
         ]}
       />
@@ -2983,14 +3000,17 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                     allowClear
                     style={{ width: 160 }}
                     value={registryStatus}
-                    onChange={(v) => setRegistryStatus(v)}
+                    onChange={(v) => {
+                      setRegistryStatus(v);
+                      setRegistryPage(1);
+                    }}
                     options={[
                       { label: 'Printed & Locked', value: 'Printed' },
                       { label: 'Completed', value: 'Completed' },
                       { label: 'Draft (Pending)', value: 'Draft' },
                     ]}
                   />
-                  <Button icon={<ReloadOutlined />} onClick={loadResultsRegistry} />
+                  <Button icon={<ReloadOutlined />} onClick={() => loadResultsRegistry(registryPage, registryPageSize)} />
                 </Space>
               </Col>
 
@@ -3013,13 +3033,25 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
               dataSource={registryResults}
               columns={registryColumns}
               loading={registryLoading}
-              pagination={{ pageSize: 12, showSizeChanger: true }}
+              pagination={{
+                current: registryPage,
+                pageSize: registryPageSize,
+                total: registryTotal,
+                showSizeChanger: true,
+                pageSizeOptions: ['12', '25', '50', '100', '200'],
+                showTotal: (total, range) => `${range[0]}-${range[1]} of ${total.toLocaleString()} results`,
+                onChange: (page, pageSize) => {
+                  setRegistryPage(page);
+                  setRegistryPageSize(pageSize);
+                },
+              }}
               size="middle"
               className="betterlab-table-bordered"
             />
           </Card>
         </div>
       )}
+
 
       {/* ======================================================== */}
       {/* MODALS: Amendment Override, Delete, Official Report Print */}

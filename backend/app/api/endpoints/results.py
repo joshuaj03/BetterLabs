@@ -6,7 +6,7 @@ print locking, and result revisions.
 
 import logging
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 from sqlalchemy import desc
 
@@ -94,14 +94,16 @@ def format_result_out(result: LabResult) -> dict:
 
 @router.get("", response_model=List[LabResultOut])
 def get_results_endpoint(
+    response: Response,
     search: Optional[str] = Query(None, description="Search by bill number, patient name, doctor, or phone"),
     status: Optional[str] = Query(None, description="Filter by status ('Draft', 'Completed', 'Printed')"),
-    limit: int = Query(100, ge=1, le=200),
+    limit: int = Query(100, ge=1, le=1000),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
 ):
     """Retrieve list of laboratory results for Result Registry and Management."""
-    results = get_results_list(db, search=search, status=status, limit=limit, offset=offset)
+    results, total_count = get_results_list(db, search=search, status=status, limit=limit, offset=offset)
+    response.headers["X-Total-Count"] = str(total_count)
     return [format_result_out(r) for r in results]
 
 

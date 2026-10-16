@@ -6,10 +6,10 @@ print-locking enforcement, and full audit logging of result amendments.
 
 import logging
 import json
-from typing import Optional, List
+from typing import Optional, List, Tuple
 from datetime import datetime, timezone
 from sqlalchemy.orm import Session
-from sqlalchemy import desc, or_, and_
+from sqlalchemy import desc, or_, and_, cast, String
 from fastapi import HTTPException, status
 
 from app.models.bill import Bill
@@ -254,7 +254,7 @@ def get_results_list(
     status: Optional[str] = None,
     limit: int = 100,
     offset: int = 0,
-) -> List[LabResult]:
+) -> Tuple[List[LabResult], int]:
     """Retrieve laboratory results with search, status filtering, and pagination for Result Registry."""
     query = (
         db.query(LabResult)
@@ -265,35 +265,29 @@ def get_results_list(
     if status:
         query = query.filter(LabResult.status == status)
 
-    if search:
-        search_fmt = f"%{search.strip()}%"
-        if search.strip().isdigit():
-            query = query.filter(
-                or_(
-                    Bill.bill_no == int(search.strip()),
-                    Patient.name.ilike(search_fmt),
-                    Patient.phone.ilike(search_fmt),
-                    Bill.doctor_name.ilike(search_fmt),
-                    LabResult.technician_name.ilike(search_fmt),
-                )
+    if search and search.strip():
+        clean_search = search.strip().lstrip('#').strip()
+        search_fmt = f"%{clean_search}%"
+        query = query.filter(
+            or_(
+                cast(Bill.bill_no, String).ilike(f"%{clean_search}%"),
+                Patient.name.ilike(search_fmt),
+                Patient.phone.ilike(search_fmt),
+                Bill.doctor_name.ilike(search_fmt),
+                LabResult.technician_name.ilike(search_fmt),
             )
-        else:
-            query = query.filter(
-                or_(
-                    Patient.name.ilike(search_fmt),
-                    Patient.phone.ilike(search_fmt),
-                    Bill.doctor_name.ilike(search_fmt),
-                    LabResult.technician_name.ilike(search_fmt),
-                )
-            )
+        )
 
-    return query.order_by(desc(LabResult.updated_at)).offset(offset).limit(limit).all()
+    total_count = query.count()
+    results = query.order_by(desc(LabResult.updated_at)).offset(offset).limit(limit).all()
+    return results, total_count
 
 
 def get_pending_result_bills(db: Session, search: Optional[str] = None, limit: int = 100) -> List[Bill]:
     """Retrieve bills that either have no result entered yet or have pending/draft/partial results."""
     query = (
         db.query(Bill)
+        .join(Patient, Bill.patient_id == Patient.id)
         .outerjoin(LabResult, Bill.id == LabResult.bill_id)
         .filter(
             Bill.is_cancelled == False,
@@ -307,23 +301,17 @@ def get_pending_result_bills(db: Session, search: Optional[str] = None, limit: i
         )
     )
 
-    if search:
-        search_fmt = f"%{search.strip()}%"
-        if search.strip().isdigit():
-            query = query.filter(
-                or_(
-                    Bill.bill_no == int(search.strip()),
-                    Bill.patient.has(Patient.name.ilike(search_fmt)),
-                    Bill.patient.has(Patient.phone.ilike(search_fmt)),
-                )
+    if search and search.strip():
+        clean_search = search.strip().lstrip('#').strip()
+        search_fmt = f"%{clean_search}%"
+        query = query.filter(
+            or_(
+                cast(Bill.bill_no, String).ilike(f"%{clean_search}%"),
+                Patient.name.ilike(search_fmt),
+                Patient.phone.ilike(search_fmt),
+                Bill.doctor_name.ilike(search_fmt),
             )
-        else:
-            query = query.filter(
-                or_(
-                    Bill.patient.has(Patient.name.ilike(search_fmt)),
-                    Bill.patient.has(Patient.phone.ilike(search_fmt)),
-                )
-            )
+        )
 
     return query.order_by(desc(Bill.created_at)).limit(limit).all()
 

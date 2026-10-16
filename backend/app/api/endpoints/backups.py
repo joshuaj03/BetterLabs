@@ -236,6 +236,13 @@ async def upload_and_restore_legacy_backup(
         )
 
 
+@router.get("/legacy-progress")
+def get_legacy_progress_endpoint():
+    """Retrieve real-time legacy extraction and restoration progress."""
+    from app.services.legacy_extraction_service import get_legacy_progress
+    return get_legacy_progress()
+
+
 @router.post("/clear-test-data")
 def clear_test_data(
     include_masters: bool = Query(True, description="Also clear tests, parameters, and doctors for a clean slate"),

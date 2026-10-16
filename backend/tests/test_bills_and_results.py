@@ -344,12 +344,46 @@ def test_department_scoped_save_print_and_locking(client):
 
     # 1. Fetch tests across two departments (e.g. Hematology and Biochemistry)
     all_tests = client.get("/api/tests").json()
-    hem_test = next((t for t in all_tests if "cbc" in t["test_name"].lower() or "hema" in (t["department_name"] or "").lower()), None)
-    bio_test = next((t for t in all_tests if "sugar" in t["test_name"].lower() or "bio" in (t["department_name"] or "").lower()), None)
-    if not hem_test or not bio_test:
-        # Fallback to any two tests with different departments
-        hem_test = all_tests[0]
-        bio_test = all_tests[1]
+    hem_test = next((t for t in all_tests if "hema" in (t["department_name"] or "").lower()), None)
+    bio_test = next((t for t in all_tests if "bio" in (t["department_name"] or "").lower()), None)
+    if not hem_test or not bio_test or hem_test["department_name"] == bio_test["department_name"]:
+        for t1 in all_tests:
+            for t2 in all_tests:
+                if t1.get("department_name") and t2.get("department_name") and t1["department_name"] != t2["department_name"]:
+                    hem_test, bio_test = t1, t2
+                    break
+            if hem_test and bio_test and hem_test.get("department_name") != bio_test.get("department_name"):
+                break
+
+    if not hem_test or not bio_test or hem_test.get("department_name") == bio_test.get("department_name"):
+        depts = client.get("/api/departments").json()
+        dept1 = next((d for d in depts if "hema" in d["name"].lower()), depts[0])
+        dept2 = next((d for d in depts if d["id"] != dept1["id"]), depts[1] if len(depts) > 1 else depts[0])
+        
+        p1 = client.post("/api/parameters", json={
+            "parameter": f"DeptParam1_{uuid.uuid4().hex[:6]}",
+            "rate": 50.0, "unit": "g/dl", "department_id": dept1["id"], "ref_range": "10-20"
+        }).json()
+        hem_test = client.post("/api/tests", json={
+            "test_code": f"HD_{uuid.uuid4().hex[:4]}",
+            "test_name": f"Hematology Test {uuid.uuid4().hex[:4]}",
+            "department_id": dept1["id"], "test_class": "Routine test",
+            "hide_test_name_in_result": False, "total_amount": 50.0,
+            "parameter_ids": [p1["id"]]
+        }).json()
+        
+        p2 = client.post("/api/parameters", json={
+            "parameter": f"DeptParam2_{uuid.uuid4().hex[:6]}",
+            "rate": 75.0, "unit": "mg/dl", "department_id": dept2["id"], "ref_range": "50-100"
+        }).json()
+        bio_test = client.post("/api/tests", json={
+            "test_code": f"BD_{uuid.uuid4().hex[:4]}",
+            "test_name": f"Biochemistry Test {uuid.uuid4().hex[:4]}",
+            "department_id": dept2["id"], "test_class": "Routine test",
+            "hide_test_name_in_result": False, "total_amount": 75.0,
+            "parameter_ids": [p2["id"]]
+        }).json()
+
 
     # 2. Create bill with both tests
     bill_res = client.post("/api/bills", json={

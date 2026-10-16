@@ -6,12 +6,13 @@ and integrity-protected deletions.
 
 import logging
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
-from sqlalchemy import desc
+from sqlalchemy import desc, or_, cast, String
 
 from app.db.session import get_db
 from app.models.bill import Bill
+from app.models.patient import Patient
 from app.schemas.bill import BillOut, BillCreate, BillUpdate, BillCancelRequest
 from app.services.bill_service import (
     create_new_bill,
@@ -34,15 +35,16 @@ def get_next_number_preview(db: Session = Depends(get_db)) -> dict:
 
 @router.get("", response_model=List[BillOut])
 def get_bills(
-    search: Optional[str] = Query(None, description="Search by bill number, patient name, or phone"),
+    response: Response,
+    search: Optional[str] = Query(None, description="Search by bill number, patient name, doctor, or phone"),
     status: Optional[str] = Query(None, description="Filter by status ('Paid', 'Partial', 'Due', 'Cancelled')"),
     include_cancelled: bool = Query(True, description="Include cancelled bills"),
-    limit: int = Query(50, ge=1, le=200),
+    limit: int = Query(50, ge=1, le=1000),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
 ) -> List[Bill]:
     """Retrieve laboratory bills with search, status filtering, and pagination."""
-    query = db.query(Bill)
+    query = db.query(Bill).join(Patient, Bill.patient_id == Patient.id)
 
     if not include_cancelled:
         query = query.filter(Bill.is_cancelled == False)
@@ -50,21 +52,20 @@ def get_bills(
     if status:
         query = query.filter(Bill.status == status)
 
-    if search:
-        search_fmt = f"%{search.strip()}%"
-        # Check if search is numeric for bill_no matching
-        if search.strip().isdigit():
-            query = query.filter(
-                (Bill.bill_no == int(search.strip()))
-                | (Bill.patient.has(name=search_fmt))
-                | (Bill.patient.has(phone=search_fmt))
+    if search and search.strip():
+        clean_search = search.strip().lstrip('#').strip()
+        search_fmt = f"%{clean_search}%"
+        query = query.filter(
+            or_(
+                cast(Bill.bill_no, String).ilike(f"%{clean_search}%"),
+                Patient.name.ilike(search_fmt),
+                Patient.phone.ilike(search_fmt),
+                Bill.doctor_name.ilike(search_fmt),
             )
-        else:
-            query = query.filter(
-                (Bill.patient.has(name=search_fmt))
-                | (Bill.doctor_name.ilike(search_fmt))
-                | (Bill.patient.has(phone=search_fmt))
-            )
+        )
+
+    total_count = query.count()
+    response.headers["X-Total-Count"] = str(total_count)
 
     bills = query.order_by(desc(Bill.bill_no)).offset(offset).limit(limit).all()
     return bills

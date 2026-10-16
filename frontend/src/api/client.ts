@@ -217,15 +217,22 @@ export const getNextBillNumber = async (): Promise<{ next_bill_no: number }> => 
   return res.data;
 };
 
+export interface PaginatedList<T> {
+  items: T[];
+  total: number;
+}
+
 export const getBills = async (params?: {
   search?: string;
   status?: string;
   include_cancelled?: boolean;
   limit?: number;
   offset?: number;
-}): Promise<Bill[]> => {
+}): Promise<PaginatedList<Bill>> => {
   const res = await apiClient.get<Bill[]>('/bills', { params });
-  return res.data;
+  const totalHeader = res.headers['x-total-count'];
+  const total = totalHeader ? parseInt(totalHeader, 10) : res.data.length;
+  return { items: res.data, total };
 };
 
 export const getBill = async (id: number): Promise<Bill> => {
@@ -362,10 +369,13 @@ export const getResults = async (params?: {
   status?: string;
   limit?: number;
   offset?: number;
-}): Promise<LabResult[]> => {
+}): Promise<PaginatedList<LabResult>> => {
   const res = await apiClient.get<LabResult[]>('/results', { params });
-  return res.data;
+  const totalHeader = res.headers['x-total-count'];
+  const total = totalHeader ? parseInt(totalHeader, 10) : res.data.length;
+  return { items: res.data, total };
 };
+
 
 export const getPendingResultBills = async (params?: {
   search?: string;
@@ -634,6 +644,27 @@ export const executeLegacyMigration = async (params?: { filename?: string; max_b
     params,
     timeout: 180000,
   });
+  return res.data;
+};
+
+export interface LegacyProgress {
+  active: boolean;
+  stage: string;
+  percent: number;
+  message: string;
+  current_page: number;
+  total_pages: number;
+  current_bill: number;
+  total_bills: number;
+  imported_patients: number;
+  imported_bills: number;
+  imported_results: number;
+  error: string | null;
+  completed: boolean;
+}
+
+export const getLegacyRestoreProgress = async (): Promise<LegacyProgress> => {
+  const res = await apiClient.get<LegacyProgress>('/backups/legacy-progress');
   return res.data;
 };
 

@@ -52,6 +52,7 @@ import {
   uploadAndRestoreBackup,
   uploadAndRestoreLegacyBackup,
   executeLegacyMigration,
+  getLegacyRestoreProgress,
   clearTestData,
   listLegacyFiles,
   getCloudConfig,
@@ -129,6 +130,42 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNaviga
     setTimeout(() => {
       setProgressVisible(false);
     }, 700);
+  };
+
+  const startRealProgressTracking = (
+    type: 'backup' | 'restore',
+    title: string,
+    initialStage: string
+  ) => {
+    setProgressType(type);
+    setProgressTitle(title);
+    setProgressPercent(5);
+    setProgressStage(initialStage);
+    setProgressVisible(true);
+
+    let isPolling = true;
+    const interval = setInterval(async () => {
+      if (!isPolling) return;
+      try {
+        const prog = await getLegacyRestoreProgress();
+        if (prog && prog.active) {
+          setProgressPercent(Math.max(5, Math.min(prog.percent || 5, 99)));
+          if (prog.message) {
+            setProgressStage(prog.message);
+          }
+        } else if (prog && prog.completed) {
+          setProgressPercent(100);
+          setProgressStage(prog.message || 'Restoration complete!');
+        }
+      } catch {
+        // Polling error silently handled
+      }
+    }, 400);
+
+    return () => {
+      isPolling = false;
+      clearInterval(interval);
+    };
   };
 
   // Load Status, Backups, Cloud Settings, and Legacy Files
@@ -348,13 +385,11 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNaviga
   // Upload and Direct Restore Legacy LabBiz File (.BAC / .ZIP)
   const executeUploadLegacyRestore = async (file: File) => {
     setActionLoading(true);
-    const cancelProgress = startProgressSimulation('restore', `Extracting & Restoring ${file.name}...`, [
-      { percent: 15, stage: 'Uploading legacy .BAC archive to server...', delayMs: 200 },
-      { percent: 35, stage: 'Decompressing container & locating SQL Server dump...', delayMs: 800 },
-      { percent: 60, stage: 'Extracting tests, parameters & culture antibiotics...', delayMs: 1600 },
-      { percent: 80, stage: 'Mapping doctors, staff & patient records...', delayMs: 2400 },
-      { percent: 95, stage: 'Writing clinical bills & results to PostgreSQL...', delayMs: 3200 },
-    ]);
+    const cancelProgress = startRealProgressTracking(
+      'restore',
+      `Extracting & Restoring ${file.name}...`,
+      'Uploading and verifying legacy archive...'
+    );
 
     try {
       const res = await uploadAndRestoreLegacyBackup(file);
@@ -416,13 +451,11 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNaviga
   // Start Legacy Data Migration from Selected Detected File
   const executeStartLegacyMigration = async (fileToUse: string) => {
     setActionLoading(true);
-    const cancelProgress = startProgressSimulation('restore', `Restoring Legacy Data from ${fileToUse}...`, [
-      { percent: 20, stage: 'Decompressing .BAC container & locating SQL Server MTF dump...', delayMs: 300 },
-      { percent: 45, stage: 'Extracting lab tests, parameters & culture antibiotics...', delayMs: 900 },
-      { percent: 70, stage: 'Mapping doctors, staff profiles & patient demographics...', delayMs: 1600 },
-      { percent: 88, stage: 'Importing historical clinical bills and diagnostic results...', delayMs: 2400 },
-      { percent: 96, stage: 'Committing records to BetterLab PostgreSQL database...', delayMs: 3200 },
-    ]);
+    const cancelProgress = startRealProgressTracking(
+      'restore',
+      `Restoring Legacy Data from ${fileToUse}...`,
+      'Locating and preparing legacy SQL Server pages...'
+    );
 
     try {
       const res = await executeLegacyMigration({ filename: fileToUse });

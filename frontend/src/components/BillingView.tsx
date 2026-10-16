@@ -130,7 +130,20 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
   const [bills, setBills] = useState<Bill[]>([]);
   const [billsLoading, setBillsLoading] = useState(false);
   const [registrySearch, setRegistrySearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [registryStatus, setRegistryStatus] = useState<string | undefined>(undefined);
+  const [registryPage, setRegistryPage] = useState(1);
+  const [registryPageSize, setRegistryPageSize] = useState(12);
+  const [registryTotal, setRegistryTotal] = useState(0);
+
+  // Debounce search input by 300ms
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      setDebouncedSearch(registrySearch);
+      setRegistryPage(1);
+    }, 300);
+    return () => clearTimeout(handler);
+  }, [registrySearch]);
 
   // Cancellation Modal
   const [cancelModalVisible, setCancelModalVisible] = useState(false);
@@ -485,16 +498,18 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
   };
 
   // Load Bills Registry
-  const loadBills = async () => {
+  const loadBills = async (page = registryPage, pageSize = registryPageSize) => {
     try {
       setBillsLoading(true);
       const res = await getBills({
-        search: registrySearch || undefined,
+        search: debouncedSearch.trim() || undefined,
         status: registryStatus || undefined,
         include_cancelled: true,
-        limit: 100,
+        limit: pageSize,
+        offset: (page - 1) * pageSize,
       });
-      setBills(res);
+      setBills(res.items);
+      setRegistryTotal(res.total);
     } catch {
       message.error('Failed to load registered bills');
     } finally {
@@ -504,9 +519,10 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
 
   useEffect(() => {
     if (activeTab === 'registry') {
-      loadBills();
+      loadBills(registryPage, registryPageSize);
     }
-  }, [activeTab, registrySearch, registryStatus]);
+  }, [activeTab, debouncedSearch, registryStatus, registryPage, registryPageSize]);
+
 
   // Cancellation Execution
   const handleConfirmCancel = async () => {
@@ -1422,7 +1438,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
               <Space>
                 <FileTextOutlined />
                 <span>Bills Registry & Manage</span>
-                <Badge count={bills.length} style={{ backgroundColor: '#0284c7' }} />
+                <Badge count={registryTotal || bills.length} overflowCount={99999} style={{ backgroundColor: '#0284c7' }} />
               </Space>
             ),
             children: (
@@ -1444,7 +1460,10 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
                           allowClear
                           style={{ width: 140 }}
                           value={registryStatus}
-                          onChange={(v) => setRegistryStatus(v)}
+                          onChange={(v) => {
+                            setRegistryStatus(v);
+                            setRegistryPage(1);
+                          }}
                           options={[
                             { label: 'Paid', value: 'Paid' },
                             { label: 'Partial', value: 'Partial' },
@@ -1452,7 +1471,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
                             { label: 'Cancelled', value: 'Cancelled' },
                           ]}
                         />
-                        <Button icon={<ReloadOutlined />} onClick={loadBills} />
+                        <Button icon={<ReloadOutlined />} onClick={() => loadBills(registryPage, registryPageSize)} />
                       </Space>
                     </Col>
                   </Row>
@@ -1466,12 +1485,24 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
                     dataSource={bills}
                     columns={registryColumns}
                     loading={billsLoading}
-                    pagination={{ pageSize: 12, showSizeChanger: true }}
+                    pagination={{
+                      current: registryPage,
+                      pageSize: registryPageSize,
+                      total: registryTotal,
+                      showSizeChanger: true,
+                      pageSizeOptions: ['12', '25', '50', '100', '200'],
+                      showTotal: (total, range) => `${range[0]}-${range[1]} of ${total.toLocaleString()} bills`,
+                      onChange: (page, pageSize) => {
+                        setRegistryPage(page);
+                        setRegistryPageSize(pageSize);
+                      },
+                    }}
                     size="middle"
                   />
                 </Card>
               </div>
             ),
+
           },
         ]}
       />
