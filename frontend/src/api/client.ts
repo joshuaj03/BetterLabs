@@ -688,6 +688,8 @@ export interface LabSetting {
   retention_daily_days?: number;
   retention_quarterly_count?: number;
   retention_auto_prune?: boolean;
+  daily_backup_time?: string;
+  daily_backup_auto_prompt?: boolean;
   created_at?: string;
   updated_at?: string;
 }

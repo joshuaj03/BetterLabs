@@ -32,6 +32,8 @@ def get_or_create_settings(db: Session) -> LabSetting:
             retention_daily_days=30,
             retention_quarterly_count=4,
             retention_auto_prune=True,
+            daily_backup_time="20:00",
+            daily_backup_auto_prompt=True,
         )
         db.add(setting)
         db.commit()
@@ -214,19 +216,51 @@ def create_system_folder(path: str = Query(...)):
 
 @router.post("/browse-folder-native")
 def open_native_folder_dialog(initial_path: Optional[str] = None):
-    """Open Windows native FolderBrowserDialog on host machine."""
+    """Open Windows native FolderBrowserDialog directly on host machine via PowerShell STA."""
     import os
+    import subprocess
+
+    if os.name != "nt":
+        return {"selected_path": None, "error": "Native folder browser is only supported on Windows."}
+
+    init_dir = (initial_path or "C:\\").strip().replace("'", "''")
+
+    ps_script = f"""
+Add-Type -AssemblyName System.Windows.Forms
+$dialog = New-Object System.Windows.Forms.FolderBrowserDialog
+$dialog.Description = "Select Backup Storage Folder"
+$dialog.ShowNewFolderButton = $true
+if ('{init_dir}' -and (Test-Path '{init_dir}')) {{
+    $dialog.SelectedPath = '{init_dir}'
+}}
+
+$top = New-Object System.Windows.Forms.Form
+$top.TopMost = $true
+$top.Opacity = 0
+$top.Show()
+$top.BringToFront()
+
+$result = $dialog.ShowDialog($top)
+$top.Dispose()
+
+if ($result -eq [System.Windows.Forms.DialogResult]::OK) {{
+    [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+    Write-Output $dialog.SelectedPath
+}}
+"""
+
     try:
-        import tkinter as tk
-        from tkinter import filedialog
-        root = tk.Tk()
-        root.withdraw()
-        root.attributes("-topmost", True)
-        selected = filedialog.askdirectory(initialdir=initial_path or "C:\\")
-        root.destroy()
-        if selected:
-            return {"selected_path": os.path.normpath(selected)}
+        proc = subprocess.run(
+            ["powershell", "-NoProfile", "-Command", ps_script],
+            capture_output=True,
+            text=True,
+            timeout=120
+        )
+        output = proc.stdout.strip()
+        if output and os.path.exists(output):
+            return {"selected_path": os.path.normpath(output)}
         return {"selected_path": None}
     except Exception as e:
         return {"selected_path": None, "error": str(e)}
+
 

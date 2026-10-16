@@ -17,7 +17,7 @@ import {
   Alert,
   message,
   Spin,
-  Modal,
+  TimePicker,
 } from 'antd';
 import {
   SettingOutlined,
@@ -42,17 +42,14 @@ import {
   IdcardOutlined,
   HddOutlined,
   HistoryOutlined,
-  ArrowUpOutlined,
-  FolderAddOutlined,
-  FolderFilled,
+  ClockCircleOutlined,
 } from '@ant-design/icons';
+import dayjs from 'dayjs';
 import {
   getSettings,
   updateSettings,
   verifyFolderPath,
   authenticateGoogleDrive,
-  listSystemFolders,
-  createSystemFolder,
   browseFolderNative,
   type LabSetting,
 } from '../api/client';
@@ -100,17 +97,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
   const [authGoogleLoading, setAuthGoogleLoading] = useState<boolean>(false);
   const [googleEmailInput, setGoogleEmailInput] = useState<string>('');
 
-  // Folder Browser Modal State
-  const [folderPickerOpen, setFolderPickerOpen] = useState(false);
-  const [pickerTargetField, setPickerTargetField] = useState<string>('backup_storage_path');
-  const [browserLoading, setBrowserLoading] = useState(false);
-  const [browserCurrentPath, setBrowserCurrentPath] = useState('');
-  const [browserParentPath, setBrowserParentPath] = useState<string | null>(null);
-  const [browserDrives, setBrowserDrives] = useState<string[]>([]);
-  const [browserFolders, setBrowserFolders] = useState<{ name: string; path: string }[]>([]);
-  const [selectedFolderForPicker, setSelectedFolderForPicker] = useState('');
-  const [newFolderName, setNewFolderName] = useState('');
-  const [creatingFolder, setCreatingFolder] = useState(false);
+  // Folder Picker loading state
+  const [pickingFolder, setPickingFolder] = useState<string | null>(null);
+
+  // Daily backup scheduled time state
+  const [dailyBackupTime, setDailyBackupTime] = useState<string>('20:00');
 
   // Form instance for company & backup settings
   const [form] = Form.useForm();
@@ -161,7 +152,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
         retention_daily_days: data.retention_daily_days || 30,
         retention_quarterly_count: data.retention_quarterly_count || 4,
         retention_auto_prune: data.retention_auto_prune !== undefined ? data.retention_auto_prune : true,
+        daily_backup_time: data.daily_backup_time || '20:00',
+        daily_backup_auto_prompt: data.daily_backup_auto_prompt !== undefined ? data.daily_backup_auto_prompt : true,
       });
+      setDailyBackupTime(data.daily_backup_time || '20:00');
       setLogoSvgPreview(data.logo_svg || '');
       setGoogleEmailInput(data.google_drive_auth_email || data.email || 'tdclab@gmail.com');
     } catch (err) {
@@ -275,91 +269,34 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
     }
   };
 
-  // Folder Browser Handlers
+  // Direct Windows Explorer Folder Picker
   const handleOpenFolderPicker = async (fieldName: string) => {
-    setPickerTargetField(fieldName);
+    setPickingFolder(fieldName);
     const currentVal = form.getFieldValue(fieldName) || '';
-    setFolderPickerOpen(true);
-    await loadDirectoryContents(currentVal);
-  };
-
-  const loadDirectoryContents = async (path?: string) => {
-    setBrowserLoading(true);
     try {
-      const res = await listSystemFolders(path);
-      setBrowserCurrentPath(res.current_path);
-      setBrowserParentPath(res.parent_path);
-      setBrowserDrives(res.drives || []);
-      setBrowserFolders(res.folders || []);
-      setSelectedFolderForPicker(res.current_path);
-    } catch (err) {
-      console.error(err);
-      message.error('Failed to read folder contents');
-    } finally {
-      setBrowserLoading(false);
-    }
-  };
-
-  const handleSelectDrive = (drive: string) => {
-    loadDirectoryContents(drive);
-  };
-
-  const handleNavigateUp = () => {
-    if (browserParentPath) {
-      loadDirectoryContents(browserParentPath);
-    }
-  };
-
-  const handleFolderClick = (folderPath: string) => {
-    setSelectedFolderForPicker(folderPath);
-  };
-
-  const handleFolderDoubleClick = (folderPath: string) => {
-    loadDirectoryContents(folderPath);
-  };
-
-  const handleConfirmPickerSelection = () => {
-    if (selectedFolderForPicker) {
-      form.setFieldValue(pickerTargetField, selectedFolderForPicker);
-      message.success(`Selected folder: ${selectedFolderForPicker}`);
-      setFolderPickerOpen(false);
-    }
-  };
-
-  const handleCreateNewFolder = async () => {
-    if (!newFolderName.trim()) {
-      message.warning('Please enter a folder name');
-      return;
-    }
-    const cleanName = newFolderName.trim();
-    const newPath = `${browserCurrentPath.replace(/\\+$/, '')}\\${cleanName}`;
-    setCreatingFolder(true);
-    try {
-      await createSystemFolder(newPath);
-      message.success(`Created folder: ${cleanName}`);
-      setNewFolderName('');
-      await loadDirectoryContents(newPath);
-    } catch (err: any) {
-      message.error(err?.response?.data?.detail || 'Failed to create folder');
-    } finally {
-      setCreatingFolder(false);
-    }
-  };
-
-  const handleBrowseNativeExplorer = async () => {
-    try {
-      message.loading({ content: 'Opening Windows Explorer folder picker...', key: 'native-picker' });
-      const res = await browseFolderNative(browserCurrentPath);
-      message.destroy('native-picker');
+      message.loading({ content: 'Opening Windows Explorer to select folder...', key: 'folder-picker', duration: 2 });
+      const res = await browseFolderNative(currentVal);
+      message.destroy('folder-picker');
       if (res.selected_path) {
-        setSelectedFolderForPicker(res.selected_path);
-        form.setFieldValue(pickerTargetField, res.selected_path);
-        message.success(`Selected: ${res.selected_path}`);
-        setFolderPickerOpen(false);
+        form.setFieldValue(fieldName, res.selected_path);
+        message.success(`Selected folder: ${res.selected_path}`);
+        if (fieldName === 'backup_storage_path') {
+          setVerifyingPath(true);
+          const check = await verifyFolderPath(res.selected_path);
+          setPathVerificationResult(check);
+          setVerifyingPath(false);
+        } else if (fieldName === 'secondary_backup_path') {
+          setVerifyingSecPath(true);
+          const check = await verifyFolderPath(res.selected_path);
+          setSecPathVerificationResult(check);
+          setVerifyingSecPath(false);
+        }
       }
-    } catch (err) {
-      message.destroy('native-picker');
-      message.info('Explorer dialog closed.');
+    } catch (err: any) {
+      message.destroy('folder-picker');
+      message.error('Failed to open Windows Explorer');
+    } finally {
+      setPickingFolder(null);
     }
   };
 
@@ -771,6 +708,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
                               size="large"
                               icon={<FolderOpenOutlined />}
                               onClick={() => handleOpenFolderPicker('backup_storage_path')}
+                              loading={pickingFolder === 'backup_storage_path'}
                             >
                               Select Folder
                             </Button>
@@ -845,6 +783,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
                               size="large"
                               icon={<FolderOpenOutlined />}
                               onClick={() => handleOpenFolderPicker('secondary_backup_path')}
+                              loading={pickingFolder === 'secondary_backup_path'}
                             >
                               Select Folder
                             </Button>
@@ -879,6 +818,61 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
                             )}
                           </div>
                         )}
+                      </Card>
+
+                      {/* Daily Backup Schedule & Closing Time Card */}
+                      <Card
+                        title={
+                          <Space>
+                            <ClockCircleOutlined style={{ color: '#0284c7' }} />
+                            <span>Daily Backup Schedule & Closing Time</span>
+                          </Space>
+                        }
+                        bordered={false}
+                        style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.05)', marginBottom: 20 }}
+                      >
+                        <Paragraph style={{ fontSize: 13, color: '#475569' }}>
+                          Configure the daily closing hour when BetterLab checks for modified records and reminds laboratory clerks to perform the end-of-day database backup.
+                        </Paragraph>
+
+                        <Row gutter={24} align="middle" style={{ marginBottom: 16 }}>
+                          <Col xs={24} sm={14}>
+                            <Text strong>Scheduled Daily Backup Time</Text>
+                            <div style={{ fontSize: 12, color: '#64748b' }}>
+                              Closing time when staff are prompted for end-of-day database snapshot.
+                            </div>
+                          </Col>
+                          <Col xs={24} sm={10} style={{ textAlign: 'right' }}>
+                            <Form.Item name="daily_backup_time" noStyle>
+                              <TimePicker
+                                format="hh:mm A"
+                                use12Hours
+                                size="large"
+                                value={dailyBackupTime ? dayjs(dailyBackupTime, 'HH:mm') : dayjs('20:00', 'HH:mm')}
+                                onChange={(time) => {
+                                  const timeStr = time ? time.format('HH:mm') : '20:00';
+                                  setDailyBackupTime(timeStr);
+                                  form.setFieldValue('daily_backup_time', timeStr);
+                                }}
+                                style={{ width: '100%', maxWidth: 200 }}
+                              />
+                            </Form.Item>
+                          </Col>
+                        </Row>
+
+                        <Divider style={{ margin: '14px 0' }} />
+
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <div>
+                            <Text strong>End-of-Day Automatic Backup Reminder</Text>
+                            <div style={{ fontSize: 12, color: '#64748b' }}>
+                              Prominently alerts staff at closing time if new bills or results have been entered.
+                            </div>
+                          </div>
+                          <Form.Item name="daily_backup_auto_prompt" valuePropName="checked" noStyle>
+                            <Switch />
+                          </Form.Item>
+                        </div>
                       </Card>
 
                       {/* Daily Retention Window Configuration */}
@@ -986,6 +980,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
                               size="large"
                               icon={<FolderOpenOutlined />}
                               onClick={() => handleOpenFolderPicker('google_drive_folder')}
+                              loading={pickingFolder === 'google_drive_folder'}
                             >
                               Select Folder
                             </Button>
@@ -1295,167 +1290,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
           />
         </Form>
       )}
-
-      {/* Interactive Folder Browser Modal */}
-      <Modal
-        title={
-          <Space>
-            <FolderOpenOutlined style={{ color: '#0284c7' }} />
-            <span>
-              Select Folder (
-              {pickerTargetField === 'backup_storage_path'
-                ? 'Primary Local Storage'
-                : pickerTargetField === 'secondary_backup_path'
-                ? 'Secondary Mirror Storage'
-                : 'Google Drive Storage'}
-              )
-            </span>
-          </Space>
-        }
-        open={folderPickerOpen}
-        onCancel={() => setFolderPickerOpen(false)}
-        width={650}
-        footer={[
-          <Button key="explorer" onClick={handleBrowseNativeExplorer} icon={<FolderOpenOutlined />}>
-            Use Windows Explorer
-          </Button>,
-          <Button key="cancel" onClick={() => setFolderPickerOpen(false)}>
-            Cancel
-          </Button>,
-          <Button
-            key="select"
-            type="primary"
-            onClick={handleConfirmPickerSelection}
-            style={{ background: '#0284c7', fontWeight: 600 }}
-            disabled={!selectedFolderForPicker}
-          >
-            Select This Folder
-          </Button>,
-        ]}
-      >
-        <div style={{ marginBottom: 14 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-            <Text strong style={{ fontSize: 13 }}>Available Logical Drives:</Text>
-            <Button
-              size="small"
-              icon={<ReloadOutlined />}
-              onClick={() => loadDirectoryContents(browserCurrentPath)}
-            >
-              Refresh
-            </Button>
-          </div>
-          <Space size="small" wrap>
-            {browserDrives.map((drive) => (
-              <Button
-                key={drive}
-                size="middle"
-                type={browserCurrentPath.toUpperCase().startsWith(drive.toUpperCase()) ? 'primary' : 'default'}
-                onClick={() => handleSelectDrive(drive)}
-                style={{ fontWeight: 600 }}
-              >
-                💾 {drive}
-              </Button>
-            ))}
-          </Space>
-        </div>
-
-        {/* Current Path Bar with Up button */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-          <Button
-            icon={<ArrowUpOutlined />}
-            disabled={!browserParentPath}
-            onClick={handleNavigateUp}
-            title="Navigate to Parent Folder"
-          >
-            Up
-          </Button>
-          <Input
-            value={browserCurrentPath}
-            readOnly
-            style={{ flex: 1, background: '#f8fafc', fontWeight: 600, color: '#0369a1' }}
-          />
-        </div>
-
-        {/* Create Folder Inline */}
-        <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
-          <Input
-            placeholder="Create new subfolder name in current directory..."
-            value={newFolderName}
-            onChange={(e) => setNewFolderName(e.target.value)}
-            onPressEnter={handleCreateNewFolder}
-          />
-          <Button
-            onClick={handleCreateNewFolder}
-            loading={creatingFolder}
-            icon={<FolderAddOutlined />}
-          >
-            + Create Folder
-          </Button>
-        </div>
-
-        {/* Directory Subfolders List */}
-        <div
-          style={{
-            maxHeight: 250,
-            minHeight: 160,
-            overflowY: 'auto',
-            border: '1px solid #e2e8f0',
-            borderRadius: 8,
-            padding: 10,
-            background: '#ffffff',
-          }}
-        >
-          {browserLoading ? (
-            <div style={{ textAlign: 'center', padding: '36px 0' }}>
-              <Spin tip="Reading directories..." />
-            </div>
-          ) : browserFolders.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '30px 0', color: '#94a3b8' }}>
-              No accessible subfolders in this directory. You can select this folder directly or create a new one above.
-            </div>
-          ) : (
-            <Row gutter={[8, 8]}>
-              {browserFolders.map((f) => {
-                const isSelected = selectedFolderForPicker.toLowerCase() === f.path.toLowerCase();
-                return (
-                  <Col span={12} key={f.path}>
-                    <div
-                      onClick={() => handleFolderClick(f.path)}
-                      onDoubleClick={() => handleFolderDoubleClick(f.path)}
-                      title={`Click to select, double click to enter:\n${f.path}`}
-                      style={{
-                        padding: '8px 12px',
-                        borderRadius: 6,
-                        border: `1px solid ${isSelected ? '#0284c7' : '#e2e8f0'}`,
-                        background: isSelected ? '#e0f2fe' : '#f8fafc',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 8,
-                        userSelect: 'none',
-                        transition: 'all 0.15s',
-                      }}
-                    >
-                      <FolderFilled style={{ color: isSelected ? '#0284c7' : '#f59e0b', fontSize: 18, flexShrink: 0 }} />
-                      <Text ellipsis style={{ flex: 1, fontWeight: isSelected ? 600 : 400 }}>
-                        {f.name}
-                      </Text>
-                    </div>
-                  </Col>
-                );
-              })}
-            </Row>
-          )}
-        </div>
-
-        {/* Selected Summary */}
-        <div style={{ marginTop: 14, background: '#f8fafc', padding: '8px 12px', borderRadius: 6, border: '1px solid #e2e8f0' }}>
-          <div style={{ fontSize: 12, color: '#64748b' }}>Target Path to Apply:</div>
-          <div style={{ fontWeight: 600, color: '#0369a1', fontSize: 13, wordBreak: 'break-all' }}>
-            {selectedFolderForPicker || browserCurrentPath}
-          </div>
-        </div>
-      </Modal>
     </div>
   );
 };

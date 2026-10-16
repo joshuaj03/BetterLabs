@@ -43,6 +43,10 @@ class LabSetting(Base):
     retention_quarterly_count = Column(Integer, default=4, nullable=False)
     retention_auto_prune = Column(Boolean, default=True, nullable=False)
 
+    # Daily Schedule Settings
+    daily_backup_time = Column(String(10), default="20:00", nullable=True)
+    daily_backup_auto_prompt = Column(Boolean, default=True, nullable=False)
+
     created_at = Column(
         DateTime,
         default=lambda: datetime.now(timezone.utc),

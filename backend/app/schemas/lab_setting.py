@@ -36,6 +36,10 @@ class LabSettingBase(BaseModel):
     retention_quarterly_count: int = 4
     retention_auto_prune: bool = True
 
+    # Daily Schedule Settings
+    daily_backup_time: Optional[str] = "20:00"
+    daily_backup_auto_prompt: bool = True
+
 
 class LabSettingUpdate(BaseModel):
     company_name: Optional[str] = None
@@ -61,6 +65,8 @@ class LabSettingUpdate(BaseModel):
     retention_daily_days: Optional[int] = None
     retention_quarterly_count: Optional[int] = None
     retention_auto_prune: Optional[bool] = None
+    daily_backup_time: Optional[str] = None
+    daily_backup_auto_prompt: Optional[bool] = None
 
 
 class LabSettingOut(LabSettingBase):
