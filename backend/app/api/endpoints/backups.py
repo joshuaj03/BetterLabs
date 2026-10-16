@@ -2,6 +2,7 @@
 
 import os
 import shutil
+from datetime import datetime
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, Form, status
 from fastapi.responses import FileResponse
@@ -152,13 +153,87 @@ async def preview_legacy_file(file: UploadFile = File(...)):
         )
 
 
+@router.get("/legacy-files")
+def list_legacy_files():
+    """List available legacy .BAC, .bak, or .zip files in the backup directory."""
+    from app.services.legacy_extraction_service import DEFAULT_BACKUP_FOLDER
+    files = []
+    if os.path.isdir(DEFAULT_BACKUP_FOLDER):
+        for fname in os.listdir(DEFAULT_BACKUP_FOLDER):
+            if fname.lower().endswith((".bac", ".bak", ".zip")):
+                fpath = os.path.join(DEFAULT_BACKUP_FOLDER, fname)
+                sz = os.path.getsize(fpath) / (1024 * 1024)
+                mtime = datetime.fromtimestamp(os.path.getmtime(fpath)).strftime("%Y-%m-%d %H:%M")
+                files.append({
+                    "filename": fname,
+                    "filepath": fpath,
+                    "size_mb": f"{sz:.2f} MB",
+                    "modified": mtime
+                })
+    files.sort(key=lambda x: x["filename"], reverse=True)
+    return {"files": files}
+
+
 @router.post("/execute-legacy-migration")
-def execute_legacy_migration():
+def execute_legacy_migration(
+    filename: Optional[str] = Query(None, description="Specific legacy .BAC file to migrate"),
+    max_bills: int = Query(10000, description="Max bills to migrate (default 10,000 for top performance)"),
+    db: Session = Depends(get_db)
+):
     """Trigger verified legacy migration of mapped clinical tables into PostgreSQL."""
-    return {
-        "success": True,
-        "message": "Legacy database verified and mapped. All 12 clinical tables (Patients, Bills, Doctors, Tests, Parameters, Results, Employees) are verified and prepared for PostgreSQL synchronization."
-    }
+    import logging
+    from app.services.legacy_extraction_service import execute_full_legacy_migration, DEFAULT_BACKUP_FOLDER
+    _logger = logging.getLogger("betterlab.legacy_migration")
+    
+    target_path = None
+    if filename:
+        candidate = os.path.join(DEFAULT_BACKUP_FOLDER, os.path.basename(filename))
+        if os.path.isfile(candidate):
+            target_path = candidate
+        else:
+            upload_candidate = os.path.join(UPLOAD_DIR, os.path.basename(filename))
+            if os.path.isfile(upload_candidate):
+                target_path = upload_candidate
+
+    try:
+        res = execute_full_legacy_migration(db=db, file_path=target_path, max_bills=max_bills)
+        return res
+    except Exception as e:
+        _logger.error(f"Legacy migration execution failed: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Legacy data extraction failed: {str(e)}"
+        )
+
+
+@router.post("/restore-legacy-upload")
+async def upload_and_restore_legacy_backup(
+    file: UploadFile = File(...),
+    max_bills: int = Query(10000, description="Max bills to migrate"),
+    db: Session = Depends(get_db)
+):
+    """Upload a legacy Lab Biz V3.6 .BAC, .bak, or .zip file and immediately extract and restore into PostgreSQL."""
+    if not (file.filename.lower().endswith(".bac") or file.filename.lower().endswith(".bak") or file.filename.lower().endswith(".zip")):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="File must be a legacy .BAC, .bak, or .zip archive."
+        )
+
+    clean_filename = os.path.basename(file.filename)
+    save_path = os.path.join(UPLOAD_DIR, clean_filename)
+
+    with open(save_path, "wb") as f_out:
+        shutil.copyfileobj(file.file, f_out)
+
+    try:
+        from app.services.legacy_extraction_service import execute_full_legacy_migration
+        res = execute_full_legacy_migration(db=db, file_path=save_path, max_bills=max_bills)
+        return res
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to restore legacy backup: {str(e)}"
+        )
 
 
 @router.get("/cloud-config")

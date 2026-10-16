@@ -43,3 +43,18 @@ def test_retention_policy_prune():
     data = res.json()
     assert "pruned_files_count" in data
     assert "total_active_backups" in data
+
+
+def test_legacy_files_endpoint():
+    """Verify legacy files endpoint detects existing .bac files."""
+    res = client.get("/api/backups/legacy-files")
+    assert res.status_code == 200
+    data = res.json()
+    assert "files" in data
+    # Should find the TDC .bac files in Backup_files_from_existing_system
+    assert len(data["files"]) > 0
+    first_file = data["files"][0]
+    assert "filename" in first_file
+    assert "size_mb" in first_file
+    assert first_file["filename"].lower().endswith((".bac", ".bak", ".zip"))
+

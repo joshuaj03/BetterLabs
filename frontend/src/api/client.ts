@@ -600,8 +600,45 @@ export const previewLegacyBackup = async (file: File): Promise<LegacyPreviewResu
   return res.data;
 };
 
-export const executeLegacyMigration = async (): Promise<{ success: boolean; message: string }> => {
-  const res = await apiClient.post<{ success: boolean; message: string }>('/backups/execute-legacy-migration');
+export interface LegacyFileItem {
+  filename: string;
+  filepath: string;
+  size_mb: string;
+  modified: string;
+}
+
+export const listLegacyFiles = async (): Promise<{ files: LegacyFileItem[] }> => {
+  const res = await apiClient.get<{ files: LegacyFileItem[] }>('/backups/legacy-files');
+  return res.data;
+};
+
+export interface LegacyMigrationResult {
+  success: boolean;
+  source_file?: string;
+  imported?: {
+    patients: number;
+    bills: number;
+    results: number;
+    tests: number;
+    parameters: number;
+    doctors: number;
+    antibiotics: number;
+  };
+  message: string;
+}
+
+export const executeLegacyMigration = async (params?: { filename?: string; max_bills?: number }): Promise<LegacyMigrationResult> => {
+  const res = await apiClient.post<LegacyMigrationResult>('/backups/execute-legacy-migration', null, { params });
+  return res.data;
+};
+
+export const uploadAndRestoreLegacyBackup = async (file: File): Promise<LegacyMigrationResult> => {
+  const formData = new FormData();
+  formData.append('file', file);
+  const res = await apiClient.post<LegacyMigrationResult>('/backups/restore-legacy-upload', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 120000,
+  });
   return res.data;
 };
 

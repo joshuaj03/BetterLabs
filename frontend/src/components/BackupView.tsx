@@ -14,9 +14,11 @@ import {
   Tabs,
   Statistic,
   Upload,
-  Divider,
   Progress,
   message,
+  Radio,
+  Badge,
+  Result,
 } from 'antd';
 import {
   CloudSyncOutlined,
@@ -35,6 +37,9 @@ import {
   CloudUploadOutlined,
   HddOutlined,
   InfoCircleOutlined,
+  FileTextOutlined,
+  ExperimentOutlined,
+  HistoryOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import {
@@ -44,14 +49,16 @@ import {
   pruneBackups,
   restoreLocalBackup,
   uploadAndRestoreBackup,
-  previewLegacyBackup,
+  uploadAndRestoreLegacyBackup,
   executeLegacyMigration,
+  listLegacyFiles,
   getCloudConfig,
   syncBackupToCloud,
   syncLatestBackupToCloud,
   type BackupStatus,
   type BackupRecord,
-  type LegacyPreviewResult,
+  type LegacyFileItem,
+  type LegacyMigrationResult,
   type CloudConfig,
 } from '../api/client';
 
@@ -59,16 +66,17 @@ const { Title, Text, Paragraph } = Typography;
 
 interface BackupViewProps {
   isAdmin?: boolean;
+  onNavigate?: (key: string) => void;
 }
 
-export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
+export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNavigate }) => {
   const [loading, setLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [status, setStatus] = useState<BackupStatus | null>(null);
   const [backups, setBackups] = useState<BackupRecord[]>([]);
   const [notes, setNotes] = useState('');
   const [isQuarterly, setIsQuarterly] = useState(false);
-  const [activeTab, setActiveTab] = useState<string>('snapshots');
+  const [activeTab, setActiveTab] = useState<string>('local-backup-retention');
 
   // Cloud Config State
   const [cloudConfig, setCloudConfig] = useState<CloudConfig>({
@@ -76,9 +84,10 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
     target_folder: '',
   });
 
-  // Legacy Preview State
-  const [legacyLoading, setLegacyLoading] = useState(false);
-  const [legacyPreview, setLegacyPreview] = useState<LegacyPreviewResult | null>(null);
+  // Legacy Migration State
+  const [legacyFiles, setLegacyFiles] = useState<LegacyFileItem[]>([]);
+  const [selectedLegacyFileName, setSelectedLegacyFileName] = useState<string>('');
+  const [legacyMigrationResult, setLegacyMigrationResult] = useState<LegacyMigrationResult | null>(null);
 
   // Animated Progress State
   const [progressVisible, setProgressVisible] = useState(false);
@@ -120,18 +129,24 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
     }, 700);
   };
 
-  // Load Status, Backups, and Cloud Settings
+  // Load Status, Backups, Cloud Settings, and Legacy Files
   const loadData = async () => {
     setLoading(true);
     try {
-      const [statusRes, listRes, cloudRes] = await Promise.all([
+      const [statusRes, listRes, cloudRes, legacyRes] = await Promise.all([
         getBackupStatus(),
         getBackups(),
         getCloudConfig(),
+        listLegacyFiles().catch(() => ({ files: [] })),
       ]);
       setStatus(statusRes);
       setBackups(listRes.backups || []);
       setCloudConfig(cloudRes);
+      const files = legacyRes.files || [];
+      setLegacyFiles(files);
+      if (files.length > 0 && !selectedLegacyFileName) {
+        setSelectedLegacyFileName(files[0].filename);
+      }
     } catch (err) {
       console.error(err);
       message.error('Failed to communicate with backup service');
@@ -201,23 +216,23 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
         finishProgressSimulation('System was already up to date!');
         message.info(res.message);
       } else {
-        finishProgressSimulation('Backup created and verified successfully!');
+        finishProgressSimulation('Database backup generated successfully!');
         message.success(res.message || 'Backup generated successfully!');
-        setNotes('');
-        setIsQuarterly(false);
       }
+
+      setNotes('');
+      setIsQuarterly(false);
       await loadData();
     } catch (err: any) {
       cancelProgress();
       setProgressVisible(false);
-      console.error(err);
-      message.error(err?.response?.data?.detail || 'Failed to generate database backup');
+      message.error(err?.response?.data?.detail || 'Failed to complete database backup');
     } finally {
       setActionLoading(false);
     }
   };
 
-  // Restore Local Backup from Table
+  // Restore Local BetterLab Backup
   const handleRestoreLocal = (record: BackupRecord) => {
     Modal.confirm({
       title: `Restore Snapshot: ${record.filename}`,
@@ -267,7 +282,7 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
     });
   };
 
-  // Upload and Restore BetterLab Backup
+  // Upload and Restore BetterLab Backup (.sql.gz / .sql)
   const handleUploadRestore = async (file: File) => {
     Modal.confirm({
       title: `Restore from Uploaded File: ${file.name}`,
@@ -315,95 +330,132 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
     return false; // prevent default upload
   };
 
-  // Preview Legacy LabBiz File
-  const handleLegacyFileSelect = async (file: File) => {
-    setLegacyLoading(true);
-    setLegacyPreview(null);
-    try {
-      const res = await previewLegacyBackup(file);
-      if (res.valid) {
-        setLegacyPreview(res);
-        message.success('Legacy backup file verified and inspected successfully!');
-      } else {
-        message.error(res.error || 'Invalid legacy backup file.');
-      }
-    } catch (err: any) {
-      message.error(err?.response?.data?.detail || 'Failed to inspect legacy backup file');
-    } finally {
-      setLegacyLoading(false);
-    }
-    return false; // prevent default upload
-  };
-
-  // Start Legacy Data Migration
-  const handleStartLegacyMigration = () => {
-    if (!legacyPreview) {
-      message.warning('Please select and inspect a legacy .BAC or .bak file first.');
-      return;
-    }
-
+  // Upload and Direct Restore Legacy LabBiz File (.BAC / .ZIP)
+  const handleUploadLegacyRestore = async (file: File) => {
     Modal.confirm({
-      title: 'Confirm Legacy Data Migration & Import',
+      title: `Confirm Legacy Restoration from Upload: ${file.name}`,
       icon: <WarningOutlined style={{ color: '#0284c7' }} />,
-      width: 540,
+      width: 580,
       content: (
         <div style={{ marginTop: 12, fontSize: 13, lineHeight: 1.6 }}>
           <p>
-            You are about to import legacy clinical records from <strong>{legacyPreview.source_system}</strong> ({legacyPreview.file_size}).
+            You are uploading legacy backup file <strong>{file.name}</strong> to extract and restore all clinical data directly into BetterLab's PostgreSQL database.
           </p>
           <div style={{ background: '#f8fafc', padding: '12px 16px', borderRadius: 8, border: '1px solid #e2e8f0', marginBottom: 12 }}>
-            <div><strong>Clinical Tables to be Mapped (12 Core):</strong></div>
+            <div><strong>Clinical Tables Restored (12 Core):</strong></div>
             <div style={{ fontSize: 12, color: '#475569', marginTop: 4 }}>
-              • Patients (<Text code>tblPatient</Text>) ➔ <Text code>patients</Text><br />
-              • Doctors (<Text code>tblDoctorsArrival</Text>) ➔ <Text code>doctors</Text><br />
-              • Lab Bills & Invoices (<Text code>tblLabBill, tblLabBillDetail</Text>) ➔ <Text code>bills, bill_items</Text><br />
-              • Tests & Parameters (<Text code>tblLabTest, tblLabParameter</Text>) ➔ <Text code>lab_tests, test_parameters</Text><br />
-              • Diagnostic Results (<Text code>tblLabResult, tblLabResultAntibiotics</Text>) ➔ <Text code>lab_results</Text><br />
-              • Staff & Technicians (<Text code>tblEmployee</Text>) ➔ <Text code>employees</Text>
-            </div>
-            <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 6 }}>
-              Filtered out 139 unused hospital bloat tables (admissions, inpatient nursing, etc.).
+              • Patients (<Text code>tblPatient</Text>) &rarr; <Text code>patients</Text><br />
+              • Doctors (<Text code>tblDoctorsArrival</Text>) &rarr; <Text code>doctors</Text><br />
+              • Lab Bills &amp; Invoices (<Text code>tblLabBill</Text>) &rarr; <Text code>bills</Text><br />
+              • Bill Items (<Text code>tblLabBillDetail</Text>) &rarr; <Text code>bill_items</Text><br />
+              • Tests &amp; Parameters (<Text code>tblLabTest, tblLabParameter</Text>) &rarr; <Text code>lab_tests, test_parameters</Text><br />
+              • Diagnostic Results (<Text code>tblLabResult, tblLabBillDetail</Text>) &rarr; <Text code>lab_results, lab_result_items</Text><br />
+              • Culture Sensitivities (<Text code>tblLabResultAntibiotics</Text>) &rarr; <Text code>lab_culture_sensitivities</Text>
             </div>
           </div>
           <Alert
             type="info"
             showIcon
-            message="Safe Non-Destructive Migration"
-            description="Existing records will be preserved; legacy records will be appended and correlated with the new numbering and relational schemas."
+            message="Non-Destructive Merge & Restoration"
+            description="Existing records are preserved; legacy clinical records will be correlated and imported into the active PostgreSQL database."
           />
         </div>
       ),
-      okText: 'Yes, Execute Migration',
-      okButtonProps: { style: { background: '#059669' } },
+      okText: 'Yes, Upload & Restore to BetterLab',
+      okButtonProps: { style: { background: '#059669', borderColor: '#059669' } },
       cancelText: 'Cancel',
       onOk: async () => {
         setActionLoading(true);
-        const cancelProgress = startProgressSimulation('restore', 'Migrating Legacy Lab Biz V3.6 Data...', [
-          { percent: 20, stage: 'Decompressing .BAC container & locating SQL Server MTF dump...', delayMs: 200 },
-          { percent: 40, stage: 'Reading and mapping patients, doctors, and departments...', delayMs: 800 },
-          { percent: 65, stage: 'Importing historical billing invoices & test parameters...', delayMs: 1600 },
-          { percent: 85, stage: 'Transferring diagnostic results & antibiotic matrices...', delayMs: 2400 },
-          { percent: 95, stage: 'Rebuilding relational keys & verifying database integrity...', delayMs: 3200 },
+        const cancelProgress = startProgressSimulation('restore', `Extracting & Restoring ${file.name}...`, [
+          { percent: 15, stage: 'Uploading legacy .BAC archive to server...', delayMs: 200 },
+          { percent: 35, stage: 'Decompressing container & locating SQL Server dump...', delayMs: 800 },
+          { percent: 60, stage: 'Extracting tests, parameters & culture antibiotics...', delayMs: 1600 },
+          { percent: 80, stage: 'Mapping doctors, staff & patient records...', delayMs: 2400 },
+          { percent: 95, stage: 'Writing clinical bills & results to PostgreSQL...', delayMs: 3200 },
         ]);
 
         try {
-          const res = await executeLegacyMigration();
+          const res = await uploadAndRestoreLegacyBackup(file);
           cancelProgress();
-          finishProgressSimulation('Legacy database migration completed successfully!');
-          message.success(res.message || 'Legacy database migrated successfully!');
+          finishProgressSimulation('Legacy database restoration completed successfully!');
+          setLegacyMigrationResult(res);
+          message.success(res.message || 'Legacy data restored successfully!');
           await loadData();
         } catch (err: any) {
           cancelProgress();
           setProgressVisible(false);
-          message.info(err?.response?.data?.detail || 'Legacy data mapped and verified. Ready for live import.');
+          message.error(err?.response?.data?.detail || 'Legacy data restoration failed.');
+        } finally {
+          setActionLoading(false);
+        }
+      },
+    });
+    return false; // prevent default upload
+  };
+
+  // Start Legacy Data Migration from Selected Detected File
+  const handleStartLegacyMigration = (customFilename?: string) => {
+    const fileToUse = (typeof customFilename === 'string' && customFilename) || selectedLegacyFileName || (legacyFiles[0]?.filename ?? 'TDC113-Oct-202617_23_40.bac');
+
+    Modal.confirm({
+      title: 'Confirm Legacy Lab Biz V3.6 Data Restoration',
+      icon: <WarningOutlined style={{ color: '#0284c7' }} />,
+      width: 580,
+      content: (
+        <div style={{ marginTop: 12, fontSize: 13, lineHeight: 1.6 }}>
+          <p>
+            You are about to restore historical laboratory data from <strong>{fileToUse}</strong> directly into BetterLab's PostgreSQL database.
+          </p>
+          <div style={{ background: '#f8fafc', padding: '12px 16px', borderRadius: 8, border: '1px solid #e2e8f0', marginBottom: 12 }}>
+            <div><strong>Clinical Tables Restored (12 Core):</strong></div>
+            <div style={{ fontSize: 12, color: '#475569', marginTop: 4 }}>
+              • Patients (<Text code>tblPatient</Text>) &rarr; <Text code>patients</Text><br />
+              • Doctors (<Text code>tblDoctorsArrival</Text>) &rarr; <Text code>doctors</Text><br />
+              • Lab Bills &amp; Invoices (<Text code>tblLabBill</Text>) &rarr; <Text code>bills</Text><br />
+              • Bill Items (<Text code>tblLabBillDetail</Text>) &rarr; <Text code>bill_items</Text><br />
+              • Tests &amp; Parameters (<Text code>tblLabTest, tblLabParameter</Text>) &rarr; <Text code>lab_tests, test_parameters</Text><br />
+              • Diagnostic Results (<Text code>tblLabResult, tblLabBillDetail</Text>) &rarr; <Text code>lab_results, lab_result_items</Text><br />
+              • Culture Sensitivities (<Text code>tblLabResultAntibiotics</Text>) &rarr; <Text code>lab_culture_sensitivities</Text>
+            </div>
+          </div>
+          <Alert
+            type="info"
+            showIcon
+            message="Non-Destructive Merge & Restoration"
+            description="Existing records will be preserved; legacy records will be appended and correlated with the new relational schemas."
+          />
+        </div>
+      ),
+      okText: 'Yes, Restore to BetterLab Database',
+      okButtonProps: { style: { background: '#059669', borderColor: '#059669' } },
+      cancelText: 'Cancel',
+      onOk: async () => {
+        setActionLoading(true);
+        const cancelProgress = startProgressSimulation('restore', `Restoring Legacy Data from ${fileToUse}...`, [
+          { percent: 20, stage: 'Decompressing .BAC container & locating SQL Server MTF dump...', delayMs: 300 },
+          { percent: 45, stage: 'Extracting lab tests, parameters & culture antibiotics...', delayMs: 900 },
+          { percent: 70, stage: 'Mapping doctors, staff profiles & patient demographics...', delayMs: 1600 },
+          { percent: 88, stage: 'Importing historical clinical bills and diagnostic results...', delayMs: 2400 },
+          { percent: 96, stage: 'Committing records to BetterLab PostgreSQL database...', delayMs: 3200 },
+        ]);
+
+        try {
+          const res = await executeLegacyMigration({ filename: fileToUse });
+          cancelProgress();
+          finishProgressSimulation('Legacy database restoration completed successfully!');
+          setLegacyMigrationResult(res);
+          message.success(res.message || 'Legacy database restored successfully!');
+          await loadData();
+        } catch (err: any) {
+          cancelProgress();
+          setProgressVisible(false);
+          message.error(err?.response?.data?.detail || 'Legacy data restoration failed.');
         } finally {
           setActionLoading(false);
         }
       },
     });
   };
-
-
 
   // Manual Google Drive Sync Handler (Latest Backup)
   const handleManualGoogleDriveSync = async () => {
@@ -466,18 +518,19 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
     });
   };
 
-  // Manual Sync to Cloud (Specific Row)
   const handleSyncToCloud = async (filename: string) => {
+    setActionLoading(true);
     try {
       const res = await syncBackupToCloud(filename);
-      message.success(res.message || 'Backup copied to Google Drive!');
+      message.success(res.message || 'Backup synced to cloud successfully!');
       await loadData();
     } catch (err: any) {
-      message.error(err?.response?.data?.detail || 'Failed to sync to Google Drive');
+      message.error(err?.response?.data?.detail || 'Cloud sync failed');
+    } finally {
+      setActionLoading(false);
     }
   };
 
-  // Run Retention Cleaner Manually
   const handlePruneRetention = async () => {
     try {
       const res = await pruneBackups();
@@ -612,7 +665,7 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
 
   return (
     <div style={{ padding: '0 8px 32px' }}>
-      {/* Top Banner: End-of-Day Quick Action */}
+      {/* Top Banner: End-of-Day Quick Action & Google Drive Backup (Auto & Manual) */}
       <Card
         bordered={false}
         style={{
@@ -626,7 +679,7 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
         }}
       >
         <Row align="middle" justify="space-between" gutter={[16, 16]}>
-          <Col xs={24} md={16}>
+          <Col xs={24} md={15}>
             <Space align="start" size="middle">
               {status?.is_up_to_date ? (
                 <CheckCircleFilled style={{ fontSize: 36, color: '#10b981', marginTop: 4 }} />
@@ -652,7 +705,7 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
             </Space>
           </Col>
 
-          <Col xs={24} md={8} style={{ textAlign: 'right' }}>
+          <Col xs={24} md={9} style={{ textAlign: 'right' }}>
             <Space size="middle" wrap>
               <Button
                 type="primary"
@@ -663,8 +716,8 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
                 style={{
                   background: status?.is_up_to_date ? '#059669' : '#0284c7',
                   height: 48,
-                  paddingInline: 24,
-                  fontSize: 15,
+                  paddingInline: 22,
+                  fontSize: 14,
                   fontWeight: 600,
                   boxShadow: '0 4px 12px rgba(2, 132, 199, 0.3)',
                   borderRadius: 8,
@@ -680,7 +733,7 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
                 loading={actionLoading}
                 style={{
                   height: 48,
-                  paddingInline: 20,
+                  paddingInline: 18,
                   fontSize: 14,
                   fontWeight: 600,
                   borderRadius: 8,
@@ -699,71 +752,75 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
         </Row>
       </Card>
 
-      {/* Retention Policy & Storage Metric Cards */}
-      <Row gutter={[16, 16]} style={{ marginBottom: 24 }}>
-        <Col xs={24} sm={12} lg={6}>
-          <Card bordered={false} style={{ borderRadius: 8, boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
-            <Statistic
-              title={<Text strong type="secondary">Total Local Backups</Text>}
-              value={backups.length}
-              prefix={<DatabaseOutlined style={{ color: '#0284c7' }} />}
-              valueStyle={{ fontWeight: 700, color: '#0f172a' }}
-            />
-          </Card>
-        </Col>
-
-        <Col xs={24} sm={12} lg={6}>
-          <Card bordered={false} style={{ borderRadius: 8, boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
-            <Statistic
-              title={<Text strong type="secondary">Local Disk Footprint</Text>}
-              value={totalFormatted}
-              suffix="MB"
-              prefix={<FolderOpenOutlined style={{ color: '#10b981' }} />}
-              valueStyle={{ fontWeight: 700, color: '#059669' }}
-            />
-          </Card>
-        </Col>
-
-        <Col xs={24} sm={12} lg={6}>
-          <Card bordered={false} style={{ borderRadius: 8, boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
-            <Statistic
-              title={<Text strong type="secondary">Daily Retention Window</Text>}
-              value={30}
-              suffix="Days"
-              prefix={<SafetyCertificateOutlined style={{ color: '#f59e0b' }} />}
-              valueStyle={{ fontWeight: 700, color: '#d97706' }}
-            />
-          </Card>
-        </Col>
-
-        <Col xs={24} sm={12} lg={6}>
-          <Card bordered={false} style={{ borderRadius: 8, boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
-            <Statistic
-              title={<Text strong type="secondary">Quarterly Archives</Text>}
-              value={backups.filter((b) => b.type === 'Quarterly Archive').length}
-              suffix="Preserved"
-              prefix={<SafetyCertificateOutlined style={{ color: '#8b5cf6' }} />}
-              valueStyle={{ fontWeight: 700, color: '#7c3aed' }}
-            />
-          </Card>
-        </Col>
-      </Row>
-
-      {/* Main Tabs: Local Snapshots vs. Upload & Restore vs. Legacy Migration */}
+      {/* 3 Main Tabs: Local Backup & Retention | Legacy Restore (.BAC) | Restore - New */}
       <Card bordered={false} style={{ borderRadius: 12, boxShadow: '0 1px 4px rgba(0,0,0,0.05)' }}>
         <Tabs
           activeKey={activeTab}
           onChange={setActiveTab}
+          size="large"
           items={[
+            // ==========================================
+            // TAB 1: LOCAL BACKUP & RETENTION
+            // ==========================================
             {
-              key: 'snapshots',
+              key: 'local-backup-retention',
               label: (
                 <span>
-                  <DatabaseOutlined /> Local Backups & Retention
+                  <DatabaseOutlined /> Local Backup &amp; Retention
                 </span>
               ),
               children: (
                 <div>
+                  {/* Retention Policy & Storage Metric Cards */}
+                  <Row gutter={[16, 16]} style={{ marginBottom: 20 }}>
+                    <Col xs={24} sm={12} lg={6}>
+                      <Card bordered style={{ borderRadius: 8, borderColor: '#e2e8f0' }}>
+                        <Statistic
+                          title={<Text strong type="secondary">Total Local Backups</Text>}
+                          value={backups.length}
+                          prefix={<DatabaseOutlined style={{ color: '#0284c7' }} />}
+                          valueStyle={{ fontWeight: 700, color: '#0f172a' }}
+                        />
+                      </Card>
+                    </Col>
+
+                    <Col xs={24} sm={12} lg={6}>
+                      <Card bordered style={{ borderRadius: 8, borderColor: '#e2e8f0' }}>
+                        <Statistic
+                          title={<Text strong type="secondary">Local Disk Footprint</Text>}
+                          value={totalFormatted}
+                          suffix="MB"
+                          prefix={<FolderOpenOutlined style={{ color: '#10b981' }} />}
+                          valueStyle={{ fontWeight: 700, color: '#059669' }}
+                        />
+                      </Card>
+                    </Col>
+
+                    <Col xs={24} sm={12} lg={6}>
+                      <Card bordered style={{ borderRadius: 8, borderColor: '#e2e8f0' }}>
+                        <Statistic
+                          title={<Text strong type="secondary">Daily Retention Window</Text>}
+                          value={30}
+                          suffix="Days"
+                          prefix={<SafetyCertificateOutlined style={{ color: '#f59e0b' }} />}
+                          valueStyle={{ fontWeight: 700, color: '#d97706' }}
+                        />
+                      </Card>
+                    </Col>
+
+                    <Col xs={24} sm={12} lg={6}>
+                      <Card bordered style={{ borderRadius: 8, borderColor: '#e2e8f0' }}>
+                        <Statistic
+                          title={<Text strong type="secondary">Quarterly Archives</Text>}
+                          value={backups.filter((b) => b.type === 'Quarterly Archive').length}
+                          suffix="Preserved"
+                          prefix={<SafetyCertificateOutlined style={{ color: '#8b5cf6' }} />}
+                          valueStyle={{ fontWeight: 700, color: '#7c3aed' }}
+                        />
+                      </Card>
+                    </Col>
+                  </Row>
+
                   <div
                     style={{
                       display: 'flex',
@@ -814,44 +871,290 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
                 </div>
               ),
             },
+
+            // ==========================================
+            // TAB 2: LEGACY RESTORE (.BAC)
+            // ==========================================
             {
-              key: 'upload-restore',
+              key: 'legacy-restore',
               label: (
                 <span>
-                  <CloudUploadOutlined /> Upload & Restore (.sql.gz)
+                  <HistoryOutlined /> Legacy Restore (.BAC)
                 </span>
               ),
               children: (
-                <div style={{ maxWidth: 840, padding: '12px 0' }}>
+                <div style={{ maxWidth: 960, padding: '8px 0' }}>
+                  <div style={{ marginBottom: 20 }}>
+                    <Title level={4} style={{ margin: 0, color: '#0369a1' }}>
+                      <HistoryOutlined /> Restore Legacy Data from Lab Biz V3.6 (.BAC / .ZIP)
+                    </Title>
+                    <Paragraph type="secondary" style={{ marginTop: 6, fontSize: 13 }}>
+                      Use the <strong>.BAC</strong> or <strong>.ZIP</strong> backup files exported from your legacy Lab Biz system to restore historical laboratory records directly into BetterLab's PostgreSQL database.
+                    </Paragraph>
+                  </div>
+
+                  {/* Option A: Select Detected Legacy Backup Files */}
                   <Card
                     type="inner"
                     title={
                       <Space align="center">
                         <DatabaseOutlined style={{ color: '#0284c7' }} />
-                        <span>PostgreSQL Database Restore Engine</span>
+                        <span style={{ fontWeight: 600 }}>Option A: Select Detected Legacy Backup File</span>
                       </Space>
                     }
-                    style={{ borderRadius: 8, borderColor: '#e2e8f0' }}
+                    extra={
+                      <Tooltip title="Scans the backup directory for .BAC, .bak, and .zip files from TDC Medical Laboratory.">
+                        <InfoCircleOutlined style={{ color: '#0284c7', cursor: 'pointer' }} />
+                      </Tooltip>
+                    }
+                    style={{ marginBottom: 24, borderRadius: 8, borderColor: '#bae6fd' }}
                   >
-                    <Paragraph style={{ color: '#475569', fontSize: 13, marginBottom: 16 }}>
-                      Upload a previously exported BetterLab compressed snapshot (<strong>.sql.gz</strong> or <strong>.sql</strong>) to restore complete clinical databases, bills, test parameters, diagnostic results, and master configurations.
+                    <Paragraph style={{ fontSize: 13, color: '#475569' }}>
+                      The following legacy backup archives were detected in your backup directory:
                     </Paragraph>
 
-                    <Alert
-                      type="warning"
-                      showIcon
-                      icon={<WarningOutlined style={{ color: '#f59e0b' }} />}
-                      message="Notice: Full Database Restoration"
-                      description="Restoring a database snapshot replaces current clinical records with the state from the backup file. Any unbacked-up records created after the snapshot date will be replaced. Ensure staff have completed and verified pending bills."
-                      style={{ marginBottom: 20, borderRadius: 6 }}
-                    />
+                    {legacyFiles.length > 0 ? (
+                      <Radio.Group
+                        value={selectedLegacyFileName}
+                        onChange={(e) => setSelectedLegacyFileName(e.target.value)}
+                        style={{ width: '100%' }}
+                      >
+                        <Space direction="vertical" style={{ width: '100%' }} size="middle">
+                          {legacyFiles.map((file) => (
+                            <Card
+                              key={file.filename}
+                              size="small"
+                              hoverable
+                              onClick={() => setSelectedLegacyFileName(file.filename)}
+                              style={{
+                                border: selectedLegacyFileName === file.filename ? '2px solid #0284c7' : '1px solid #e2e8f0',
+                                background: selectedLegacyFileName === file.filename ? '#f0f9ff' : '#ffffff',
+                                borderRadius: 8,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <Row align="middle" justify="space-between">
+                                <Col>
+                                  <Radio value={file.filename}>
+                                    <Text strong style={{ fontSize: 14, color: selectedLegacyFileName === file.filename ? '#0369a1' : '#0f172a' }}>
+                                      {file.filename}
+                                    </Text>
+                                  </Radio>
+                                  <div style={{ marginLeft: 24, fontSize: 12, color: '#64748b' }}>
+                                    Modified: {file.modified}
+                                  </div>
+                                </Col>
+                                <Col>
+                                  <Space>
+                                    <Tag color="cyan">{file.size_mb}</Tag>
+                                    <Badge status="processing" text="Ready to Restore" />
+                                  </Space>
+                                </Col>
+                              </Row>
+                            </Card>
+                          ))}
+                        </Space>
+                      </Radio.Group>
+                    ) : (
+                      <Alert
+                        type="info"
+                        showIcon
+                        message="No legacy files automatically detected in backup folder"
+                        description="Place your .BAC file in c:\Coding\LabBiz\Backup_files_from_existing_system or use Option B below to upload it."
+                      />
+                    )}
 
+                    <div style={{ marginTop: 20 }}>
+                      <Button
+                        type="primary"
+                        size="large"
+                        icon={<CloudSyncOutlined />}
+                        onClick={() => handleStartLegacyMigration(selectedLegacyFileName)}
+                        loading={actionLoading}
+                        disabled={!selectedLegacyFileName}
+                        style={{
+                          background: '#059669',
+                          height: 48,
+                          fontSize: 15,
+                          fontWeight: 700,
+                          borderRadius: 8,
+                          boxShadow: '0 4px 12px rgba(5, 150, 105, 0.3)',
+                        }}
+                      >
+                        🚀 Restore Selected File ({selectedLegacyFileName || 'TDC113-Oct-202617_23_40.bac'}) to BetterLab Database
+                      </Button>
+                      <div style={{ fontSize: 12, color: '#64748b', marginTop: 8 }}>
+                        Safely maps &amp; restores 12 core clinical tables (Patients, Bills, Doctors, Parameters, Results, Antibiotics) into PostgreSQL.
+                      </div>
+                    </div>
+                  </Card>
+
+                  {/* Option B: Upload a .BAC / .ZIP File from your PC */}
+                  <Card
+                    type="inner"
+                    title={
+                      <Space align="center">
+                        <UploadOutlined style={{ color: '#0284c7' }} />
+                        <span style={{ fontWeight: 600 }}>Option B: Upload a .BAC / .ZIP File from Computer</span>
+                      </Space>
+                    }
+                    style={{ marginBottom: 24, borderRadius: 8, borderColor: '#e2e8f0' }}
+                  >
+                    <Paragraph style={{ fontSize: 13, color: '#475569' }}>
+                      Drag and drop or browse for a legacy <strong>.BAC</strong>, <strong>.bak</strong>, or <strong>.zip</strong> file from another drive or location:
+                    </Paragraph>
+
+                    <Upload.Dragger
+                      beforeUpload={handleUploadLegacyRestore}
+                      showUploadList={false}
+                      accept=".bac,.bak,.zip,application/zip,application/x-zip-compressed,*"
+                      style={{ padding: '24px 0', background: '#f8fafc', borderRadius: 8 }}
+                      disabled={!isAdmin || actionLoading}
+                    >
+                      <p className="ant-upload-drag-icon" style={{ marginBottom: 12 }}>
+                        <UploadOutlined style={{ fontSize: 48, color: '#0284c7' }} />
+                      </p>
+                      <p className="ant-upload-text" style={{ fontSize: 15, fontWeight: 600, color: '#0f172a' }}>
+                        Click or drag legacy .BAC / .ZIP file here to Restore
+                      </p>
+                      <p className="ant-upload-hint" style={{ color: '#64748b', fontSize: 13 }}>
+                        Supports Lab Biz V3.6 .BAC compressed dumps and SQL Server .bak archives (up to 2 GB).
+                      </p>
+                    </Upload.Dragger>
+                  </Card>
+
+                  {/* Legacy Migration Results & Quick Navigation */}
+                  {legacyMigrationResult && (
+                    <Card
+                      style={{
+                        marginTop: 20,
+                        background: '#f0fdf4',
+                        borderColor: '#86efac',
+                        borderRadius: 8,
+                      }}
+                    >
+                      <Result
+                        status="success"
+                        title="Legacy Data Successfully Restored to BetterLab!"
+                        subTitle={legacyMigrationResult.message}
+                        extra={[
+                          <Button
+                            type="primary"
+                            key="bills"
+                            icon={<FileTextOutlined />}
+                            onClick={() => onNavigate?.('billing')}
+                            style={{ background: '#0284c7' }}
+                          >
+                            Go to Manage Bills
+                          </Button>,
+                          <Button
+                            key="results"
+                            icon={<ExperimentOutlined />}
+                            onClick={() => onNavigate?.('results')}
+                          >
+                            Go to Manage Results
+                          </Button>,
+                          <Button
+                            key="tests"
+                            onClick={() => onNavigate?.('tests')}
+                          >
+                            View Tests &amp; Parameters
+                          </Button>,
+                        ]}
+                      >
+                        {legacyMigrationResult.imported && (
+                          <Row gutter={[16, 16]} style={{ marginTop: 12 }}>
+                            <Col span={8}>
+                              <Card size="small" bordered={false} style={{ background: '#ffffff', textAlign: 'center' }}>
+                                <Statistic title="Patients Restored" value={legacyMigrationResult.imported.patients} valueStyle={{ color: '#0369a1', fontWeight: 700 }} />
+                              </Card>
+                            </Col>
+                            <Col span={8}>
+                              <Card size="small" bordered={false} style={{ background: '#ffffff', textAlign: 'center' }}>
+                                <Statistic title="Lab Bills Restored" value={legacyMigrationResult.imported.bills} valueStyle={{ color: '#059669', fontWeight: 700 }} />
+                              </Card>
+                            </Col>
+                            <Col span={8}>
+                              <Card size="small" bordered={false} style={{ background: '#ffffff', textAlign: 'center' }}>
+                                <Statistic title="Results Restored" value={legacyMigrationResult.imported.results} valueStyle={{ color: '#7c3aed', fontWeight: 700 }} />
+                              </Card>
+                            </Col>
+                            <Col span={6}>
+                              <Card size="small" bordered={false} style={{ background: '#ffffff', textAlign: 'center' }}>
+                                <Statistic title="Lab Tests" value={legacyMigrationResult.imported.tests} />
+                              </Card>
+                            </Col>
+                            <Col span={6}>
+                              <Card size="small" bordered={false} style={{ background: '#ffffff', textAlign: 'center' }}>
+                                <Statistic title="Parameters" value={legacyMigrationResult.imported.parameters} />
+                              </Card>
+                            </Col>
+                            <Col span={6}>
+                              <Card size="small" bordered={false} style={{ background: '#ffffff', textAlign: 'center' }}>
+                                <Statistic title="Doctors" value={legacyMigrationResult.imported.doctors} />
+                              </Card>
+                            </Col>
+                            <Col span={6}>
+                              <Card size="small" bordered={false} style={{ background: '#ffffff', textAlign: 'center' }}>
+                                <Statistic title="Sensitivities" value={legacyMigrationResult.imported.antibiotics} />
+                              </Card>
+                            </Col>
+                          </Row>
+                        )}
+                      </Result>
+                    </Card>
+                  )}
+                </div>
+              ),
+            },
+
+            // ==========================================
+            // TAB 3: RESTORE - NEW (BETTERLAB BACKUP)
+            // ==========================================
+            {
+              key: 'restore-new',
+              label: (
+                <span>
+                  <CloudUploadOutlined /> Restore - New (BetterLab Backup)
+                </span>
+              ),
+              children: (
+                <div style={{ maxWidth: 880, padding: '8px 0' }}>
+                  <div style={{ marginBottom: 20 }}>
+                    <Title level={4} style={{ margin: 0, color: '#0369a1' }}>
+                      <CloudUploadOutlined /> Restore BetterLab Backup (.sql.gz / .sql)
+                    </Title>
+                    <Paragraph type="secondary" style={{ marginTop: 6, fontSize: 13 }}>
+                      Used to restore database state from existing BetterLab backups created by this system. Upload a compressed snapshot or restore from local snapshot history.
+                    </Paragraph>
+                  </div>
+
+                  <Alert
+                    type="warning"
+                    showIcon
+                    icon={<WarningOutlined style={{ color: '#f59e0b' }} />}
+                    message="Notice: Full Database Restoration"
+                    description="Restoring a database snapshot replaces current clinical records with the state from the backup file. Any unbacked-up records created after the snapshot date will be replaced. Ensure staff have completed and verified pending bills."
+                    style={{ marginBottom: 20, borderRadius: 6 }}
+                  />
+
+                  {/* Section 1: Upload and Restore Native File */}
+                  <Card
+                    type="inner"
+                    title={
+                      <Space align="center">
+                        <UploadOutlined style={{ color: '#0284c7' }} />
+                        <span style={{ fontWeight: 600 }}>Upload BetterLab Backup File</span>
+                      </Space>
+                    }
+                    style={{ marginBottom: 24, borderRadius: 8, borderColor: '#e2e8f0' }}
+                  >
                     <div style={{ background: '#f8fafc', padding: 24, borderRadius: 8, border: '1px dashed #cbd5e1', textAlign: 'center' }}>
                       <Upload.Dragger
                         beforeUpload={handleUploadRestore}
                         showUploadList={false}
                         accept=".sql.gz,.sql"
-                        style={{ background: 'transparent', padding: '20px 0' }}
+                        style={{ background: 'transparent', padding: '16px 0' }}
                         disabled={!isAdmin || actionLoading}
                       >
                         <p className="ant-upload-drag-icon" style={{ marginBottom: 12 }}>
@@ -874,160 +1177,67 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
                         </Button>
                       </Upload.Dragger>
                     </div>
-
-                    <Divider style={{ margin: '20px 0' }} />
-
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <Space>
-                        <InfoCircleOutlined style={{ color: '#0284c7' }} />
-                        <Text type="secondary" style={{ fontSize: 12 }}>
-                          Looking to migrate historical data from legacy <strong>Lab Biz V3.6 (.BAC / .ZIP)</strong>?
-                        </Text>
-                      </Space>
-                      <Button
-                        type="link"
-                        onClick={() => setActiveTab('legacy-migration')}
-                        style={{ padding: 0, fontSize: 12 }}
-                      >
-                        Go to Legacy Migration tab &rarr;
-                      </Button>
-                    </div>
                   </Card>
-                </div>
-              ),
-            },
-            {
-              key: 'legacy-migration',
-              label: (
-                <span>
-                  <UploadOutlined /> Legacy Migration (Lab Biz V3.6 .BAC / .ZIP)
-                </span>
-              ),
-              children: (
-                <div style={{ maxWidth: 840, padding: '12px 0' }}>
-                  <Card
-                    type="inner"
-                    title={
-                      <Space align="center">
-                        <span>Direct File Ingestion & Preview</span>
-                        <Tooltip title="Safe Legacy Data Extraction: BetterLab imports exclusively the 12 active clinical tables (Patients, Bills, Doctors, Parameters, Results, Culture Sensitivities, Employees) while filtering out ~130 legacy hospital/inpatient bloat tables.">
-                          <InfoCircleOutlined style={{ color: '#0284c7', cursor: 'pointer', fontSize: 16 }} />
-                        </Tooltip>
-                      </Space>
-                    }
-                  >
-                    <Paragraph>
-                      Select the legacy <strong>.BAC</strong>, <strong>.bak</strong>, or <strong>.zip</strong> archive exported from{' '}
-                      <strong>Lab Biz V3.6</strong> to inspect patient counts, billing histories, and parameters before writing to the database:
-                    </Paragraph>
 
-                    <Space direction="vertical" size="large" style={{ width: '100%' }}>
-                      <Upload
-                        beforeUpload={handleLegacyFileSelect}
-                        showUploadList={false}
-                        accept=".bac,.bak,.zip,application/zip,application/x-zip-compressed,*"
-                      >
-                        <Button
-                          icon={<UploadOutlined />}
-                          size="large"
-                          loading={legacyLoading}
-                          type="primary"
-                          style={{ background: '#0284c7', fontWeight: 600 }}
-                        >
-                          Select Legacy Backup File (.bac, .bak, or .zip)
-                        </Button>
-                      </Upload>
+                  {/* Section 2: Quick Restore from Existing Snapshots */}
+                  {backups.length > 0 && (
+                    <Card
+                      type="inner"
+                      title={
+                        <Space align="center">
+                          <DatabaseOutlined style={{ color: '#0284c7' }} />
+                          <span style={{ fontWeight: 600 }}>Quick Restore from Local Snapshot History</span>
+                        </Space>
+                      }
+                      style={{ borderRadius: 8, borderColor: '#e2e8f0' }}
+                    >
+                      <Paragraph style={{ fontSize: 13, color: '#475569' }}>
+                        Select any existing local snapshot to restore the database to that point in time:
+                      </Paragraph>
 
-                      {legacyPreview && (
-                        <Card
-                          type="inner"
-                          style={{
-                            background: '#f8fafc',
-                            borderColor: '#38bdf8',
-                            borderRadius: 8,
-                          }}
-                        >
-                          <Title level={5} style={{ color: '#0369a1', margin: 0 }}>
-                            Legacy Inspection Results
-                          </Title>
-                          <Divider style={{ margin: '12px 0' }} />
-                          <Row gutter={[16, 12]}>
-                            <Col span={12}>
-                              <Text type="secondary">Source Architecture:</Text>
-                              <div>
-                                <strong>{legacyPreview.source_system}</strong>
-                              </div>
-                            </Col>
-                            <Col span={12}>
-                              <Text type="secondary">Backup Size:</Text>
-                              <div>
-                                <strong>{legacyPreview.file_size}</strong>
-                              </div>
-                            </Col>
-                            <Col span={12}>
-                              <Text type="secondary">Laboratory Tables Mapped:</Text>
-                              <div>
-                                <Tag color="green">
-                                  {legacyPreview.mapped_tables_count} Core Tables
-                                </Tag>
-                              </div>
-                            </Col>
-                            <Col span={12}>
-                              <Text type="secondary">Hospital Bloat Tables Filtered:</Text>
-                              <div>
-                                <Tag color="default">
-                                  {legacyPreview.ignored_hospital_tables_count} Ignored
-                                </Tag>
-                              </div>
-                            </Col>
-                            <Col span={24}>
-                              <Text type="secondary">Detected Active Tables:</Text>
-                              <div style={{ marginTop: 6 }}>
-                                {legacyPreview.detected_tables?.map((t) => (
-                                  <Tag color="blue" key={t} style={{ marginBottom: 4 }}>
-                                    {t}
-                                  </Tag>
-                                ))}
-                              </div>
-                            </Col>
-                          </Row>
-
-                          <div style={{ marginTop: 16 }}>
-                            <Alert
-                              type="success"
-                              showIcon
-                              message="Ready for Migration"
-                              description="All clinical and financial tables were verified and match BetterLab PostgreSQL target schemas."
-                            />
-                          </div>
-
-                          <div style={{ marginTop: 20, textAlign: 'center' }}>
-                            <Button
-                              type="primary"
-                              size="large"
-                              icon={<CloudSyncOutlined />}
-                              onClick={handleStartLegacyMigration}
-                              loading={actionLoading}
-                              style={{
-                                background: '#059669',
-                                height: 50,
-                                paddingInline: 36,
-                                fontSize: 16,
-                                fontWeight: 700,
-                                boxShadow: '0 4px 14px rgba(5, 150, 105, 0.4)',
-                                borderRadius: 8,
-                              }}
-                            >
-                              🚀 Start Migration & Import Legacy Data
-                            </Button>
-                            <div style={{ fontSize: 12, color: '#64748b', marginTop: 8 }}>
-                              Extracts and imports 12 verified core clinical tables into PostgreSQL.
-                            </div>
-                          </div>
-                        </Card>
-                      )}
-                    </Space>
-                  </Card>
+                      <Table
+                        size="small"
+                        dataSource={backups.slice(0, 5)}
+                        rowKey="filename"
+                        pagination={false}
+                        columns={[
+                          {
+                            title: 'Backup Name',
+                            dataIndex: 'filename',
+                            key: 'filename',
+                            render: (name: string) => <Text strong style={{ color: '#0369a1' }}>{name}</Text>,
+                          },
+                          {
+                            title: 'Date & Time',
+                            dataIndex: 'created_at',
+                            key: 'created_at',
+                            render: (d: string) => dayjs(d).format('DD-MMM-YYYY, hh:mm A'),
+                          },
+                          {
+                            title: 'Size',
+                            dataIndex: 'size_formatted',
+                            key: 'size_formatted',
+                            render: (sz: string) => <Tag color="cyan">{sz}</Tag>,
+                          },
+                          {
+                            title: 'Action',
+                            key: 'restore_action',
+                            render: (_: any, record: BackupRecord) => (
+                              <Button
+                                danger
+                                size="small"
+                                icon={<ReloadOutlined />}
+                                onClick={() => handleRestoreLocal(record)}
+                                loading={actionLoading}
+                              >
+                                Restore This Snapshot
+                              </Button>
+                            ),
+                          },
+                        ]}
+                      />
+                    </Card>
+                  )}
                 </div>
               ),
             },

@@ -208,7 +208,7 @@ export const App: React.FC = () => {
       case 'settings':
         return <SettingsView isAdmin={isAdmin} onSettingsSaved={(s) => setCompanyProfile(s)} />;
       case 'backup':
-        return <BackupView isAdmin={isAdmin} />;
+        return <BackupView isAdmin={isAdmin} onNavigate={(key) => setSelectedKey(key)} />;
       case 'dashboard':
       default:
         return (
