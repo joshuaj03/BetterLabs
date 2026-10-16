@@ -835,22 +835,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
                         style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.05)', marginBottom: 20 }}
                       >
                         <Paragraph style={{ fontSize: 13, color: '#475569' }}>
-                          Replicate every database backup to Google Drive for offsite disaster recovery.
+                          Upload quarterly compliance archives and on-demand snapshots to Google Drive for secure offsite disaster recovery.
                         </Paragraph>
 
                         <Form.Item
                           name="google_drive_folder"
-                          label="Google Drive Target Folder Path or Cloud Name"
-                          tooltip="E.g. 'G:\My Drive\TDC_Medical_Laboratory_Backups' if Google Drive for Desktop is installed, or cloud folder name."
+                          label="Google Drive Target Folder Path"
+                          tooltip="E.g. 'G:\My Drive\TDC_Medical_Laboratory_Backups' if Google Drive for Desktop is installed, or synchronized folder path."
                         >
                           <Input placeholder="e.g. G:\My Drive\TDC_Medical_Laboratory_Backups" size="large" />
                         </Form.Item>
 
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
                           <div>
-                            <Text strong>Auto-Sync Backups to Google Drive</Text>
+                            <Text strong>Auto-Sync Quarterly Archives to Google Drive</Text>
                             <div style={{ fontSize: 12, color: '#64748b' }}>
-                              Immediately uploads fresh snapshots to Google Drive.
+                              Automatically copies quarterly compliance archives to Google Drive. Daily backups remain local/mirrored and can be synced on demand.
                             </div>
                           </div>
                           <Form.Item name="google_drive_enabled" valuePropName="checked" noStyle>

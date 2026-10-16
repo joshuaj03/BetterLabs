@@ -345,8 +345,9 @@ def create_postgres_backup(
     except Exception:
         pass
 
+    # Automated Google Drive Sync: Triggered every quarter (for quarterly compliance archives), or on manual user command
     gd_synced = False
-    if gd_config.get("enabled") and gd_config.get("target_folder"):
+    if is_quarterly_archive and gd_config.get("enabled") and gd_config.get("target_folder"):
         target_folder = gd_config.get("target_folder")
         try:
             if os.path.isdir(target_folder):
@@ -355,9 +356,9 @@ def create_postgres_backup(
                 gd_synced = True
                 gd_config["last_sync_time"] = now.isoformat()
                 manifest["google_drive"] = gd_config
-                logger.info(f"Auto-synced backup to Google Drive folder: {dest_file}")
+                logger.info(f"Auto-synced quarterly archive to Google Drive folder: {dest_file}")
         except Exception as e:
-            logger.warning(f"Google Drive auto-sync copy failed: {e}")
+            logger.warning(f"Google Drive quarterly archive sync failed: {e}")
 
     # Mirror to Secondary Storage Location
     secondary_synced = False

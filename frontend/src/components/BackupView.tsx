@@ -12,8 +12,6 @@ import {
   Modal,
   Tooltip,
   Tabs,
-  Input,
-  Checkbox,
   Statistic,
   Upload,
   Divider,
@@ -36,6 +34,7 @@ import {
   WarningOutlined,
   CloudUploadOutlined,
   HddOutlined,
+  InfoCircleOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import {
@@ -48,7 +47,6 @@ import {
   previewLegacyBackup,
   executeLegacyMigration,
   getCloudConfig,
-  updateCloudConfig,
   syncBackupToCloud,
   type BackupStatus,
   type BackupRecord,
@@ -75,9 +73,6 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
     enabled: false,
     target_folder: '',
   });
-  const [cloudFolderInput, setCloudFolderInput] = useState('');
-  const [cloudAutoSync, setCloudAutoSync] = useState(false);
-  const [savingCloud, setSavingCloud] = useState(false);
 
   // Legacy Preview State
   const [legacyLoading, setLegacyLoading] = useState(false);
@@ -135,8 +130,6 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
       setStatus(statusRes);
       setBackups(listRes.backups || []);
       setCloudConfig(cloudRes);
-      setCloudFolderInput(cloudRes.target_folder || '');
-      setCloudAutoSync(cloudRes.enabled || false);
     } catch (err) {
       console.error(err);
       message.error('Failed to communicate with backup service');
@@ -408,19 +401,7 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
     });
   };
 
-  // Save Google Drive Settings
-  const handleSaveCloudSettings = async () => {
-    setSavingCloud(true);
-    try {
-      const res = await updateCloudConfig(cloudAutoSync, cloudFolderInput);
-      message.success(res.message || 'Google Drive configuration saved!');
-      setCloudConfig(res.config);
-    } catch (err: any) {
-      message.error('Failed to save Google Drive settings');
-    } finally {
-      setSavingCloud(false);
-    }
-  };
+
 
   // Manual Sync to Cloud
   const handleSyncToCloud = async (filename: string) => {
@@ -775,27 +756,17 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
               ),
               children: (
                 <div style={{ maxWidth: 840, padding: '12px 0' }}>
-                  <Alert
-                    message="Safe Legacy Data Extraction & Column Mapping"
-                    description="BetterLab imports exclusively the 12 active clinical tables (Patients, Bills, Doctors, Parameters, Results, Culture Sensitivities, Employees) while filtering out ~130 legacy hospital/inpatient bloat tables."
-                    type="info"
-                    showIcon
-                    style={{ marginBottom: 20 }}
-                  />
-
-                  <Card type="inner" title="Direct File Ingestion & Preview">
-                    <Alert
-                      type="info"
-                      showIcon
-                      message="Why is .BAC 60MB while .bak is ~600MB?"
-                      description={
-                        <div style={{ fontSize: 12, lineHeight: 1.6 }}>
-                          A <strong>.BAC</strong> file exported by Lab Biz V3.6 is a <strong>zip-compressed archive</strong> containing the uncompressed SQL Server database (<strong>.bak</strong>) inside. When uncompressed, the 60MB .BAC expands to the full ~600MB .bak file. Both contain the identical database! BetterLab automatically handles and decompresses <strong>.bac</strong>, <strong>.bak</strong>, and <strong>.zip</strong> archives.
-                        </div>
-                      }
-                      style={{ marginBottom: 16 }}
-                    />
-
+                  <Card
+                    type="inner"
+                    title={
+                      <Space align="center">
+                        <span>Direct File Ingestion & Preview</span>
+                        <Tooltip title="Safe Legacy Data Extraction: BetterLab imports exclusively the 12 active clinical tables (Patients, Bills, Doctors, Parameters, Results, Culture Sensitivities, Employees) while filtering out ~130 legacy hospital/inpatient bloat tables.">
+                          <InfoCircleOutlined style={{ color: '#0284c7', cursor: 'pointer', fontSize: 16 }} />
+                        </Tooltip>
+                      </Space>
+                    }
+                  >
                     <Paragraph>
                       Select the legacy <strong>.BAC</strong>, <strong>.bak</strong>, or <strong>.zip</strong> archive exported from{' '}
                       <strong>Lab Biz V3.6</strong> to inspect patient counts, billing histories, and parameters before writing to the database:
@@ -908,67 +879,6 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
                       )}
                     </Space>
                   </Card>
-                </div>
-              ),
-            },
-            {
-              key: 'google-drive',
-              label: (
-                <span>
-                  <GoogleOutlined /> Google Drive Auto-Backup
-                </span>
-              ),
-              children: (
-                <div style={{ maxWidth: 760, padding: '12px 0' }}>
-                  <Title level={5}>Google Drive Off-Site Synchronization</Title>
-                  <Paragraph type="secondary">
-                    Automatically copies daily PostgreSQL snapshots directly to your Google Drive Desktop folder (e.g. <code>G:\My Drive\BetterLab_Backups</code>). Google Drive handles background cloud upload automatically, ensuring off-site disaster recovery without complex OAuth token expirations.
-                  </Paragraph>
-
-                  <Card type="inner" style={{ background: '#f8fafc', marginBottom: 20 }}>
-                    <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-                      <div>
-                        <Text strong>Google Drive Sync Folder Path:</Text>
-                        <div style={{ marginTop: 6 }}>
-                          <Input
-                            placeholder="e.g. G:\My Drive\BetterLab_Backups or C:\Users\joshu\Google Drive\Backups"
-                            value={cloudFolderInput}
-                            onChange={(e) => setCloudFolderInput(e.target.value)}
-                            style={{ maxWidth: 520 }}
-                          />
-                        </div>
-                        <Text type="secondary" style={{ fontSize: 12 }}>
-                          Path to your Google Drive desktop virtual drive or synchronized local folder.
-                        </Text>
-                      </div>
-
-                      <div>
-                        <Checkbox
-                          checked={cloudAutoSync}
-                          onChange={(e) => setCloudAutoSync(e.target.checked)}
-                        >
-                          <strong>Enable Auto-Sync:</strong> Automatically copy every new daily snapshot to this folder upon creation
-                        </Checkbox>
-                      </div>
-
-                      {cloudConfig.last_sync_time && (
-                        <Text type="secondary" style={{ fontSize: 13 }}>
-                          Last synchronized to Google Drive:{' '}
-                          <strong>{dayjs(cloudConfig.last_sync_time).format('DD-MMM-YYYY, hh:mm A')}</strong>
-                        </Text>
-                      )}
-                    </Space>
-                  </Card>
-
-                  <Button
-                    type="primary"
-                    icon={<GoogleOutlined />}
-                    loading={savingCloud}
-                    onClick={handleSaveCloudSettings}
-                    style={{ background: '#0284c7', fontWeight: 600 }}
-                  >
-                    Save Google Drive Settings
-                  </Button>
                 </div>
               ),
             },
