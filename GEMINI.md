@@ -7,9 +7,9 @@ This file is automatically loaded by Google Antigravity across all sessions. It 
 ## 🚨 Critical Guardrails (Must Never Violate)
 
 1. **Strict Git Branch Policy:**
-   - Active development is strictly on the active feature branch (currently `feature/result-page`).
+   - Active development is strictly on the active feature/milestone branch (currently `v2`).
    - **NEVER** push, commit, or merge directly into `develop`, `main`, or `master` without explicit user sign-off.
-   - Milestone progression: `feature/result-page` ➔ `develop` (integration) ➔ `main` (candidate testing) ➔ `master` (production release).
+   - Milestone progression: `v2` ➔ `develop` (integration) ➔ `main` (candidate testing) ➔ `master` (production release).
 
 2. **Legacy Database (.BAC) Constraint:**
    - **Under NO circumstances execute or trigger `.BAC` / `.mdf` extraction or restoration** until the user and lab administration explicitly test and approve the full frontend interface live.

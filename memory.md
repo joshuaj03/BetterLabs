@@ -4,18 +4,19 @@
 **Project Name:** BetterLab (Replacing legacy *Lab Biz V3.6* for TDC Medical Laboratory)  
 **Repository Path:** `c:\Coding\LabBiz`  
 **GitHub Remote:** `https://github.com/joshuaj03/BetterLabs.git` (Private)  
-**Active Development Branch:** `feature/result-page`
+**Active Development Branch:** `v2`
 
 ---
 
 ## ⚠️ Critical Development & Branching Rules
 1. **Strict Git Branch Policy:**
-   - All active coding, commits, and pushes MUST stay strictly on the active feature branch (`feature/result-page`).
+   - All active coding, commits, and pushes MUST stay strictly on the active branch (`v2`).
    - **NEVER** push or merge directly into `develop`, `main`, or `master` without explicit user sign-off.
    - Branch lifecycle & milestones:
-     - `feature/v1`: Master Masters, Patient Registration, Billing, Settings (Merged into `develop` on user sign-off).
-     - `feature/result-page`: Active development branch for Diagnostic Results Entry & Verification.
-     - `develop`: Integration branch (merges feature branches only with explicit user approval).
+     - `feature/v1`: Master Masters, Patient Registration, Billing, Settings (Merged into `develop`).
+     - `feature/result-page`: Diagnostic Results Entry, Result Registry, Culture & Sensitivity, Status bar (Merged into `develop`).
+     - `develop`: Integration branch (synchronized with remote).
+     - `v2`: Active development branch for Data Extraction, Backup & Restore, Retention, Google Drive sync, and remaining reports.
      - `main`: Candidate testing and certification branch.
      - `master`: Production release only (merges main only after user approval and certification).
 2. **Legacy Database (.BAC) Constraint:**
