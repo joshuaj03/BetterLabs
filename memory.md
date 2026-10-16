@@ -307,3 +307,20 @@
 ### 8.3 Preserved Legacy Fields
 - `Patient.blood_group`: Added to models & schemas to prevent losing blood group records from legacy `tblPatient.BloodGroup`.
 - Outsource test records (`tblLabOutsource*`): Excluded per lab operational workflow.
+
+### 8.4 Legacy .BAC Extraction & Live Progress Tracking
+- **Direct MTF Page Parsing:** Reads 8KB SQL Server data pages directly from `.BAC` / `.bak` / `.zip` archives without requiring SQL Server installation.
+- **12 Mapped Clinical Tables:** Correctly extracts and links Patients, Doctors, Tests, Test Parameters, Antibiotic Culture Sensitivity, Bills, Bill Items, and Diagnostic Results into PostgreSQL.
+- **Real-Time Progress Tracking:** Backed by `GET /api/backups/legacy-progress` updating actual page count (`X / 80,161 pages`), master records synchronization, and clinical records insertion (`X / 10,000 bills`).
+- **Clean Slate Testing:** Dedicated `"Clear Current Database"` option purges transactional and master records with zero automatic re-seeding on reboot, enabling clean testing of restorations.
+
+---
+
+## 9. Registry Search & Server-Side Pagination
+- **Server-Side Pagination:** Bill and Result registry queries use server-side `limit` and `offset` with `X-Total-Count` headers, supporting full pagination across 10,000+ records (~834 pages) with selectable page sizes (12, 25, 50, 100, 200).
+- **Comprehensive Case-Insensitive Search:**
+  - Bill Number matching (with/without `#`, exact or partial prefix match).
+  - Patient Name (`ILIKE` substring search).
+  - Patient Phone number substring search.
+  - Referring Doctor substring search.
+  - Debounced input (300ms) with automatic reset to Page 1 upon searching.
