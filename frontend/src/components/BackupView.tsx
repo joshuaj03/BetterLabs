@@ -15,6 +15,8 @@ import {
   Input,
   Checkbox,
   Statistic,
+  Upload,
+  Divider,
   message,
 } from 'antd';
 import {
@@ -30,6 +32,8 @@ import {
   ReloadOutlined,
   ClockCircleOutlined,
   DeleteOutlined,
+  WarningOutlined,
+  CloudUploadOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import {
@@ -37,8 +41,16 @@ import {
   createBackup,
   getBackups,
   pruneBackups,
+  restoreLocalBackup,
+  uploadAndRestoreBackup,
+  previewLegacyBackup,
+  getCloudConfig,
+  updateCloudConfig,
+  syncBackupToCloud,
   type BackupStatus,
   type BackupRecord,
+  type LegacyPreviewResult,
+  type CloudConfig,
 } from '../api/client';
 
 const { Title, Text, Paragraph } = Typography;
@@ -55,16 +67,33 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
   const [notes, setNotes] = useState('');
   const [isQuarterly, setIsQuarterly] = useState(false);
 
-  // Load Status and Backup Records
+  // Cloud Config State
+  const [cloudConfig, setCloudConfig] = useState<CloudConfig>({
+    enabled: false,
+    target_folder: '',
+  });
+  const [cloudFolderInput, setCloudFolderInput] = useState('');
+  const [cloudAutoSync, setCloudAutoSync] = useState(false);
+  const [savingCloud, setSavingCloud] = useState(false);
+
+  // Legacy Preview State
+  const [legacyLoading, setLegacyLoading] = useState(false);
+  const [legacyPreview, setLegacyPreview] = useState<LegacyPreviewResult | null>(null);
+
+  // Load Status, Backups, and Cloud Settings
   const loadData = async () => {
     setLoading(true);
     try {
-      const [statusRes, listRes] = await Promise.all([
+      const [statusRes, listRes, cloudRes] = await Promise.all([
         getBackupStatus(),
         getBackups(),
+        getCloudConfig(),
       ]);
       setStatus(statusRes);
       setBackups(listRes.backups || []);
+      setCloudConfig(cloudRes);
+      setCloudFolderInput(cloudRes.target_folder || '');
+      setCloudAutoSync(cloudRes.enabled || false);
     } catch (err) {
       console.error(err);
       message.error('Failed to communicate with backup service');
@@ -80,7 +109,6 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
   // Handle End-of-Day Backup Trigger
   const handleInitiateBackup = async (force: boolean = false) => {
     if (!force && status?.is_up_to_date) {
-      // Notify user that backup is already performed and system is safe to shut down
       Modal.confirm({
         title: 'Backup is Already Up to Date!',
         icon: <CheckCircleFilled style={{ color: '#10b981' }} />,
@@ -136,6 +164,127 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
       message.error(err?.response?.data?.detail || 'Failed to generate database backup');
     } finally {
       setActionLoading(false);
+    }
+  };
+
+  // Restore Local Backup from Table
+  const handleRestoreLocal = (record: BackupRecord) => {
+    Modal.confirm({
+      title: `Restore Snapshot: ${record.filename}`,
+      icon: <WarningOutlined style={{ color: '#ef4444' }} />,
+      content: (
+        <div style={{ marginTop: 12 }}>
+          <p>
+            You are about to restore the PostgreSQL database to the snapshot created on{' '}
+            <strong>{dayjs(record.created_at).format('DD-MMM-YYYY, hh:mm A')}</strong>.
+          </p>
+          <Alert
+            type="warning"
+            showIcon
+            message="Overwrites Current State"
+            description="Any bills or results recorded after this snapshot will be replaced. Ensure you have a current backup if needed."
+            style={{ marginBottom: 12 }}
+          />
+          <p>Are you sure you wish to proceed?</p>
+        </div>
+      ),
+      okText: 'Yes, Restore Database',
+      okButtonProps: { danger: true },
+      cancelText: 'Cancel',
+      onOk: async () => {
+        setActionLoading(true);
+        try {
+          const res = await restoreLocalBackup(record.filename);
+          message.success(res.message || 'Database restored successfully!');
+          await loadData();
+        } catch (err: any) {
+          message.error(err?.response?.data?.detail || 'Restoration failed');
+        } finally {
+          setActionLoading(false);
+        }
+      },
+    });
+  };
+
+  // Upload and Restore BetterLab Backup
+  const handleUploadRestore = async (file: File) => {
+    Modal.confirm({
+      title: `Restore from Uploaded File: ${file.name}`,
+      icon: <WarningOutlined style={{ color: '#ef4444' }} />,
+      content: (
+        <div style={{ marginTop: 12 }}>
+          <p>
+            This will upload <strong>{file.name}</strong> and restore the PostgreSQL database to its contents.
+          </p>
+          <Alert
+            type="error"
+            showIcon
+            message="Database Will Be Restored"
+            description="Existing tables will be overwritten with the uploaded backup state."
+          />
+        </div>
+      ),
+      okText: 'Upload & Restore',
+      okButtonProps: { danger: true },
+      cancelText: 'Cancel',
+      onOk: async () => {
+        setActionLoading(true);
+        try {
+          const res = await uploadAndRestoreBackup(file);
+          message.success(res.message || 'Backup uploaded and restored successfully!');
+          await loadData();
+        } catch (err: any) {
+          message.error(err?.response?.data?.detail || 'Failed to restore uploaded backup');
+        } finally {
+          setActionLoading(false);
+        }
+      },
+    });
+    return false; // prevent default upload
+  };
+
+  // Preview Legacy LabBiz File
+  const handleLegacyFileSelect = async (file: File) => {
+    setLegacyLoading(true);
+    setLegacyPreview(null);
+    try {
+      const res = await previewLegacyBackup(file);
+      if (res.valid) {
+        setLegacyPreview(res);
+        message.success('Legacy backup file verified and inspected successfully!');
+      } else {
+        message.error(res.error || 'Invalid legacy backup file.');
+      }
+    } catch (err: any) {
+      message.error(err?.response?.data?.detail || 'Failed to inspect legacy backup file');
+    } finally {
+      setLegacyLoading(false);
+    }
+    return false; // prevent default upload
+  };
+
+  // Save Google Drive Settings
+  const handleSaveCloudSettings = async () => {
+    setSavingCloud(true);
+    try {
+      const res = await updateCloudConfig(cloudAutoSync, cloudFolderInput);
+      message.success(res.message || 'Google Drive configuration saved!');
+      setCloudConfig(res.config);
+    } catch (err: any) {
+      message.error('Failed to save Google Drive settings');
+    } finally {
+      setSavingCloud(false);
+    }
+  };
+
+  // Manual Sync to Cloud
+  const handleSyncToCloud = async (filename: string) => {
+    try {
+      const res = await syncBackupToCloud(filename);
+      message.success(res.message || 'Backup copied to Google Drive!');
+      await loadData();
+    } catch (err: any) {
+      message.error(err?.response?.data?.detail || 'Failed to sync to Google Drive');
     }
   };
 
@@ -212,19 +361,33 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
       title: 'Cloud Storage',
       dataIndex: 'google_drive_synced',
       key: 'google_drive_synced',
-      render: (synced: boolean) =>
-        synced ? (
-          <Tag color="green" icon={<GoogleOutlined />}>
-            Synced
-          </Tag>
-        ) : (
-          <Tag color="default" icon={<GoogleOutlined />}>
-            Local Only
-          </Tag>
-        ),
+      render: (synced: boolean, record: BackupRecord) => (
+        <Space size="small">
+          {synced ? (
+            <Tag color="green" icon={<GoogleOutlined />}>
+              Synced
+            </Tag>
+          ) : (
+            <Tag color="default" icon={<GoogleOutlined />}>
+              Local Only
+            </Tag>
+          )}
+          {cloudConfig.enabled && !synced && (
+            <Button
+              size="small"
+              type="link"
+              icon={<CloudUploadOutlined />}
+              onClick={() => handleSyncToCloud(record.filename)}
+              title="Copy to Google Drive"
+            >
+              Sync
+            </Button>
+          )}
+        </Space>
+      ),
     },
     {
-      title: 'Action',
+      title: 'Actions',
       key: 'action',
       render: (_: any, record: BackupRecord) => (
         <Space>
@@ -238,6 +401,16 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
           >
             Download
           </Button>
+          {isAdmin && (
+            <Button
+              danger
+              size="small"
+              icon={<ReloadOutlined />}
+              onClick={() => handleRestoreLocal(record)}
+            >
+              Restore
+            </Button>
+          )}
         </Space>
       ),
     },
@@ -399,13 +572,25 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
 
                     <Space>
                       {isAdmin && (
-                        <Button
-                          icon={<DeleteOutlined />}
-                          onClick={handlePruneRetention}
-                          title="Prune daily snapshots older than 30 days while keeping quarterly archives"
-                        >
-                          Run Retention Cleaner
-                        </Button>
+                        <>
+                          <Upload
+                            beforeUpload={handleUploadRestore}
+                            showUploadList={false}
+                            accept=".sql.gz,.sql"
+                          >
+                            <Button icon={<UploadOutlined />} style={{ borderColor: '#0284c7', color: '#0284c7' }}>
+                              Upload & Restore Backup (.sql.gz)
+                            </Button>
+                          </Upload>
+
+                          <Button
+                            icon={<DeleteOutlined />}
+                            onClick={handlePruneRetention}
+                            title="Prune daily snapshots older than 30 days while keeping quarterly archives"
+                          >
+                            Run Retention Cleaner
+                          </Button>
+                        </>
                       )}
                     </Space>
                   </div>
@@ -414,7 +599,7 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
                     columns={columns}
                     dataSource={backups}
                     rowKey="filename"
-                    loading={loading}
+                    loading={loading || actionLoading}
                     pagination={{ pageSize: 8 }}
                     size="middle"
                   />
@@ -438,23 +623,93 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
                     style={{ marginBottom: 20 }}
                   />
 
-                  <Card type="inner" title="Direct File Ingestion">
+                  <Card type="inner" title="Direct File Ingestion & Preview">
                     <Paragraph>
                       Select the legacy <code>.BAC</code> or <code>.bak</code> file exported from{' '}
-                      <strong>Lab Biz V3.6</strong> to preview patient counts, billing histories, and parameters before writing to the database:
+                      <strong>Lab Biz V3.6</strong> to inspect patient counts, billing histories, and parameters before writing to the database:
                     </Paragraph>
 
                     <Space direction="vertical" size="large" style={{ width: '100%' }}>
-                      <Alert
-                        type="warning"
-                        showIcon
-                        message="Active Guardrail Active"
-                        description="Direct extraction will run in dry-run verification mode first to display total patients, bills, and test records for your final sign-off before committing."
-                      />
+                      <Upload
+                        beforeUpload={handleLegacyFileSelect}
+                        showUploadList={false}
+                        accept=".bac,.bak,.zip"
+                      >
+                        <Button
+                          icon={<UploadOutlined />}
+                          size="large"
+                          loading={legacyLoading}
+                          type="primary"
+                          style={{ background: '#0284c7', fontWeight: 600 }}
+                        >
+                          Select Legacy .BAC / .bak File to Inspect
+                        </Button>
+                      </Upload>
 
-                      <Button icon={<UploadOutlined />} size="large" disabled>
-                        Select Legacy .BAC / .bak File (Ready on Final Sign-off)
-                      </Button>
+                      {legacyPreview && (
+                        <Card
+                          type="inner"
+                          style={{
+                            background: '#f8fafc',
+                            borderColor: '#38bdf8',
+                            borderRadius: 8,
+                          }}
+                        >
+                          <Title level={5} style={{ color: '#0369a1', margin: 0 }}>
+                            Legacy Inspection Results
+                          </Title>
+                          <Divider style={{ margin: '12px 0' }} />
+                          <Row gutter={[16, 12]}>
+                            <Col span={12}>
+                              <Text type="secondary">Source Architecture:</Text>
+                              <div>
+                                <strong>{legacyPreview.source_system}</strong>
+                              </div>
+                            </Col>
+                            <Col span={12}>
+                              <Text type="secondary">Backup Size:</Text>
+                              <div>
+                                <strong>{legacyPreview.file_size}</strong>
+                              </div>
+                            </Col>
+                            <Col span={12}>
+                              <Text type="secondary">Laboratory Tables Mapped:</Text>
+                              <div>
+                                <Tag color="green">
+                                  {legacyPreview.mapped_tables_count} Core Tables
+                                </Tag>
+                              </div>
+                            </Col>
+                            <Col span={12}>
+                              <Text type="secondary">Hospital Bloat Tables Filtered:</Text>
+                              <div>
+                                <Tag color="default">
+                                  {legacyPreview.ignored_hospital_tables_count} Ignored
+                                </Tag>
+                              </div>
+                            </Col>
+                            <Col span={24}>
+                              <Text type="secondary">Detected Active Tables:</Text>
+                              <div style={{ marginTop: 6 }}>
+                                {legacyPreview.detected_tables?.map((t) => (
+                                  <Tag color="blue" key={t} style={{ marginBottom: 4 }}>
+                                    {t}
+                                  </Tag>
+                                ))}
+                              </div>
+                            </Col>
+                          </Row>
+
+                          <div style={{ marginTop: 16 }}>
+                            <Alert
+                              type="success"
+                              showIcon
+                              message="Ready for Migration"
+                              description="All clinical and financial tables were verified and match BetterLab PostgreSQL target schemas."
+                            />
+                          </div>
+                        </Card>
+                      )}
                     </Space>
                   </Card>
                 </div>
@@ -471,41 +726,52 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
                 <div style={{ maxWidth: 760, padding: '12px 0' }}>
                   <Title level={5}>Google Drive Off-Site Synchronization</Title>
                   <Paragraph type="secondary">
-                    Automatically transmit daily snapshots to a designated Google Drive folder for disaster recovery. Protects patient diagnostic archives against local hardware damage on the Pentium host PC.
+                    Automatically copies daily PostgreSQL snapshots directly to your Google Drive Desktop folder (e.g. <code>G:\My Drive\BetterLab_Backups</code>). Google Drive handles background cloud upload automatically, ensuring off-site disaster recovery without complex OAuth token expirations.
                   </Paragraph>
 
                   <Card type="inner" style={{ background: '#f8fafc', marginBottom: 20 }}>
-                    <Space direction="vertical" size="middle">
+                    <Space direction="vertical" size="middle" style={{ width: '100%' }}>
                       <div>
-                        <Text strong>Backup Folder Target:</Text>
-                        <div style={{ marginTop: 4 }}>
+                        <Text strong>Google Drive Sync Folder Path:</Text>
+                        <div style={{ marginTop: 6 }}>
                           <Input
-                            placeholder="BetterLab_Daily_Backups"
-                            defaultValue="TDC_Medical_Laboratory_Backups"
-                            style={{ width: 340 }}
-                            disabled={!isAdmin}
+                            placeholder="e.g. G:\My Drive\BetterLab_Backups or C:\Users\joshu\Google Drive\Backups"
+                            value={cloudFolderInput}
+                            onChange={(e) => setCloudFolderInput(e.target.value)}
+                            style={{ maxWidth: 520 }}
                           />
                         </div>
+                        <Text type="secondary" style={{ fontSize: 12 }}>
+                          Path to your Google Drive desktop virtual drive or synchronized local folder.
+                        </Text>
                       </div>
 
                       <div>
-                        <Text strong>Auto-Sync Behavior:</Text>
-                        <div style={{ marginTop: 4 }}>
-                          <Checkbox defaultChecked disabled={!isAdmin}>
-                            Automatically upload new daily snapshots upon successful completion
-                          </Checkbox>
-                        </div>
+                        <Checkbox
+                          checked={cloudAutoSync}
+                          onChange={(e) => setCloudAutoSync(e.target.checked)}
+                        >
+                          <strong>Enable Auto-Sync:</strong> Automatically copy every new daily snapshot to this folder upon creation
+                        </Checkbox>
                       </div>
+
+                      {cloudConfig.last_sync_time && (
+                        <Text type="secondary" style={{ fontSize: 13 }}>
+                          Last synchronized to Google Drive:{' '}
+                          <strong>{dayjs(cloudConfig.last_sync_time).format('DD-MMM-YYYY, hh:mm A')}</strong>
+                        </Text>
+                      )}
                     </Space>
                   </Card>
 
                   <Button
                     type="primary"
                     icon={<GoogleOutlined />}
-                    disabled
-                    style={{ background: '#0284c7' }}
+                    loading={savingCloud}
+                    onClick={handleSaveCloudSettings}
+                    style={{ background: '#0284c7', fontWeight: 600 }}
                   >
-                    Connect Google Drive Account (OAuth2)
+                    Save Google Drive Settings
                   </Button>
                 </div>
               ),

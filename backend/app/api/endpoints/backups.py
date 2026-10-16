@@ -1,8 +1,9 @@
-"""API Router for Database Backup and Restoration."""
+"""API Router for Database Backup, Cloud Sync, and Restoration."""
 
 import os
+import shutil
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, Form, status
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from app.db.session import get_db
@@ -11,8 +12,13 @@ from app.services.backup_service import (
     create_postgres_backup,
     list_all_backups,
     apply_retention_policy,
+    restore_postgres_backup,
+    preview_legacy_backup,
+    load_manifest,
+    save_manifest,
     DAILY_DIR,
     QUARTERLY_DIR,
+    UPLOAD_DIR,
 )
 
 router = APIRouter()
@@ -66,9 +72,8 @@ def run_retention_pruning():
 @router.get("/download/{filename}")
 def download_backup(filename: str):
     """Download a backup file to browser or USB drive."""
-    # Prevent directory traversal
     clean_name = os.path.basename(filename)
-    for folder in [DAILY_DIR, QUARTERLY_DIR]:
+    for folder in [DAILY_DIR, QUARTERLY_DIR, UPLOAD_DIR]:
         target_path = os.path.join(folder, clean_name)
         if os.path.isfile(target_path):
             return FileResponse(
@@ -80,3 +85,139 @@ def download_backup(filename: str):
         status_code=status.HTTP_404_NOT_FOUND,
         detail=f"Backup file '{clean_name}' not found."
     )
+
+
+@router.post("/restore-local")
+def restore_local_backup(filename: str = Query(..., description="Backup filename to restore")):
+    """Restore database from an existing local snapshot."""
+    try:
+        return restore_postgres_backup(filename)
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Restoration failed: {str(e)}"
+        )
+
+
+@router.post("/restore-upload")
+async def upload_and_restore_backup(file: UploadFile = File(...)):
+    """Upload a modern BetterLab .sql.gz or .sql file and restore."""
+    if not (file.filename.endswith(".sql.gz") or file.filename.endswith(".sql")):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="File must be a .sql.gz or .sql database backup."
+        )
+
+    clean_filename = os.path.basename(file.filename)
+    save_path = os.path.join(UPLOAD_DIR, clean_filename)
+
+    with open(save_path, "wb") as f_out:
+        shutil.copyfileobj(file.file, f_out)
+
+    try:
+        res = restore_postgres_backup(save_path)
+        return {
+            "success": True,
+            "message": f"Successfully uploaded and restored {clean_filename}."
+        }
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to restore uploaded backup: {str(e)}"
+        )
+
+
+@router.post("/preview-legacy")
+async def preview_legacy_file(file: UploadFile = File(...)):
+    """Upload and inspect a legacy Lab Biz V3.6 (.BAC / .bak) file."""
+    if not (file.filename.lower().endswith(".bac") or file.filename.lower().endswith(".bak") or file.filename.lower().endswith(".zip")):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Please select a legacy .BAC, .bak, or .zip archive."
+        )
+
+    clean_filename = os.path.basename(file.filename)
+    save_path = os.path.join(UPLOAD_DIR, clean_filename)
+
+    with open(save_path, "wb") as f_out:
+        shutil.copyfileobj(file.file, f_out)
+
+    try:
+        res = preview_legacy_backup(save_path)
+        return res
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to inspect legacy backup: {str(e)}"
+        )
+
+
+@router.get("/cloud-config")
+def get_cloud_config():
+    """Retrieve Google Drive auto-sync configuration."""
+    manifest = load_manifest()
+    return manifest.get("google_drive", {
+        "enabled": False,
+        "target_folder": "",
+        "last_sync_time": None
+    })
+
+
+@router.post("/cloud-config")
+def update_cloud_config(
+    enabled: bool = Query(..., description="Enable automatic sync to Google Drive folder"),
+    target_folder: str = Query("", description="Path to Google Drive local folder, e.g. G:\\My Drive\\BetterLab_Backups")
+):
+    """Save Google Drive auto-sync configuration."""
+    manifest = load_manifest()
+    manifest["google_drive"] = {
+        "enabled": enabled,
+        "target_folder": target_folder.strip(),
+        "last_sync_time": manifest.get("google_drive", {}).get("last_sync_time")
+    }
+    save_manifest(manifest)
+    return {
+        "success": True,
+        "message": "Google Drive cloud sync configuration updated.",
+        "config": manifest["google_drive"]
+    }
+
+
+@router.post("/sync-cloud/{filename}")
+def sync_backup_to_cloud(filename: str):
+    """Manually copy a local backup to the configured Google Drive folder."""
+    manifest = load_manifest()
+    gd_config = manifest.get("google_drive", {})
+    target_folder = gd_config.get("target_folder")
+
+    if not target_folder or not os.path.isdir(target_folder):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Google Drive target folder is not configured or does not exist."
+        )
+
+    clean_name = os.path.basename(filename)
+    source_path = None
+    for folder in [DAILY_DIR, QUARTERLY_DIR, UPLOAD_DIR]:
+        candidate = os.path.join(folder, clean_name)
+        if os.path.isfile(candidate):
+            source_path = candidate
+            break
+
+    if not source_path:
+        raise HTTPException(status_code=404, detail="Backup file not found.")
+
+    dest_path = os.path.join(target_folder, clean_name)
+    shutil.copy2(source_path, dest_path)
+
+    # Update manifest
+    for b in manifest.get("backups", []):
+        if b.get("filename") == clean_name:
+            b["google_drive_synced"] = True
+
+    save_manifest(manifest)
+
+    return {
+        "success": True,
+        "message": f"Backup copied to Google Drive: {dest_path}"
+    }

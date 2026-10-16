@@ -76,7 +76,7 @@ const getMenuItems = (admin: boolean): MenuItem[] => {
         { key: 'routine-vs-special', label: 'Routine vs Special' },
       ],
     },
-    { key: 'backup', icon: <CloudSyncOutlined />, label: 'Backup & Security' },
+    { key: 'backup', icon: <CloudSyncOutlined />, label: 'Backup & Restore' },
   ];
 
   if (admin) {
@@ -465,24 +465,6 @@ export const App: React.FC = () => {
                 >
                   {backendStatus === 'connected' ? 'Backend Live' : 'Backend Disconnected'}
                 </Tag>
-              </Tooltip>
-
-              {/* Quick End-of-day Backup Shortcut */}
-              <Tooltip title="End-of-day backup before closing lab and shutting down PC">
-                <Button
-                  size="small"
-                  icon={<CloudSyncOutlined />}
-                  onClick={() => setSelectedKey('backup')}
-                  style={{
-                    borderColor: '#38bdf8',
-                    color: '#0369a1',
-                    fontWeight: 600,
-                    borderRadius: 16,
-                    paddingInline: 12,
-                  }}
-                >
-                  Backup & Shut Down
-                </Button>
               </Tooltip>
 
               {/* Live Clock */}

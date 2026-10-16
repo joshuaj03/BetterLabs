@@ -563,3 +563,63 @@ export const pruneBackups = async (): Promise<{
   return res.data;
 };
 
+export const restoreLocalBackup = async (filename: string): Promise<{ success: boolean; message: string }> => {
+  const res = await apiClient.post(`/backups/restore-local?filename=${encodeURIComponent(filename)}`);
+  return res.data;
+};
+
+export const uploadAndRestoreBackup = async (file: File): Promise<{ success: boolean; message: string }> => {
+  const formData = new FormData();
+  formData.append('file', file);
+  const res = await apiClient.post('/backups/restore-upload', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 60000,
+  });
+  return res.data;
+};
+
+export interface LegacyPreviewResult {
+  valid: boolean;
+  source_system?: string;
+  file_size?: string;
+  detected_tables?: string[];
+  mapped_tables_count?: number;
+  ignored_hospital_tables_count?: number;
+  message?: string;
+  error?: string;
+}
+
+export const previewLegacyBackup = async (file: File): Promise<LegacyPreviewResult> => {
+  const formData = new FormData();
+  formData.append('file', file);
+  const res = await apiClient.post('/backups/preview-legacy', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 60000,
+  });
+  return res.data;
+};
+
+export interface CloudConfig {
+  enabled: boolean;
+  target_folder: string;
+  last_sync_time?: string | null;
+}
+
+export const getCloudConfig = async (): Promise<CloudConfig> => {
+  const res = await apiClient.get<CloudConfig>('/backups/cloud-config');
+  return res.data;
+};
+
+export const updateCloudConfig = async (enabled: boolean, target_folder: string): Promise<{ success: boolean; message: string; config: CloudConfig }> => {
+  const res = await apiClient.post('/backups/cloud-config', null, {
+    params: { enabled, target_folder },
+  });
+  return res.data;
+};
+
+export const syncBackupToCloud = async (filename: string): Promise<{ success: boolean; message: string }> => {
+  const res = await apiClient.post(`/backups/sync-cloud/${encodeURIComponent(filename)}`);
+  return res.data;
+};
+
+
