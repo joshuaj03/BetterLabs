@@ -68,6 +68,7 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
   const [backups, setBackups] = useState<BackupRecord[]>([]);
   const [notes, setNotes] = useState('');
   const [isQuarterly, setIsQuarterly] = useState(false);
+  const [activeTab, setActiveTab] = useState<string>('snapshots');
 
   // Cloud Config State
   const [cloudConfig, setCloudConfig] = useState<CloudConfig>({
@@ -748,10 +749,11 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
         </Col>
       </Row>
 
-      {/* Main Tabs: Local Snapshots vs. Data Migration & Cloud */}
+      {/* Main Tabs: Local Snapshots vs. Upload & Restore vs. Legacy Migration */}
       <Card bordered={false} style={{ borderRadius: 12, boxShadow: '0 1px 4px rgba(0,0,0,0.05)' }}>
         <Tabs
-          defaultActiveKey="snapshots"
+          activeKey={activeTab}
+          onChange={setActiveTab}
           items={[
             {
               key: 'snapshots',
@@ -782,46 +784,22 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
                     </div>
 
                     <Space wrap>
-                      <Button
-                        type="primary"
-                        icon={<CloudSyncOutlined />}
-                        onClick={() => handleInitiateBackup(false)}
-                        loading={actionLoading}
-                        style={{ background: '#0284c7', fontWeight: 600 }}
-                      >
-                        ➕ Initiate Local Backup
-                      </Button>
-
-                      <Button
-                        icon={<GoogleOutlined style={{ color: '#ea4335' }} />}
-                        onClick={handleManualGoogleDriveSync}
-                        loading={actionLoading}
-                        style={{ borderColor: '#0284c7', color: '#0284c7', fontWeight: 600 }}
-                      >
-                        ☁️ Backup to Google Drive
-                      </Button>
-
                       {isAdmin && (
-                        <>
-                          <Upload
-                            beforeUpload={handleUploadRestore}
-                            showUploadList={false}
-                            accept=".sql.gz,.sql"
-                          >
-                            <Button icon={<UploadOutlined />} style={{ borderColor: '#0284c7', color: '#0284c7' }}>
-                              Upload & Restore Backup (.sql.gz)
-                            </Button>
-                          </Upload>
-
-                          <Button
-                            icon={<DeleteOutlined />}
-                            onClick={handlePruneRetention}
-                            title="Prune daily snapshots older than 30 days while keeping quarterly archives"
-                          >
-                            Run Retention Cleaner
-                          </Button>
-                        </>
+                        <Button
+                          icon={<DeleteOutlined />}
+                          onClick={handlePruneRetention}
+                          title="Prune daily snapshots older than 30 days while keeping quarterly archives"
+                        >
+                          Run Retention Cleaner
+                        </Button>
                       )}
+                      <Button
+                        icon={<ReloadOutlined />}
+                        onClick={loadData}
+                        title="Refresh backup records"
+                      >
+                        Refresh List
+                      </Button>
                     </Space>
                   </div>
 
@@ -837,10 +815,92 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
               ),
             },
             {
+              key: 'upload-restore',
+              label: (
+                <span>
+                  <CloudUploadOutlined /> Upload & Restore (.sql.gz)
+                </span>
+              ),
+              children: (
+                <div style={{ maxWidth: 840, padding: '12px 0' }}>
+                  <Card
+                    type="inner"
+                    title={
+                      <Space align="center">
+                        <DatabaseOutlined style={{ color: '#0284c7' }} />
+                        <span>PostgreSQL Database Restore Engine</span>
+                      </Space>
+                    }
+                    style={{ borderRadius: 8, borderColor: '#e2e8f0' }}
+                  >
+                    <Paragraph style={{ color: '#475569', fontSize: 13, marginBottom: 16 }}>
+                      Upload a previously exported BetterLab compressed snapshot (<strong>.sql.gz</strong> or <strong>.sql</strong>) to restore complete clinical databases, bills, test parameters, diagnostic results, and master configurations.
+                    </Paragraph>
+
+                    <Alert
+                      type="warning"
+                      showIcon
+                      icon={<WarningOutlined style={{ color: '#f59e0b' }} />}
+                      message="Notice: Full Database Restoration"
+                      description="Restoring a database snapshot replaces current clinical records with the state from the backup file. Any unbacked-up records created after the snapshot date will be replaced. Ensure staff have completed and verified pending bills."
+                      style={{ marginBottom: 20, borderRadius: 6 }}
+                    />
+
+                    <div style={{ background: '#f8fafc', padding: 24, borderRadius: 8, border: '1px dashed #cbd5e1', textAlign: 'center' }}>
+                      <Upload.Dragger
+                        beforeUpload={handleUploadRestore}
+                        showUploadList={false}
+                        accept=".sql.gz,.sql"
+                        style={{ background: 'transparent', padding: '20px 0' }}
+                        disabled={!isAdmin || actionLoading}
+                      >
+                        <p className="ant-upload-drag-icon" style={{ marginBottom: 12 }}>
+                          <CloudUploadOutlined style={{ fontSize: 48, color: '#0284c7' }} />
+                        </p>
+                        <p className="ant-upload-text" style={{ fontSize: 16, fontWeight: 600, color: '#0f172a' }}>
+                          Click or drag BetterLab backup file (.sql.gz / .sql) here
+                        </p>
+                        <p className="ant-upload-hint" style={{ color: '#64748b', fontSize: 13 }}>
+                          Supports native PostgreSQL Gzip archives generated by BetterLab. Maximum file size: 2 GB.
+                        </p>
+                        <Button
+                          type="primary"
+                          icon={<UploadOutlined />}
+                          size="large"
+                          loading={actionLoading}
+                          style={{ marginTop: 16, background: '#0284c7', fontWeight: 600 }}
+                        >
+                          Select Backup File (.sql.gz)
+                        </Button>
+                      </Upload.Dragger>
+                    </div>
+
+                    <Divider style={{ margin: '20px 0' }} />
+
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <Space>
+                        <InfoCircleOutlined style={{ color: '#0284c7' }} />
+                        <Text type="secondary" style={{ fontSize: 12 }}>
+                          Looking to migrate historical data from legacy <strong>Lab Biz V3.6 (.BAC / .ZIP)</strong>?
+                        </Text>
+                      </Space>
+                      <Button
+                        type="link"
+                        onClick={() => setActiveTab('legacy-migration')}
+                        style={{ padding: 0, fontSize: 12 }}
+                      >
+                        Go to Legacy Migration tab &rarr;
+                      </Button>
+                    </div>
+                  </Card>
+                </div>
+              ),
+            },
+            {
               key: 'legacy-migration',
               label: (
                 <span>
-                  <UploadOutlined /> Legacy Migration (Lab Biz V3.6 .BAC)
+                  <UploadOutlined /> Legacy Migration (Lab Biz V3.6 .BAC / .ZIP)
                 </span>
               ),
               children: (
