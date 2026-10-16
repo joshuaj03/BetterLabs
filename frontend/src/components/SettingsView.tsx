@@ -182,6 +182,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
       if (!values.license_no && values.registration_no) {
         values.license_no = values.registration_no;
       }
+      values.daily_backup_time = dailyBackupTime || '20:00';
       const updated = await updateSettings(values);
       message.success('Master settings and company profile saved successfully!');
       if (onSettingsSaved) {
@@ -278,7 +279,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
       const res = await browseFolderNative(currentVal);
       message.destroy('folder-picker');
       if (res.selected_path) {
-        form.setFieldValue(fieldName, res.selected_path);
+        form.setFieldsValue({ [fieldName]: res.selected_path });
         message.success(`Selected folder: ${res.selected_path}`);
         if (fieldName === 'backup_storage_path') {
           setVerifyingPath(true);
@@ -291,10 +292,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
           setSecPathVerificationResult(check);
           setVerifyingSecPath(false);
         }
+      } else if (res.error) {
+        message.error(`Folder picker error: ${res.error}`);
+      } else {
+        message.info('Folder selection was cancelled or no folder chosen.');
       }
     } catch (err: any) {
       message.destroy('folder-picker');
-      message.error('Failed to open Windows Explorer');
+      message.error(err?.response?.data?.detail || err?.message || 'Failed to open Windows Explorer');
     } finally {
       setPickingFolder(null);
     }
@@ -843,20 +848,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
                             </div>
                           </Col>
                           <Col xs={24} sm={10} style={{ textAlign: 'right' }}>
-                            <Form.Item name="daily_backup_time" noStyle>
-                              <TimePicker
-                                format="hh:mm A"
-                                use12Hours
-                                size="large"
-                                value={dailyBackupTime ? dayjs(dailyBackupTime, 'HH:mm') : dayjs('20:00', 'HH:mm')}
-                                onChange={(time) => {
-                                  const timeStr = time ? time.format('HH:mm') : '20:00';
-                                  setDailyBackupTime(timeStr);
-                                  form.setFieldValue('daily_backup_time', timeStr);
-                                }}
-                                style={{ width: '100%', maxWidth: 200 }}
-                              />
-                            </Form.Item>
+                            <TimePicker
+                              format="hh:mm A"
+                              use12Hours
+                              size="large"
+                              value={dailyBackupTime ? dayjs(dailyBackupTime, 'HH:mm') : dayjs('20:00', 'HH:mm')}
+                              onChange={(time) => {
+                                const timeStr = time ? time.format('HH:mm') : '20:00';
+                                setDailyBackupTime(timeStr);
+                              }}
+                              style={{ width: '100%', maxWidth: 200 }}
+                            />
                           </Col>
                         </Row>
 

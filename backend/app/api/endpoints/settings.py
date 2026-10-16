@@ -234,14 +234,7 @@ if ('{init_dir}' -and (Test-Path '{init_dir}')) {{
     $dialog.SelectedPath = '{init_dir}'
 }}
 
-$top = New-Object System.Windows.Forms.Form
-$top.TopMost = $true
-$top.Opacity = 0
-$top.Show()
-$top.BringToFront()
-
-$result = $dialog.ShowDialog($top)
-$top.Dispose()
+$result = $dialog.ShowDialog()
 
 if ($result -eq [System.Windows.Forms.DialogResult]::OK) {{
     [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -251,7 +244,7 @@ if ($result -eq [System.Windows.Forms.DialogResult]::OK) {{
 
     try:
         proc = subprocess.run(
-            ["powershell", "-NoProfile", "-Command", ps_script],
+            ["powershell", "-Sta", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_script],
             capture_output=True,
             text=True,
             timeout=120
