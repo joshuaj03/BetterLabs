@@ -47,6 +47,7 @@ def create_employee(data: EmployeeCreate, db: Session = Depends(get_db)):
         designation=data.designation.strip(),
         phone=data.phone.strip() if data.phone else "",
         dob=data.dob.strip() if data.dob else "",
+        date_of_joining=data.date_of_joining.strip() if data.date_of_joining else "",
         is_active=data.is_active,
     )
     db.add(employee)
@@ -70,6 +71,8 @@ def update_employee(employee_id: int, data: EmployeeUpdate, db: Session = Depend
         employee.phone = data.phone.strip()
     if data.dob is not None:
         employee.dob = data.dob.strip()
+    if data.date_of_joining is not None:
+        employee.date_of_joining = data.date_of_joining.strip()
     if data.is_active is not None:
         employee.is_active = data.is_active
 

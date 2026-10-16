@@ -19,6 +19,7 @@ class Employee(Base):
     designation = Column(String(100), default="Lab Technician", nullable=False)
     phone = Column(String(50), nullable=True, default="")
     dob = Column(String(50), nullable=True, default="")  # YYYY-MM-DD or display format
+    date_of_joining = Column(String(50), nullable=True, default="")  # YYYY-MM-DD
     is_active = Column(Boolean, default=True, nullable=False, index=True)
     created_at = Column(
         DateTime,

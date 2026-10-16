@@ -31,10 +31,14 @@ async def lifespan(app: FastAPI):
                 cols_items = [r[1] for r in conn.execute(text("PRAGMA table_info(lab_result_items)")).fetchall()]
                 if cols_items and "is_locked" not in cols_items:
                     conn.execute(text("ALTER TABLE lab_result_items ADD COLUMN is_locked BOOLEAN DEFAULT 0"))
+                cols_emp = [r[1] for r in conn.execute(text("PRAGMA table_info(employees)")).fetchall()]
+                if cols_emp and "date_of_joining" not in cols_emp:
+                    conn.execute(text("ALTER TABLE employees ADD COLUMN date_of_joining VARCHAR(50) DEFAULT ''"))
             else:
                 conn.execute(text("ALTER TABLE lab_results ADD COLUMN IF NOT EXISTS technician_name VARCHAR(100) DEFAULT ''"))
                 conn.execute(text("ALTER TABLE lab_results ADD COLUMN IF NOT EXISTS printed_departments VARCHAR(255) DEFAULT ''"))
                 conn.execute(text("ALTER TABLE lab_result_items ADD COLUMN IF NOT EXISTS is_locked BOOLEAN DEFAULT FALSE"))
+                conn.execute(text("ALTER TABLE employees ADD COLUMN IF NOT EXISTS date_of_joining VARCHAR(50) DEFAULT ''"))
     except Exception as e:
         logger.debug(f"Column migration check note: {e}")
     

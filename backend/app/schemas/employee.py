@@ -10,6 +10,7 @@ class EmployeeBase(BaseModel):
     designation: str = Field(default="Lab Technician", max_length=100, description="Job title / role")
     phone: Optional[str] = Field(default="", max_length=50, description="Contact phone number")
     dob: Optional[str] = Field(default="", max_length=50, description="Date of birth (YYYY-MM-DD or string)")
+    date_of_joining: Optional[str] = Field(default="", max_length=50, description="Date of joining (YYYY-MM-DD)")
     is_active: bool = Field(default=True, description="Active status")
 
 
@@ -22,6 +23,7 @@ class EmployeeUpdate(BaseModel):
     designation: Optional[str] = Field(default=None, max_length=100)
     phone: Optional[str] = Field(default=None, max_length=50)
     dob: Optional[str] = Field(default=None, max_length=50)
+    date_of_joining: Optional[str] = Field(default=None, max_length=50)
     is_active: Optional[bool] = Field(default=None)
 
 

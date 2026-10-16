@@ -20,29 +20,33 @@ def test_employee_crud_flow(client):
     assert isinstance(emps, list)
     assert any(e["name"] == "Sunitha" for e in emps)
 
-    # 2. Create new employee
+    # 2. Create new employee with custom designation and date_of_joining
     create_payload = {
         "name": "Reshma K.S.",
-        "designation": "Lab Technician",
+        "designation": "Quality Control Officer",
         "phone": "9895112233",
         "dob": "1995-10-14",
+        "date_of_joining": "2024-03-01",
         "is_active": True,
     }
     create_res = client.post("/api/employees", json=create_payload)
     assert create_res.status_code == 201
     created = create_res.json()
     assert created["name"] == "Reshma K.S."
-    assert created["designation"] == "Lab Technician"
+    assert created["designation"] == "Quality Control Officer"
+    assert created["date_of_joining"] == "2024-03-01"
     emp_id = created["id"]
 
-    # 3. Update employee
+    # 3. Update employee with custom designation and updated date_of_joining
     update_res = client.put(f"/api/employees/{emp_id}", json={
-        "designation": "Senior Lab Technician",
+        "designation": "Chief Lab Biochemist",
+        "date_of_joining": "2024-04-01",
         "phone": "9895998877",
     })
     assert update_res.status_code == 200
     updated = update_res.json()
-    assert updated["designation"] == "Senior Lab Technician"
+    assert updated["designation"] == "Chief Lab Biochemist"
+    assert updated["date_of_joining"] == "2024-04-01"
     assert updated["phone"] == "9895998877"
 
     # 4. Search employee

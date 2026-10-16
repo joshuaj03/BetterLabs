@@ -1,13 +1,13 @@
 import axios from 'axios';
 
-const API_BASE_URL = 'http://localhost:8000/api';
+const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
   headers: {
     'Content-Type': 'application/json',
   },
-  timeout: 5000,
+  timeout: 15000,
 });
 
 export interface Department {
@@ -428,6 +428,7 @@ export interface Employee {
   designation: string;
   phone?: string;
   dob?: string;
+  date_of_joining?: string;
   is_active: boolean;
   created_at?: string;
   updated_at?: string;
@@ -446,6 +447,7 @@ export const createEmployee = async (data: {
   designation: string;
   phone?: string;
   dob?: string;
+  date_of_joining?: string;
   is_active?: boolean;
 }): Promise<Employee> => {
   const res = await apiClient.post<Employee>('/employees', data);
@@ -459,6 +461,7 @@ export const updateEmployee = async (
     designation?: string;
     phone?: string;
     dob?: string;
+    date_of_joining?: string;
     is_active?: boolean;
   }
 ): Promise<Employee> => {

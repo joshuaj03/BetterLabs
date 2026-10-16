@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   Card,
   Row,
@@ -38,6 +38,7 @@ import {
   CalendarOutlined,
   ClockCircleOutlined,
   TeamOutlined,
+  CloseCircleOutlined,
 } from '@ant-design/icons';
 import type { Bill, LabResult, Employee } from '../api/client';
 import {
@@ -176,6 +177,8 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
     loadStaff();
   }, []);
 
+  const loadingBillRef = useRef<number | null>(null);
+
   // ==========================================
   // Load Bills for Result Entry Dropdown
   // ==========================================
@@ -186,9 +189,9 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
         // Fetch only bills with unentered or pending/draft results
         const res = await getPendingResultBills({ limit: 100 });
         setBills(res);
-        // If current selected bill is no longer pending, automatically pick the next pending bill
-        if (!selectedBillId || !res.some((b) => b.id === selectedBillId)) {
-          setSelectedBillId(res.length > 0 ? res[0].id : undefined);
+        // Only select default if no bill is currently chosen
+        if (!selectedBillId && res.length > 0) {
+          setSelectedBillId(res[0].id);
         }
       } else {
         // Fetch all non-cancelled bills
@@ -199,7 +202,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
         }
       }
     } catch (err: any) {
-      message.error('Failed to load laboratory bills: ' + (err.message || 'Error'));
+      console.error('Failed to load laboratory bills:', err);
     } finally {
       setLoadingBills(false);
     }
@@ -221,6 +224,12 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
   // Load Result for Selected Bill
   // ==========================================
   const loadResultForBill = async (billId: number) => {
+    if (!billId) return;
+    // Prevent duplicate concurrent loads for the same bill
+    if (loadingBillRef.current === billId) {
+      return;
+    }
+    loadingBillRef.current = billId;
     try {
       setLoadingResult(true);
       setIsUnlockedForAmendment(false);
@@ -230,7 +239,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
       setTechnicianName(res.technician_name || '');
       setSelectedDept('All');
 
-      const editableItems: EditableObservation[] = res.items.map((it) => ({
+      const editableItems: EditableObservation[] = (res.items || []).map((it) => ({
         parameter_id: it.parameter_id,
         parameter_name: it.parameter_name,
         test_name: it.test_name || '',
@@ -245,17 +254,24 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
       }));
       setObservations(editableItems);
     } catch (err: any) {
-      message.error('Failed to load result template: ' + (err.message || 'Error'));
+      console.error('Failed to load result template:', err);
+      const detail = err.response?.data?.detail || err.message;
+      if (detail && detail !== 'canceled') {
+        message.error('Failed to load result template: ' + detail);
+      }
       setCurrentResult(null);
       setObservations([]);
     } finally {
+      loadingBillRef.current = null;
       setLoadingResult(false);
     }
   };
 
   useEffect(() => {
     if (selectedBillId) {
-      loadResultForBill(selectedBillId);
+      if (currentResult?.bill_id !== selectedBillId) {
+        loadResultForBill(selectedBillId);
+      }
     } else {
       setCurrentResult(null);
       setObservations([]);
@@ -390,11 +406,11 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
       if (status === 'Completed') {
         if (updated.status === 'Completed' || updated.status === 'Printed') {
           message.success(
-            `All results completed successfully! Bill #${selectedBill?.bill_no} moved to Registry.`
+            `All results completed successfully! Bill #${updated.bill_no} moved to Registry.`
           );
         } else {
           message.success(
-            `Results saved! Remaining departments on Bill #${selectedBill?.bill_no} are still in pending queue.`
+            `Results saved! Remaining departments on Bill #${updated.bill_no} are still in pending queue.`
           );
         }
         await loadBillsList();
@@ -484,7 +500,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
       setPrintModalVisible(true);
       if (printed.is_locked) {
         message.success(
-          `All departments printed! Bill #${selectedBill?.bill_no} is fully completed and locked.`
+          `All departments printed! Bill #${printed.bill_no} is fully completed and locked.`
         );
       } else {
         message.success(
@@ -540,8 +556,10 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
 
   // Open result from registry in entry tab
   const handleOpenResultFromRegistry = async (billId: number) => {
+    setPendingOnly(false); // Uncheck "Pending Only" so completed / locked results can be viewed & selected in queue
     setSelectedBillId(billId);
     setActiveTab('entry');
+    await loadResultForBill(billId);
   };
 
   // Print directly from registry
@@ -552,8 +570,36 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
     setPrintModalVisible(true);
   };
 
+  // Memoized bill list including the currently loaded result if not already present in bills
+  const displayBills = useMemo(() => {
+    const list = [...bills];
+    if (currentResult && !list.some((b) => b.id === currentResult.bill_id)) {
+      list.unshift({
+        id: currentResult.bill_id,
+        bill_no: currentResult.bill_no,
+        patient_id: currentResult.patient?.id || 0,
+        patient: currentResult.patient,
+        doctor_id: 1,
+        doctor_name: currentResult.doctor_name || 'SELF',
+        sub_total: 0,
+        syringe_amount: 0,
+        discount: 0,
+        total_amount: 0,
+        paid_amount: 0,
+        due_amount: 0,
+        payment_mode: 'Cash',
+        status: currentResult.status,
+        is_cancelled: false,
+        is_locked: currentResult.is_locked,
+        items: [],
+        created_at: currentResult.created_at || new Date().toISOString(),
+      } as Bill);
+    }
+    return list;
+  }, [bills, currentResult]);
+
   // Filter bills in dropdown
-  const filteredBills = bills.filter((b) => {
+  const filteredBills = displayBills.filter((b) => {
     const q = billSearch.toLowerCase();
     return (
       b.bill_no.toString().includes(q) ||
@@ -562,7 +608,11 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
     );
   });
 
-  const selectedBill = bills.find((b) => b.id === selectedBillId);
+  const activeBill = displayBills.find((b) => b.id === selectedBillId);
+  const activePatient = currentResult?.patient || activeBill?.patient;
+  const activeBillNo = currentResult?.bill_no || activeBill?.bill_no;
+  const activeDoctorName = currentResult?.doctor_name || activeBill?.doctor_name || 'SELF';
+  const activeCreatedAt = currentResult?.received_at || currentResult?.created_at || activeBill?.created_at;
 
   // ==========================================
   // Result Entry Table Columns
@@ -1082,7 +1132,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
               </Col>
 
               <Col xs={24} md={8} style={{ textAlign: 'right' }}>
-                {selectedBill && (
+                {(activeBill || currentResult) && (
                   <Tag
                     color="blue"
                     style={{
@@ -1092,7 +1142,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                       fontWeight: 600,
                     }}
                   >
-                    Selected: #{selectedBill.bill_no}
+                    Selected: #{activeBillNo}
                   </Tag>
                 )}
               </Col>
@@ -1107,11 +1157,11 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                 Loading diagnostic parameters for selected bill...
               </div>
             </Card>
-          ) : !selectedBill ? (
+          ) : (!activeBill && !currentResult) ? (
             <Card style={{ textAlign: 'center', padding: '60px 0' }} bordered={false}>
               <ExperimentOutlined style={{ fontSize: 48, color: '#94a3b8', marginBottom: 16 }} />
               <Title level={4} style={{ color: '#475569' }}>
-                No Pending Laboratory Bill Selected
+                No Laboratory Bill Selected
               </Title>
               <Text type="secondary">
                 Select an active patient bill from the queue above, or view completed reports in the Results Registry.
@@ -1140,11 +1190,11 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                       Patient Demographics
                     </div>
                     <div style={{ fontSize: 18, fontWeight: 800, color: '#0f172a' }}>
-                      {selectedBill.patient?.name || 'Walk-in'}
+                      {activePatient?.name || 'Walk-in'}
                     </div>
                     <div style={{ fontSize: 13, color: '#334155' }}>
-                      Age: <Text strong>{selectedBill.patient?.age_display}</Text> • Gender:{' '}
-                      <Text strong>{selectedBill.patient?.gender}</Text>
+                      Age: <Text strong>{activePatient?.age_display || '-'}</Text> • Gender:{' '}
+                      <Text strong>{activePatient?.gender || '-'}</Text>
                     </div>
                   </Col>
 
@@ -1153,10 +1203,10 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                       Registration No
                     </div>
                     <div style={{ fontSize: 18, fontWeight: 800, color: '#0284c7', fontFamily: 'monospace' }}>
-                      #{selectedBill.bill_no}
+                      #{activeBillNo}
                     </div>
                     <div style={{ fontSize: 12, color: '#475569' }}>
-                      Doctor: <Text strong>{selectedBill.doctor_name || 'SELF'}</Text>
+                      Doctor: <Text strong>{activeDoctorName}</Text>
                     </div>
                   </Col>
 
@@ -1167,7 +1217,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                     </div>
                     <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a' }}>
                       <CalendarOutlined style={{ marginRight: 6, color: '#0284c7' }} />
-                      {formatDateTime(selectedBill.created_at)}
+                      {formatDateTime(activeCreatedAt)}
                     </div>
                     <div style={{ fontSize: 11, color: '#64748b' }}>
                       Sample Receipt Timestamp
@@ -1348,6 +1398,40 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                   {/* Actions Command Bar with Distinct Visual Colors */}
                   <Col xs={24} md={11} style={{ textAlign: 'right' }}>
                     <Space wrap size="small">
+                      {/* Unlock to Edit / Amend (When locked) */}
+                      {isCurrentDeptLocked && (
+                        <Tooltip title="Unlock this locked report to amend observations (recorded in audit log)">
+                          <Button
+                            type="primary"
+                            icon={<UnlockOutlined />}
+                            onClick={() => setAmendModalVisible(true)}
+                            style={{
+                              background: '#7c3aed',
+                              borderColor: '#7c3aed',
+                              color: '#ffffff',
+                              fontWeight: 600,
+                              boxShadow: '0 2px 4px rgba(124, 58, 237, 0.3)',
+                            }}
+                          >
+                            Unlock to Edit / Amend
+                          </Button>
+                        </Tooltip>
+                      )}
+
+                      {/* Cancel Amendment (When actively in amendment mode) */}
+                      {isUnlockedForAmendment && (
+                        <Button
+                          icon={<CloseCircleOutlined />}
+                          onClick={() => {
+                            setIsUnlockedForAmendment(false);
+                            if (selectedBillId) loadResultForBill(selectedBillId);
+                          }}
+                          style={{ fontWeight: 600 }}
+                        >
+                          Cancel Amendment
+                        </Button>
+                      )}
+
                       {/* Save Draft */}
                       <Tooltip title="Save observations without locking. Keeps bill in pending queue.">
                         <Button
@@ -1367,7 +1451,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                       </Tooltip>
 
                       {/* Save (Completed) */}
-                      <Tooltip title="Complete results and remove from pending bills queue.">
+                      <Tooltip title={isUnlockedForAmendment ? 'Save amended results with audit trail' : 'Complete results and save.'}>
                         <Button
                           type="primary"
                           icon={<CheckOutlined />}
@@ -1381,7 +1465,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                             boxShadow: '0 2px 4px rgba(5, 150, 105, 0.25)',
                           }}
                         >
-                          Save (Completed)
+                          {isUnlockedForAmendment ? 'Save Changes (Amend)' : 'Save (Completed)'}
                         </Button>
                       </Tooltip>
 
@@ -1800,22 +1884,22 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
           >
             <Row>
               <Col span={8}>
-                <strong>Patient :</strong> {selectedBill?.patient?.name || 'Walk-in'}
+                <strong>Patient :</strong> {activePatient?.name || 'Walk-in'}
               </Col>
               <Col span={8}>
-                <strong>Age / Gender :</strong> {selectedBill?.patient?.age_display} /{' '}
-                {selectedBill?.patient?.gender}
+                <strong>Age / Gender :</strong> {activePatient?.age_display || '-'} /{' '}
+                {activePatient?.gender || '-'}
               </Col>
               <Col span={8}>
-                <strong>Reg No :</strong> #{selectedBill?.bill_no}
+                <strong>Reg No :</strong> #{activeBillNo}
               </Col>
             </Row>
             <Row>
               <Col span={8}>
-                <strong>Doctor :</strong> {selectedBill?.doctor_name || 'SELF'}
+                <strong>Doctor :</strong> {activeDoctorName}
               </Col>
               <Col span={8}>
-                <strong>Received :</strong> {formatDateTime(selectedBill?.created_at)}
+                <strong>Received :</strong> {formatDateTime(activeCreatedAt)}
               </Col>
               <Col span={8}>
                 <strong>Report :</strong>{' '}

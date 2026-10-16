@@ -11,12 +11,14 @@ import {
   Tag,
   Modal,
   Form,
-  Select,
+  AutoComplete,
+  DatePicker,
   Switch,
   message,
   Popconfirm,
   Badge,
 } from 'antd';
+import dayjs from 'dayjs';
 import {
   TeamOutlined,
   PlusOutlined,
@@ -75,6 +77,8 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({ isAdmin = true }) 
     form.setFieldsValue({
       designation: 'Lab Technician',
       is_active: true,
+      dob: null,
+      date_of_joining: dayjs(),
     });
     setModalVisible(true);
   };
@@ -85,7 +89,8 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({ isAdmin = true }) 
       name: emp.name,
       designation: emp.designation,
       phone: emp.phone,
-      dob: emp.dob,
+      dob: emp.dob && dayjs(emp.dob).isValid() ? dayjs(emp.dob) : null,
+      date_of_joining: emp.date_of_joining && dayjs(emp.date_of_joining).isValid() ? dayjs(emp.date_of_joining) : null,
       is_active: emp.is_active,
     });
     setModalVisible(true);
@@ -95,11 +100,19 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({ isAdmin = true }) 
     try {
       const values = await form.validateFields();
       setSubmitting(true);
+      const payload = {
+        name: values.name.trim(),
+        designation: values.designation.trim(),
+        phone: values.phone ? values.phone.trim() : '',
+        dob: values.dob ? (dayjs.isDayjs(values.dob) ? values.dob.format('YYYY-MM-DD') : String(values.dob)) : '',
+        date_of_joining: values.date_of_joining ? (dayjs.isDayjs(values.date_of_joining) ? values.date_of_joining.format('YYYY-MM-DD') : String(values.date_of_joining)) : '',
+        is_active: values.is_active,
+      };
       if (editingEmployee) {
-        await updateEmployee(editingEmployee.id, values);
+        await updateEmployee(editingEmployee.id, payload);
         message.success(`Employee '${values.name}' updated successfully!`);
       } else {
-        await createEmployee(values);
+        await createEmployee(payload);
         message.success(`Employee '${values.name}' created successfully!`);
       }
       setModalVisible(false);
@@ -196,6 +209,23 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({ isAdmin = true }) 
             <Space>
               <CalendarOutlined style={{ color: '#94a3b8' }} />
               <span>{dob}</span>
+            </Space>
+          ) : (
+            '-'
+          )}
+        </Text>
+      ),
+    },
+    {
+      title: 'Date of Joining (DOJ)',
+      dataIndex: 'date_of_joining',
+      key: 'date_of_joining',
+      render: (doj: string) => (
+        <Text style={{ color: '#475569', fontSize: 13 }}>
+          {doj ? (
+            <Space>
+              <CalendarOutlined style={{ color: '#0284c7' }} />
+              <span>{doj}</span>
             </Space>
           ) : (
             '-'
@@ -354,18 +384,23 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({ isAdmin = true }) 
             name="designation"
             label="Designation / Role"
             rules={[{ required: true, message: 'Please select or enter designation' }]}
+            tooltip="Select from suggested roles or type any custom designation"
           >
-            <Select
-              showSearch
-              placeholder="Select designation"
+            <AutoComplete
+              placeholder="Select or enter custom designation (e.g. Lab Technician, Phlebotomist)"
               options={[
-                { value: 'Lab Technician', label: 'Lab Technician' },
-                { value: 'Senior Lab Technician', label: 'Senior Lab Technician' },
-                { value: 'Biochemist', label: 'Biochemist' },
-                { value: 'Microbiologist', label: 'Microbiologist' },
-                { value: 'Pathologist', label: 'Pathologist' },
-                { value: 'Receptionist / Clerk', label: 'Receptionist / Clerk' },
+                { value: 'Lab Technician' },
+                { value: 'Senior Lab Technician' },
+                { value: 'Biochemist' },
+                { value: 'Microbiologist' },
+                { value: 'Pathologist' },
+                { value: 'Phlebotomist' },
+                { value: 'Quality Control Officer' },
+                { value: 'Receptionist / Clerk' },
               ]}
+              filterOption={(inputValue, option) =>
+                (option?.value?.toUpperCase() || '').indexOf(inputValue.toUpperCase()) !== -1
+              }
             />
           </Form.Item>
 
@@ -377,14 +412,31 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({ isAdmin = true }) 
             </Col>
             <Col span={12}>
               <Form.Item name="dob" label="Date of Birth (DOB)">
-                <Input placeholder="e.g. 1990-05-12 or 12/05/1990" />
+                <DatePicker
+                  format="YYYY-MM-DD"
+                  placeholder="Select Date of Birth"
+                  style={{ width: '100%' }}
+                />
               </Form.Item>
             </Col>
           </Row>
 
-          <Form.Item name="is_active" label="Status" valuePropName="checked">
-            <Switch checkedChildren="Active" unCheckedChildren="Inactive" />
-          </Form.Item>
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item name="date_of_joining" label="Date of Joining (DOJ)">
+                <DatePicker
+                  format="YYYY-MM-DD"
+                  placeholder="Select Date of Joining"
+                  style={{ width: '100%' }}
+                />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item name="is_active" label="Status" valuePropName="checked">
+                <Switch checkedChildren="Active" unCheckedChildren="Inactive" style={{ marginTop: 4 }} />
+              </Form.Item>
+            </Col>
+          </Row>
         </Form>
       </Modal>
     </div>
