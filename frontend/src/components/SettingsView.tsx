@@ -173,7 +173,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
   // Handle Save
   const handleSaveSettings = async () => {
     try {
-      const values = await form.validateFields();
+      await form.validateFields();
+      const values = form.getFieldsValue(true);
       setSaving(true);
       // Ensure phone and license_no stay synced
       if (!values.phone && (values.telephone || values.mobile)) {
@@ -184,6 +185,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
       }
       values.daily_backup_time = dailyBackupTime || '20:00';
       const updated = await updateSettings(values);
+      form.setFieldsValue(updated);
       message.success('Master settings and company profile saved successfully!');
       if (onSettingsSaved) {
         onSettingsSaved(updated);
@@ -409,16 +411,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
         </Space>
       </div>
 
-      {loading ? (
-        <div style={{ textAlign: 'center', padding: '80px 0' }}>
-          <Spin size="large" tip="Loading laboratory configurations..." />
-        </div>
-      ) : (
-        <Form form={form} layout="vertical">
+      <Form form={form} layout="vertical" preserve={true}>
+        <Spin spinning={loading} tip="Loading laboratory configurations...">
           <Tabs
             activeKey={activeTab}
             onChange={setActiveTab}
             type="card"
+            destroyInactiveTabPane={false}
             style={{ marginBottom: 20 }}
             items={[
               // ==========================================
@@ -1296,8 +1295,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
               },
             ]}
           />
-        </Form>
-      )}
+        </Spin>
+      </Form>
     </div>
   );
 };
