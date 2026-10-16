@@ -213,9 +213,20 @@
      - `Registration No:` `#{bill_no}`
      - `Received Time:` Sample receipt date and time (matching bill creation timestamp, e.g. `16-Oct-2026 10:30 AM`).
      - `Report Time:` Result saved / reported date and time (e.g. `16-Oct-2026 04:45 PM`).
-8. **Technician Name Selection & Signature:**
-   - `technician_name` field on Result Entry with suggestions (`Sunitha`, `Anju`, `Reshma`, `Staff`) or custom input.
-   - Default is empty; when chosen, prints above the "Technician" signature line on the official report. If empty, provides clean signature space.
+8. **Staff & Employee Directory (`/api/employees`):**
+   - Dedicated sidebar menu item: **"Employees & Staff"** (`<TeamOutlined />`) leading to [`EmployeesView.tsx`](file:///c:/Coding/LabBiz/frontend/src/components/EmployeesView.tsx).
+   - Manages employee profiles: Full Legal Name, Designation (Lab Technician, Pathologist, Biochemist, etc.), Contact Phone, and Date of Birth (DOB).
+   - Result Entry page technician dropdown automatically loads active staff from this directory.
+9. **Dynamic Test Parameter Synchronization:**
+   - Any test billed without explicit parameter links (e.g. Thyroid, custom profiles) is dynamically linked so it is never omitted from results.
+   - Synchronizes missing tests and parameters dynamically on existing results when viewed.
+10. **Action Buttons & Print Anytime Enforcement:**
+    - Action hierarchy: **Save Draft** (saves WIP without completing/locking), **Save (Completed)** (saves and removes bill from pending queue), **Preview** (inspect report without saving/locking), and **Print Report** (locks upon printing).
+    - If a report is already locked, printing is **always permitted anytime** without triggering edit rejection.
+11. **Visual Separation & Color Accents:**
+    - Sky blue clinical gradient for patient demographics card with high-contrast badge for registration number.
+    - Department-specific colorful pill tags (Biochemistry in blue, Hematology in purple, Hormones in emerald, Clinical Pathology in amber).
+    - Clear visual separation between actions bar, observations table, and technician notes container.
 
 ---
 
