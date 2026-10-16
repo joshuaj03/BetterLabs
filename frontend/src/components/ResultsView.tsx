@@ -21,6 +21,7 @@ import {
   Checkbox,
   Radio,
   AutoComplete,
+  Progress,
 } from 'antd';
 import {
   ExperimentOutlined,
@@ -45,6 +46,12 @@ import {
   PlusOutlined,
   ThunderboltOutlined,
   ClearOutlined,
+  CheckSquareOutlined,
+  BorderOutlined,
+  ClockCircleFilled,
+  MenuFoldOutlined,
+  MenuUnfoldOutlined,
+  AppstoreOutlined,
 } from '@ant-design/icons';
 import type { Bill, LabResult, Employee, LabCultureSensitivityItem } from '../api/client';
 import {
@@ -195,6 +202,9 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
   const [notes, setNotes] = useState('');
   const [technicianName, setTechnicianName] = useState('');
   const [selectedDept, setSelectedDept] = useState<string>('All');
+  const [selectedTestName, setSelectedTestName] = useState<string>('All');
+  const [showTestSidebar, setShowTestSidebar] = useState<boolean>(true);
+  const [testFilterQuery, setTestFilterQuery] = useState<string>('');
   const [loadingResult, setLoadingResult] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -319,6 +329,8 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
       setNotes(res.notes || '');
       setTechnicianName(res.technician_name || '');
       setSelectedDept('All');
+      setSelectedTestName('All');
+      setTestFilterQuery('');
 
       setCultureSpecimen(res.culture_specimen || '');
       setCultureGrowth(res.culture_growth || '');
@@ -350,6 +362,9 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
       }
       setCurrentResult(null);
       setObservations([]);
+      setSelectedDept('All');
+      setSelectedTestName('All');
+      setTestFilterQuery('');
       setCultureSpecimen('');
       setCultureGrowth('');
       setCultureColonyCount('');
@@ -371,6 +386,9 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
     } else {
       setCurrentResult(null);
       setObservations([]);
+      setSelectedDept('All');
+      setSelectedTestName('All');
+      setTestFilterQuery('');
       setCultureSpecimen('');
       setCultureGrowth('');
       setCultureColonyCount('');
@@ -473,19 +491,131 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
     new Set(observations.map((o) => o.department_name || 'General'))
   ).filter(Boolean);
 
-  // Filtered observations based on chosen department
-  const displayedObservations =
-    selectedDept === 'All'
-      ? observations
-      : observations.filter((o) => (o.department_name || 'General') === selectedDept);
+  // Filtered observations based on chosen department and test
+  const displayedObservations = useMemo(() => {
+    return observations.filter((o) => {
+      const matchDept = selectedDept === 'All' || (o.department_name || 'General') === selectedDept;
+      const matchTest = selectedTestName === 'All' || (o.test_name || o.parameter_name) === selectedTestName;
+      return matchDept && matchTest;
+    });
+  }, [observations, selectedDept, selectedTestName]);
 
   // Is editing currently locked for the active selection?
   const isCurrentDeptLocked =
     !isUnlockedForAmendment &&
     (currentResult?.is_locked ||
-      (selectedDept !== 'All'
+      (selectedDept !== 'All' || selectedTestName !== 'All'
         ? displayedObservations.length > 0 && displayedObservations.every((o) => o.is_locked)
         : observations.length > 0 && observations.every((o) => o.is_locked)));
+
+  // Navigation Data: Group tests by department with real-time entry and progress metrics
+  interface SidebarTestItem {
+    test_name: string;
+    department_name: string;
+    total_params: number;
+    entered_params: number;
+    is_locked: boolean;
+    is_completed: boolean;
+    is_partial: boolean;
+  }
+
+  interface SidebarDeptGroup {
+    department_name: string;
+    color: string;
+    total_tests: number;
+    completed_tests: number;
+    total_params: number;
+    entered_params: number;
+    is_locked: boolean;
+    tests: SidebarTestItem[];
+  }
+
+  const testNavigationData = useMemo(() => {
+    const deptMap = new Map<string, Map<string, EditableObservation[]>>();
+
+    observations.forEach((obs) => {
+      const dept = obs.department_name || 'General';
+      const test = obs.test_name || obs.parameter_name || 'General Test';
+
+      if (!deptMap.has(dept)) {
+        deptMap.set(dept, new Map());
+      }
+      const testMap = deptMap.get(dept)!;
+      if (!testMap.has(test)) {
+        testMap.set(test, []);
+      }
+      testMap.get(test)!.push(obs);
+    });
+
+    let overallTotalParams = 0;
+    let overallEnteredParams = 0;
+    let overallTotalTests = 0;
+    let overallCompletedTests = 0;
+
+    const deptGroups: SidebarDeptGroup[] = [];
+
+    deptMap.forEach((testMap, deptName) => {
+      const tests: SidebarTestItem[] = [];
+      let deptTotalParams = 0;
+      let deptEnteredParams = 0;
+      let deptCompletedTests = 0;
+
+      testMap.forEach((params, testName) => {
+        const total_params = params.length;
+        const entered_params = params.filter((p) => (p.result_value || '').trim() !== '').length;
+        const is_locked = total_params > 0 && params.every((p) => p.is_locked);
+        const is_completed = is_locked || (total_params > 0 && entered_params === total_params);
+        const is_partial = !is_completed && entered_params > 0;
+
+        if (is_completed) deptCompletedTests++;
+
+        deptTotalParams += total_params;
+        deptEnteredParams += entered_params;
+
+        tests.push({
+          test_name: testName,
+          department_name: deptName,
+          total_params,
+          entered_params,
+          is_locked,
+          is_completed,
+          is_partial,
+        });
+      });
+
+      overallTotalParams += deptTotalParams;
+      overallEnteredParams += deptEnteredParams;
+      overallTotalTests += tests.length;
+      overallCompletedTests += deptCompletedTests;
+
+      const isDeptLocked = deptTotalParams > 0 && tests.every((t) => t.is_locked);
+
+      deptGroups.push({
+        department_name: deptName,
+        color: getDepartmentColor(deptName),
+        total_tests: tests.length,
+        completed_tests: deptCompletedTests,
+        total_params: deptTotalParams,
+        entered_params: deptEnteredParams,
+        is_locked: isDeptLocked,
+        tests,
+      });
+    });
+
+    const overallPercentage =
+      overallTotalParams > 0
+        ? Math.round((overallEnteredParams / overallTotalParams) * 100)
+        : 0;
+
+    return {
+      deptGroups,
+      overallTotalParams,
+      overallEnteredParams,
+      overallTotalTests,
+      overallCompletedTests,
+      overallPercentage,
+    };
+  }, [observations]);
 
   // ==========================================
   // Culture & Sensitivity (Medicines) Handlers
@@ -1689,13 +1819,16 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                             Department:
                           </Text>
                           <Button
-                            type={selectedDept === 'All' ? 'primary' : 'default'}
-                            onClick={() => setSelectedDept('All')}
+                            type={selectedDept === 'All' && selectedTestName === 'All' ? 'primary' : 'default'}
+                            onClick={() => {
+                              setSelectedDept('All');
+                              setSelectedTestName('All');
+                            }}
                             style={{
                               borderRadius: 6,
                               fontWeight: 600,
-                              background: selectedDept === 'All' ? '#0f172a' : '#ffffff',
-                              borderColor: selectedDept === 'All' ? '#0f172a' : '#cbd5e1',
+                              background: selectedDept === 'All' && selectedTestName === 'All' ? '#0f172a' : '#ffffff',
+                              borderColor: selectedDept === 'All' && selectedTestName === 'All' ? '#0f172a' : '#cbd5e1',
                             }}
                           >
                             All Departments ({observations.length})
@@ -1706,7 +1839,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                               (o) => (o.department_name || 'General') === dept
                             );
                             const count = deptItems.length;
-                            const isSelected = selectedDept === dept;
+                            const isSelected = selectedDept === dept && selectedTestName === 'All';
                             const color = getDepartmentColor(dept);
                             const isDeptLocked = deptItems.length > 0 && deptItems.every((o) => o.is_locked);
                             return (
@@ -1714,7 +1847,10 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                                 key={dept}
                                 type={isSelected ? 'primary' : 'default'}
                                 icon={isDeptLocked ? <LockOutlined /> : undefined}
-                                onClick={() => setSelectedDept(dept)}
+                                onClick={() => {
+                                  setSelectedDept(dept);
+                                  setSelectedTestName('All');
+                                }}
                                 style={{
                                   borderRadius: 6,
                                   fontWeight: 600,
@@ -1857,97 +1993,494 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                     </Row>
                   </Card>
 
-                  {/* Observations Table (Requirements 1, 4, 5) */}
-                  <Card
-                    bordered={false}
-                    title={
-                      <Space>
-                        <ExperimentOutlined style={{ color: '#0284c7' }} />
-                        <span style={{ fontWeight: 700, color: '#0f172a' }}>
-                          {selectedDept === 'All'
-                            ? 'Diagnostic Test Parameters & Observations'
-                            : `${selectedDept} Department Parameters`}
-                        </span>
-                        <Badge
-                          count={displayedObservations.length}
-                          style={{ backgroundColor: getDepartmentColor(selectedDept) }}
-                        />
-                      </Space>
-                    }
-                    style={{
-                      marginBottom: 16,
-                      boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.05)',
-                      border: '1px solid #e2e8f0',
-                      borderRadius: 8,
-                    }}
-                  >
-                    <Table
-                      rowKey="parameter_id"
-                      dataSource={displayedObservations}
-                      columns={entryColumns}
-                      pagination={false}
-                      size="middle"
-                      className="betterlab-table-bordered"
-                      locale={{ emptyText: 'No parameters found for the selected department.' }}
-                    />
-
-                    {/* Technician & Pathologist Remarks (Requirements 6, 7) */}
-                    <Divider style={{ margin: '20px 0 16px' }} />
-                    <Card
-                      bordered={false}
-                      style={{
-                        background: '#f8fafc',
-                        border: '1px solid #e2e8f0',
-                        borderLeft: '4px solid #6366f1',
-                        borderRadius: 6,
-                      }}
-                    >
-                      <Row gutter={[24, 16]}>
-                        {/* Requirement 7: Technician Selection from Staff Directory */}
-                        <Col xs={24} md={8}>
-                          <Space align="center" style={{ marginBottom: 6 }}>
-                            <TeamOutlined style={{ color: '#6366f1' }} />
-                            <Text strong style={{ fontSize: 13, color: '#334155' }}>
-                              Technician / Staff Name:
-                            </Text>
-                          </Space>
-                          <div>
-                            <Select
-                              allowClear
-                              showSearch
-                              disabled={currentResult?.is_locked && !isUnlockedForAmendment}
-                              style={{ width: '100%' }}
-                              placeholder="Select technician from staff directory..."
-                              value={technicianName || undefined}
-                              onChange={(val) => setTechnicianName(val || '')}
-                              options={staffList.map((e) => ({
-                                value: e.name,
-                                label: `${e.name} (${e.designation})`,
-                              }))}
-                            />
-                            <Text type="secondary" style={{ fontSize: 11, display: 'block', marginTop: 4 }}>
-                              Managed in Staff & Employee directory. Printed above signature line.
-                            </Text>
+                  {/* Two-Column Layout: Left = Lab Tests & Status Sidebar, Right = Observations Table */}
+                  <Row gutter={[16, 16]}>
+                    {/* LEFT COLUMN: Lab Tests & Department Status Navigator (Legacy LabBiz style) */}
+                    {showTestSidebar && (
+                      <Col xs={24} lg={8} xl={7}>
+                        <Card
+                          bordered={false}
+                          style={{
+                            background: '#ffffff',
+                            border: '1px solid #cbd5e1',
+                            borderRadius: 8,
+                            boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.05)',
+                          }}
+                          bodyStyle={{ padding: 12 }}
+                        >
+                          {/* Header matching legacy screenshot: "Lab Tests:" */}
+                          <div
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              marginBottom: 10,
+                              borderBottom: '2px solid #0284c7',
+                              paddingBottom: 6,
+                            }}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                              <Text strong style={{ fontSize: 14, color: '#0f172a', textDecoration: 'underline' }}>
+                                Lab Tests:
+                              </Text>
+                              <Tag color="cyan" style={{ fontSize: 10, fontWeight: 700, margin: 0 }}>
+                                {testNavigationData.overallTotalTests} Tests
+                              </Tag>
+                            </div>
+                            <Tag
+                              color={testNavigationData.overallPercentage === 100 ? 'green' : 'blue'}
+                              style={{ margin: 0, fontWeight: 700, fontSize: 11 }}
+                            >
+                              {testNavigationData.overallCompletedTests}/{testNavigationData.overallTotalTests} Done
+                            </Tag>
                           </div>
-                        </Col>
 
-                        {/* Notes / Clinical Remarks */}
-                        <Col xs={24} md={16}>
-                          <Text strong style={{ fontSize: 13, color: '#334155' }}>
-                            Technician / Pathologist Notes & Remarks:
-                          </Text>
-                          <TextArea
-                            rows={2}
-                            disabled={currentResult?.is_locked && !isUnlockedForAmendment}
-                            placeholder="e.g. Specimen fasting, slightly hemolyzed, clinical correlation suggested..."
-                            value={notes}
-                            onChange={(e) => setNotes(e.target.value)}
-                            style={{ marginTop: 6, borderRadius: 6 }}
-                          />
-                        </Col>
-                      </Row>
-                    </Card>
-                  </Card>
+                          {/* Overall Bill Status Bar */}
+                          <div
+                            style={{
+                              marginBottom: 12,
+                              background: '#f8fafc',
+                              padding: '8px 10px',
+                              borderRadius: 6,
+                              border: '1px solid #e2e8f0',
+                            }}
+                          >
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, marginBottom: 4 }}>
+                              <span style={{ fontWeight: 600, color: '#334155' }}>Bill Completion:</span>
+                              <span
+                                style={{
+                                  fontWeight: 700,
+                                  color: testNavigationData.overallPercentage === 100 ? '#059669' : '#0284c7',
+                                }}
+                              >
+                                {testNavigationData.overallPercentage}%
+                              </span>
+                            </div>
+                            <Progress
+                              percent={testNavigationData.overallPercentage}
+                              size="small"
+                              strokeColor={testNavigationData.overallPercentage === 100 ? '#059669' : '#0284c7'}
+                              showInfo={false}
+                            />
+                            <div
+                              style={{
+                                fontSize: 10,
+                                color: '#64748b',
+                                marginTop: 4,
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                              }}
+                            >
+                              <span>{testNavigationData.overallEnteredParams} of {testNavigationData.overallTotalParams} params</span>
+                              <span>{testNavigationData.overallCompletedTests} of {testNavigationData.overallTotalTests} tests</span>
+                            </div>
+                          </div>
+
+                          {/* Quick Search if more than 3 tests */}
+                          {testNavigationData.overallTotalTests > 3 && (
+                            <Input
+                              size="small"
+                              placeholder="Search test..."
+                              prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+                              value={testFilterQuery}
+                              onChange={(e) => setTestFilterQuery(e.target.value)}
+                              allowClear
+                              style={{ marginBottom: 8, borderRadius: 4 }}
+                            />
+                          )}
+
+                          {/* "All Departments & Tests" option */}
+                          <div
+                            onClick={() => {
+                              setSelectedDept('All');
+                              setSelectedTestName('All');
+                            }}
+                            style={{
+                              padding: '7px 10px',
+                              borderRadius: 5,
+                              cursor: 'pointer',
+                              background: selectedDept === 'All' && selectedTestName === 'All' ? '#0284c7' : '#f8fafc',
+                              color: selectedDept === 'All' && selectedTestName === 'All' ? '#ffffff' : '#1e293b',
+                              fontWeight: 700,
+                              fontSize: 12,
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              marginBottom: 8,
+                              border:
+                                selectedDept === 'All' && selectedTestName === 'All'
+                                  ? '1px solid #0284c7'
+                                  : '1px solid #e2e8f0',
+                              transition: 'all 0.15s ease-in-out',
+                            }}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                              <AppstoreOutlined style={{ fontSize: 13 }} />
+                              <span>All Tests ({observations.length})</span>
+                            </div>
+                            <Tag
+                              style={{
+                                margin: 0,
+                                fontSize: 10,
+                                fontWeight: 700,
+                                padding: '0 4px',
+                                color: selectedDept === 'All' && selectedTestName === 'All' ? '#0284c7' : '#64748b',
+                                background: selectedDept === 'All' && selectedTestName === 'All' ? '#ffffff' : '#e2e8f0',
+                              }}
+                            >
+                              {testNavigationData.overallCompletedTests === testNavigationData.overallTotalTests &&
+                              testNavigationData.overallTotalTests > 0
+                                ? '✓ Complete'
+                                : `${testNavigationData.overallCompletedTests}/${testNavigationData.overallTotalTests}`}
+                            </Tag>
+                          </div>
+
+                          {/* Departments & Tests List Box (matching legacy screenshot) */}
+                          <div
+                            style={{
+                              maxHeight: 520,
+                              overflowY: 'auto',
+                              border: '1px solid #cbd5e1',
+                              borderRadius: 6,
+                              background: '#ffffff',
+                              padding: 4,
+                            }}
+                          >
+                            {testNavigationData.deptGroups.map((group) => {
+                              const isDeptSelected = selectedDept === group.department_name && selectedTestName === 'All';
+                              const filteredGroupTests = group.tests.filter((t) =>
+                                t.test_name.toLowerCase().includes(testFilterQuery.toLowerCase())
+                              );
+
+                              if (testFilterQuery && filteredGroupTests.length === 0) return null;
+
+                              return (
+                                <div key={group.department_name} style={{ marginBottom: 8 }}>
+                                  {/* Department Header */}
+                                  <div
+                                    onClick={() => {
+                                      setSelectedDept(group.department_name);
+                                      setSelectedTestName('All');
+                                    }}
+                                    style={{
+                                      padding: '6px 8px',
+                                      borderRadius: 4,
+                                      cursor: 'pointer',
+                                      background: isDeptSelected ? group.color : `${group.color}15`,
+                                      color: isDeptSelected ? '#ffffff' : group.color,
+                                      fontWeight: 700,
+                                      fontSize: 11,
+                                      display: 'flex',
+                                      justifyContent: 'space-between',
+                                      alignItems: 'center',
+                                      border: `1px solid ${isDeptSelected ? group.color : `${group.color}35`}`,
+                                      marginBottom: 4,
+                                    }}
+                                  >
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                      {group.is_locked ? (
+                                        <LockOutlined style={{ fontSize: 11 }} />
+                                      ) : (
+                                        <div
+                                          style={{
+                                            width: 7,
+                                            height: 7,
+                                            borderRadius: '50%',
+                                            background: isDeptSelected ? '#ffffff' : group.color,
+                                          }}
+                                        />
+                                      )}
+                                      <span style={{ textTransform: 'uppercase', letterSpacing: 0.4 }}>
+                                        {group.department_name}
+                                      </span>
+                                    </div>
+
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                                      {group.is_locked ? (
+                                        <Tag color="purple" style={{ margin: 0, fontSize: 9, padding: '0 3px' }}>
+                                          Locked
+                                        </Tag>
+                                      ) : group.completed_tests === group.total_tests && group.total_tests > 0 ? (
+                                        <Tag color="green" style={{ margin: 0, fontSize: 9, padding: '0 3px' }}>
+                                          ✓ {group.completed_tests}/{group.total_tests}
+                                        </Tag>
+                                      ) : (
+                                        <Tag style={{ margin: 0, fontSize: 9, padding: '0 3px' }}>
+                                          {group.completed_tests}/{group.total_tests}
+                                        </Tag>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  {/* Tests List under Department */}
+                                  <div style={{ paddingLeft: 4 }}>
+                                    {filteredGroupTests.map((t) => {
+                                      const isTestSelected =
+                                        (selectedDept === t.department_name || selectedDept === 'All') &&
+                                        selectedTestName === t.test_name;
+                                      return (
+                                        <div
+                                          key={t.test_name}
+                                          onClick={() => {
+                                            setSelectedDept(t.department_name);
+                                            setSelectedTestName(t.test_name);
+                                          }}
+                                          style={{
+                                            padding: '5px 8px',
+                                            margin: '2px 0',
+                                            borderRadius: 4,
+                                            cursor: 'pointer',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'space-between',
+                                            background: isTestSelected ? '#0284c7' : '#ffffff',
+                                            color: isTestSelected ? '#ffffff' : '#0f172a',
+                                            fontWeight: isTestSelected ? 700 : 500,
+                                            fontSize: 12,
+                                            border: isTestSelected ? '1px solid #0284c7' : '1px solid #f1f5f9',
+                                            boxShadow: isTestSelected ? '0 2px 4px rgba(2, 132, 199, 0.3)' : 'none',
+                                            transition: 'all 0.15s ease-in-out',
+                                          }}
+                                        >
+                                          {/* Left: Checkbox Icon + Test Name */}
+                                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, overflow: 'hidden' }}>
+                                            {t.is_locked ? (
+                                              <LockOutlined
+                                                style={{ color: isTestSelected ? '#ffffff' : '#7c3aed', fontSize: 13 }}
+                                              />
+                                            ) : t.is_completed ? (
+                                              <CheckSquareOutlined
+                                                style={{ color: isTestSelected ? '#ffffff' : '#059669', fontSize: 13 }}
+                                              />
+                                            ) : t.is_partial ? (
+                                              <ClockCircleFilled
+                                                style={{ color: isTestSelected ? '#ffffff' : '#d97706', fontSize: 12 }}
+                                              />
+                                            ) : (
+                                              <BorderOutlined
+                                                style={{ color: isTestSelected ? '#ffffff' : '#94a3b8', fontSize: 13 }}
+                                              />
+                                            )}
+                                            <span
+                                              style={{
+                                                whiteSpace: 'nowrap',
+                                                textOverflow: 'ellipsis',
+                                                overflow: 'hidden',
+                                              }}
+                                            >
+                                              {t.test_name}
+                                            </span>
+                                          </div>
+
+                                          {/* Right: Parameter Count & Status Tag */}
+                                          <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+                                            {t.is_completed ? (
+                                              <Tag
+                                                style={{
+                                                  margin: 0,
+                                                  fontSize: 10,
+                                                  fontWeight: 700,
+                                                  padding: '0 4px',
+                                                  color: isTestSelected ? '#0284c7' : '#059669',
+                                                  background: isTestSelected ? '#ffffff' : '#ecfdf5',
+                                                  borderColor: isTestSelected ? '#ffffff' : '#a7f3d0',
+                                                }}
+                                              >
+                                                ✓ {t.entered_params}/{t.total_params}
+                                              </Tag>
+                                            ) : t.is_partial ? (
+                                              <Tag
+                                                style={{
+                                                  margin: 0,
+                                                  fontSize: 10,
+                                                  fontWeight: 700,
+                                                  padding: '0 4px',
+                                                  color: isTestSelected ? '#0284c7' : '#d97706',
+                                                  background: isTestSelected ? '#ffffff' : '#fffbeb',
+                                                  borderColor: isTestSelected ? '#ffffff' : '#fde68a',
+                                                }}
+                                              >
+                                                ⏳ {t.entered_params}/{t.total_params}
+                                              </Tag>
+                                            ) : (
+                                              <Tag
+                                                style={{
+                                                  margin: 0,
+                                                  fontSize: 10,
+                                                  padding: '0 4px',
+                                                  color: isTestSelected ? '#ffffff' : '#64748b',
+                                                  background: isTestSelected ? '#0369a1' : '#f1f5f9',
+                                                  borderColor: isTestSelected ? '#0369a1' : '#e2e8f0',
+                                                }}
+                                              >
+                                                0/{t.total_params}
+                                              </Tag>
+                                            )}
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </Card>
+                      </Col>
+                    )}
+
+                    {/* RIGHT COLUMN: Observations Table & Remarks */}
+                    <Col xs={24} lg={showTestSidebar ? 16 : 24} xl={showTestSidebar ? 17 : 24}>
+                      <Card
+                        bordered={false}
+                        title={
+                          <Row justify="space-between" align="middle" style={{ width: '100%' }}>
+                            <Col>
+                              <Space wrap>
+                                <ExperimentOutlined style={{ color: '#0284c7' }} />
+                                {selectedTestName !== 'All' ? (
+                                  <>
+                                    <span style={{ fontWeight: 700, color: '#0f172a' }}>
+                                      Test: <span style={{ color: '#0284c7' }}>{selectedTestName}</span>
+                                    </span>
+                                    <Tag color={getDepartmentColor(selectedDept)} style={{ fontWeight: 600 }}>
+                                      {selectedDept}
+                                    </Tag>
+                                    <Badge
+                                      count={displayedObservations.length}
+                                      style={{ backgroundColor: getDepartmentColor(selectedDept) }}
+                                    />
+                                    <Button
+                                      size="small"
+                                      type="link"
+                                      onClick={() => setSelectedTestName('All')}
+                                      style={{ padding: '0 4px', fontWeight: 600 }}
+                                    >
+                                      Show all in {selectedDept}
+                                    </Button>
+                                  </>
+                                ) : selectedDept !== 'All' ? (
+                                  <>
+                                    <span style={{ fontWeight: 700, color: '#0f172a' }}>
+                                      {selectedDept} Department Parameters
+                                    </span>
+                                    <Badge
+                                      count={displayedObservations.length}
+                                      style={{ backgroundColor: getDepartmentColor(selectedDept) }}
+                                    />
+                                    <Button
+                                      size="small"
+                                      type="link"
+                                      onClick={() => {
+                                        setSelectedDept('All');
+                                        setSelectedTestName('All');
+                                      }}
+                                      style={{ padding: '0 4px', fontWeight: 600 }}
+                                    >
+                                      Show all departments
+                                    </Button>
+                                  </>
+                                ) : (
+                                  <>
+                                    <span style={{ fontWeight: 700, color: '#0f172a' }}>
+                                      Diagnostic Test Parameters & Observations
+                                    </span>
+                                    <Badge
+                                      count={displayedObservations.length}
+                                      style={{ backgroundColor: '#0284c7' }}
+                                    />
+                                  </>
+                                )}
+                              </Space>
+                            </Col>
+                            <Col>
+                              <Button
+                                size="small"
+                                icon={showTestSidebar ? <MenuFoldOutlined /> : <MenuUnfoldOutlined />}
+                                onClick={() => setShowTestSidebar(!showTestSidebar)}
+                                style={{ fontSize: 11 }}
+                              >
+                                {showTestSidebar ? 'Hide Lab Tests' : 'Show Lab Tests'}
+                              </Button>
+                            </Col>
+                          </Row>
+                        }
+                        style={{
+                          marginBottom: 16,
+                          boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.05)',
+                          border: '1px solid #e2e8f0',
+                          borderRadius: 8,
+                        }}
+                      >
+                        <Table
+                          rowKey="parameter_id"
+                          dataSource={displayedObservations}
+                          columns={entryColumns}
+                          pagination={false}
+                          size="middle"
+                          className="betterlab-table-bordered"
+                          locale={{ emptyText: 'No parameters found for the selected test / department.' }}
+                        />
+
+                        {/* Technician & Pathologist Remarks (Requirements 6, 7) */}
+                        <Divider style={{ margin: '20px 0 16px' }} />
+                        <Card
+                          bordered={false}
+                          style={{
+                            background: '#f8fafc',
+                            border: '1px solid #e2e8f0',
+                            borderLeft: '4px solid #6366f1',
+                            borderRadius: 6,
+                          }}
+                        >
+                          <Row gutter={[24, 16]}>
+                            {/* Requirement 7: Technician Selection from Staff Directory */}
+                            <Col xs={24} md={8}>
+                              <Space align="center" style={{ marginBottom: 6 }}>
+                                <TeamOutlined style={{ color: '#6366f1' }} />
+                                <Text strong style={{ fontSize: 13, color: '#334155' }}>
+                                  Technician / Staff Name:
+                                </Text>
+                              </Space>
+                              <div>
+                                <Select
+                                  allowClear
+                                  showSearch
+                                  disabled={currentResult?.is_locked && !isUnlockedForAmendment}
+                                  style={{ width: '100%' }}
+                                  placeholder="Select technician from staff directory..."
+                                  value={technicianName || undefined}
+                                  onChange={(val) => setTechnicianName(val || '')}
+                                  options={staffList.map((e) => ({
+                                    value: e.name,
+                                    label: `${e.name} (${e.designation})`,
+                                  }))}
+                                />
+                                <Text type="secondary" style={{ fontSize: 11, display: 'block', marginTop: 4 }}>
+                                  Managed in Staff & Employee directory. Printed above signature line.
+                                </Text>
+                              </div>
+                            </Col>
+
+                            {/* Notes / Clinical Remarks */}
+                            <Col xs={24} md={16}>
+                              <Text strong style={{ fontSize: 13, color: '#334155' }}>
+                                Technician / Pathologist Notes & Remarks:
+                              </Text>
+                              <TextArea
+                                rows={2}
+                                disabled={currentResult?.is_locked && !isUnlockedForAmendment}
+                                placeholder="e.g. Specimen fasting, slightly hemolyzed, clinical correlation suggested..."
+                                value={notes}
+                                onChange={(e) => setNotes(e.target.value)}
+                                style={{ marginTop: 6, borderRadius: 6 }}
+                              />
+                            </Col>
+                          </Row>
+                        </Card>
+                      </Card>
+                    </Col>
+                  </Row>
                 </>
               )}
 
