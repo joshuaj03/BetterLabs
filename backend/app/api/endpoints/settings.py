@@ -19,12 +19,18 @@ def get_or_create_settings(db: Session) -> LabSetting:
             tagline="Clinical Diagnostic Laboratory",
             address="Thonniyakavu, N. Paravur, Ernakulam, Kerala",
             phone="0484-2445566, 9447112233",
+            telephone="0484-2445566",
+            mobile="9447112233",
             email="tdclab@gmail.com",
             license_no="KL/M/1234/2020",
+            registration_no="KL/M/1234/2020",
             report_header_text="TDC Medical Laboratory • Clinical Diagnostics",
             report_footer_text="Computer Generated Diagnostic Report. Please correlate clinically.",
             google_drive_folder="TDC_Medical_Laboratory_Backups",
             google_drive_enabled=False,
+            retention_daily_days=30,
+            retention_quarterly_count=4,
+            retention_auto_prune=True,
         )
         db.add(setting)
         db.commit()

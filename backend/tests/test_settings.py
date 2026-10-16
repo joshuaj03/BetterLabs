@@ -20,7 +20,15 @@ def test_get_and_update_settings():
         "company_name": "TDC Medical Laboratory Test",
         "short_name": "TDCTEST",
         "tagline": "Advanced Clinical Diagnostics",
+        "telephone": "0484-998877",
+        "mobile": "9876543210",
+        "registration_no": "KL/M/9999/2026",
         "backup_storage_path": "C:\\LabBizBackups",
+        "secondary_backup_path": "D:\\MirrorBackups",
+        "secondary_backup_enabled": True,
+        "retention_daily_days": 45,
+        "retention_quarterly_count": 8,
+        "retention_auto_prune": True,
         "google_drive_folder": "G:\\My Drive\\TDC_Backups",
         "google_drive_enabled": True,
         "google_drive_auth_email": "admin@tdclab.com",
@@ -30,6 +38,13 @@ def test_get_and_update_settings():
     updated = update_res.json()
     assert updated["company_name"] == "TDC Medical Laboratory Test"
     assert updated["short_name"] == "TDCTEST"
+    assert updated["telephone"] == "0484-998877"
+    assert updated["mobile"] == "9876543210"
+    assert updated["registration_no"] == "KL/M/9999/2026"
+    assert updated["secondary_backup_path"] == "D:\\MirrorBackups"
+    assert updated["secondary_backup_enabled"] is True
+    assert updated["retention_daily_days"] == 45
+    assert updated["retention_quarterly_count"] == 8
     assert updated["google_drive_auth_email"] == "admin@tdclab.com"
     assert updated["google_drive_enabled"] is True
 

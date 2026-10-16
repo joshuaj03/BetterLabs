@@ -4,6 +4,8 @@ import {
   Tabs,
   Form,
   Input,
+  InputNumber,
+  Slider,
   Switch,
   Button,
   Typography,
@@ -33,6 +35,12 @@ import {
   ReloadOutlined,
   ExperimentOutlined,
   InfoCircleOutlined,
+  PhoneOutlined,
+  MobileOutlined,
+  MailOutlined,
+  IdcardOutlined,
+  HddOutlined,
+  HistoryOutlined,
 } from '@ant-design/icons';
 import {
   getSettings,
@@ -68,8 +76,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
   const [activeTab, setActiveTab] = useState<string>('company');
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
+
+  // Path verification states
   const [verifyingPath, setVerifyingPath] = useState<boolean>(false);
   const [pathVerificationResult, setPathVerificationResult] = useState<{
+    valid?: boolean;
+    message?: string;
+  } | null>(null);
+
+  const [verifyingSecPath, setVerifyingSecPath] = useState<boolean>(false);
+  const [secPathVerificationResult, setSecPathVerificationResult] = useState<{
     valid?: boolean;
     message?: string;
   } | null>(null);
@@ -108,16 +124,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
         tagline: data.tagline || 'Clinical Diagnostic Laboratory',
         address: data.address || 'Thonniyakavu, N. Paravur, Ernakulam, Kerala',
         phone: data.phone || '0484-2445566, 9447112233',
+        telephone: data.telephone || '0484-2445566',
+        mobile: data.mobile || '9447112233',
         email: data.email || 'tdclab@gmail.com',
+        registration_no: data.registration_no || data.license_no || 'KL/M/1234/2020',
         license_no: data.license_no || 'KL/M/1234/2020',
         logo_svg: data.logo_svg || '',
         logo_url: data.logo_url || '',
         report_header_text: data.report_header_text || 'TDC Medical Laboratory • Clinical Diagnostics',
         report_footer_text: data.report_footer_text || 'Computer Generated Diagnostic Report. Please correlate clinically.',
         backup_storage_path: data.backup_storage_path || '',
+        secondary_backup_path: data.secondary_backup_path || '',
+        secondary_backup_enabled: data.secondary_backup_enabled || false,
         google_drive_folder: data.google_drive_folder || 'TDC_Medical_Laboratory_Backups',
         google_drive_enabled: data.google_drive_enabled || false,
         google_drive_auth_email: data.google_drive_auth_email || '',
+        retention_daily_days: data.retention_daily_days || 30,
+        retention_quarterly_count: data.retention_quarterly_count || 4,
+        retention_auto_prune: data.retention_auto_prune !== undefined ? data.retention_auto_prune : true,
       });
       setLogoSvgPreview(data.logo_svg || '');
       setGoogleEmailInput(data.google_drive_auth_email || data.email || 'tdclab@gmail.com');
@@ -138,6 +162,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
     try {
       const values = await form.validateFields();
       setSaving(true);
+      // Ensure phone and license_no stay synced
+      if (!values.phone && (values.telephone || values.mobile)) {
+        values.phone = [values.telephone, values.mobile].filter(Boolean).join(', ');
+      }
+      if (!values.license_no && values.registration_no) {
+        values.license_no = values.registration_no;
+      }
       const updated = await updateSettings(values);
       message.success('Master settings and company profile saved successfully!');
       if (onSettingsSaved) {
@@ -154,11 +185,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
     }
   };
 
-  // Test Local Storage Path
+  // Test Primary Storage Path
   const handleVerifyLocalStoragePath = async () => {
     const p = form.getFieldValue('backup_storage_path');
     if (!p || !p.trim()) {
-      message.info('Storage path is empty. The default BetterLab backup directory will be used.');
+      message.info('Primary storage path is empty. The default BetterLab backup directory will be used (./backups).');
       setPathVerificationResult({ valid: true, message: 'Default path active (./backups)' });
       return;
     }
@@ -174,9 +205,34 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
       }
     } catch (err: any) {
       setPathVerificationResult({ valid: false, message: err?.message || 'Path check failed' });
-      message.error('Failed to verify folder path');
+      message.error('Failed to verify primary folder path');
     } finally {
       setVerifyingPath(false);
+    }
+  };
+
+  // Test Secondary Storage Path
+  const handleVerifySecondaryStoragePath = async () => {
+    const p = form.getFieldValue('secondary_backup_path');
+    if (!p || !p.trim()) {
+      message.warning('Please enter a secondary backup path first.');
+      return;
+    }
+    setVerifyingSecPath(true);
+    setSecPathVerificationResult(null);
+    try {
+      const res = await verifyFolderPath(p.trim());
+      setSecPathVerificationResult(res);
+      if (res.valid) {
+        message.success(`Secondary location accessible: ${res.message}`);
+      } else {
+        message.error(`Secondary location error: ${res.message}`);
+      }
+    } catch (err: any) {
+      setSecPathVerificationResult({ valid: false, message: err?.message || 'Check failed' });
+      message.error('Failed to verify secondary folder path');
+    } finally {
+      setVerifyingSecPath(false);
     }
   };
 
@@ -278,7 +334,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
             <span>Laboratory Configurations & Branding</span>
           </Title>
           <Text type="secondary" style={{ fontSize: 13 }}>
-            Manage diagnostic facility profile, backup destination paths, Google Drive authentication, and clinical workflow rules.
+            Manage diagnostic facility profile, contact communications, backup locations, retention windows, and cloud sync.
           </Text>
         </div>
 
@@ -303,7 +359,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
           <Spin size="large" tip="Loading laboratory configurations..." />
         </div>
       ) : (
-        <Form form={form} layout="vertical" onValuesChange={() => {}}>
+        <Form form={form} layout="vertical">
           <Tabs
             activeKey={activeTab}
             onChange={setActiveTab}
@@ -364,22 +420,64 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
                           <TextArea rows={2} placeholder="Full address including building, street, city, pin code..." />
                         </Form.Item>
 
+                        {/* Separate Telephone, Mobile, Email, and Registration Number */}
                         <Row gutter={16}>
                           <Col xs={24} md={12}>
-                            <Form.Item name="phone" label="Official Contact Phone(s)">
-                              <Input placeholder="e.g. 0484-2445566, 9447112233" />
+                            <Form.Item
+                              name="telephone"
+                              label={
+                                <Space>
+                                  <PhoneOutlined style={{ color: '#0284c7' }} />
+                                  <span>Telephone (Landline)</span>
+                                </Space>
+                              }
+                            >
+                              <Input placeholder="e.g. 0484-2445566" />
                             </Form.Item>
                           </Col>
                           <Col xs={24} md={12}>
-                            <Form.Item name="email" label="Official Email Address">
-                              <Input placeholder="e.g. tdclab@gmail.com" />
+                            <Form.Item
+                              name="mobile"
+                              label={
+                                <Space>
+                                  <MobileOutlined style={{ color: '#10b981' }} />
+                                  <span>Mobile Number</span>
+                                </Space>
+                              }
+                            >
+                              <Input placeholder="e.g. 9447112233" />
                             </Form.Item>
                           </Col>
                         </Row>
 
-                        <Form.Item name="license_no" label="Clinical Establishment / Diagnostic Registration No.">
-                          <Input placeholder="e.g. KL/M/1234/2020 or Health Authority Reg #" />
-                        </Form.Item>
+                        <Row gutter={16}>
+                          <Col xs={24} md={12}>
+                            <Form.Item
+                              name="email"
+                              label={
+                                <Space>
+                                  <MailOutlined style={{ color: '#6366f1' }} />
+                                  <span>Official Email Address</span>
+                                </Space>
+                              }
+                            >
+                              <Input placeholder="e.g. tdclab@gmail.com" />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={24} md={12}>
+                            <Form.Item
+                              name="registration_no"
+                              label={
+                                <Space>
+                                  <IdcardOutlined style={{ color: '#f59e0b' }} />
+                                  <span>Registration / License Number</span>
+                                </Space>
+                              }
+                            >
+                              <Input placeholder="e.g. KL/M/1234/2020 or Health Authority Reg #" />
+                            </Form.Item>
+                          </Col>
+                        </Row>
 
                         <Divider titlePlacement="left" style={{ margin: '16px 0 12px 0', fontSize: 13, color: '#475569' }}>
                           Report Header & Footer Texts (Letterheads)
@@ -536,28 +634,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
                 children: (
                   <Row gutter={[20, 20]}>
                     <Col xs={24} lg={14}>
-                      {/* Local Destination Folder */}
+                      {/* Primary Destination Folder */}
                       <Card
                         title={
                           <Space>
                             <FolderOpenOutlined style={{ color: '#0284c7' }} />
-                            <span>Local Backup Storage Location</span>
+                            <span>Primary Backup Storage Location</span>
                           </Space>
                         }
                         bordered={false}
                         style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.05)', marginBottom: 20 }}
                       >
                         <Paragraph style={{ fontSize: 13, color: '#475569' }}>
-                          Specify the local disk directory or dedicated external drive partition where BetterLab will write daily database snapshots and quarterly archives.
+                          Primary folder where BetterLab writes daily snapshots and quarterly compliance archives.
                         </Paragraph>
 
                         <Form.Item
                           name="backup_storage_path"
-                          label="Local Backup Directory Path"
-                          tooltip="Leave blank to use BetterLab's default directory (./backups). You can point this to an external USB drive or secondary hard drive partition."
+                          label="Primary Local Backup Directory Path"
+                          tooltip="Leave blank to use BetterLab's default directory (./backups). You can point this to an internal partition or dedicated disk."
                         >
                           <Input
-                            placeholder="e.g. D:\BetterLab_Backups or C:\Coding\LabBiz\backups"
+                            placeholder="e.g. C:\Coding\LabBiz\backups or D:\BetterLab_Backups"
                             size="large"
                             addonAfter={
                               <Button
@@ -579,7 +677,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
                               <Alert
                                 type="success"
                                 showIcon
-                                message="Folder Accessible & Writable"
+                                message="Primary Path Verified"
                                 description={pathVerificationResult.message}
                               />
                             ) : (
@@ -592,76 +690,175 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
                             )}
                           </div>
                         )}
-
-                        <div
-                          style={{
-                            background: '#f8fafc',
-                            padding: '14px 18px',
-                            borderRadius: 8,
-                            border: '1px solid #e2e8f0',
-                            fontSize: 12,
-                            lineHeight: 1.7,
-                          }}
-                        >
-                          <div><strong>Archive Structure:</strong></div>
-                          <div>• Daily snapshots stored in: <Text code>{'{path}'}/daily/</Text></div>
-                          <div>• 30-day retention pruning automatically enforces 1 quarterly archive in: <Text code>{'{path}'}/quarterly/</Text></div>
-                          <div>• Naming convention: <Text code>{sampleBackupFilename}</Text></div>
-                        </div>
                       </Card>
 
-                      {/* Google Drive Configuration */}
+                      {/* Secondary Backup Storage Path */}
                       <Card
                         title={
                           <Space>
-                            <GoogleOutlined style={{ color: '#ea4335' }} />
-                            <span>Google Drive Target Folder</span>
+                            <HddOutlined style={{ color: '#10b981' }} />
+                            <span>Secondary Backup Storage Mirror</span>
+                          </Space>
+                        }
+                        bordered={false}
+                        style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.05)', marginBottom: 20 }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+                          <div>
+                            <Text strong>Enable Secondary Backup Mirroring</Text>
+                            <div style={{ fontSize: 12, color: '#64748b' }}>
+                              Simultaneously copies every backup to a secondary USB drive, external disk, or LAN share.
+                            </div>
+                          </div>
+                          <Form.Item name="secondary_backup_enabled" valuePropName="checked" noStyle>
+                            <Switch />
+                          </Form.Item>
+                        </div>
+
+                        <Form.Item
+                          name="secondary_backup_path"
+                          label="Secondary Backup Directory Path"
+                          tooltip="E.g. E:\Lab_External_USB_Backup or D:\MirrorBackups or \\NAS\LabBackups"
+                        >
+                          <Input
+                            placeholder="e.g. E:\Lab_External_USB_Backup or D:\MirrorBackups"
+                            size="large"
+                            addonAfter={
+                              <Button
+                                type="link"
+                                size="small"
+                                onClick={handleVerifySecondaryStoragePath}
+                                loading={verifyingSecPath}
+                                style={{ padding: '0 8px' }}
+                              >
+                                Verify Secondary Path
+                              </Button>
+                            }
+                          />
+                        </Form.Item>
+
+                        {secPathVerificationResult && (
+                          <div style={{ marginBottom: 16 }}>
+                            {secPathVerificationResult.valid ? (
+                              <Alert
+                                type="success"
+                                showIcon
+                                message="Secondary Path Verified"
+                                description={secPathVerificationResult.message}
+                              />
+                            ) : (
+                              <Alert
+                                type="error"
+                                showIcon
+                                message="Secondary Path Error"
+                                description={secPathVerificationResult.message}
+                              />
+                            )}
+                          </div>
+                        )}
+                      </Card>
+
+                      {/* Daily Retention Window Configuration */}
+                      <Card
+                        title={
+                          <Space>
+                            <HistoryOutlined style={{ color: '#8b5cf6' }} />
+                            <span>Daily Retention Window & Archival Rules</span>
                           </Space>
                         }
                         bordered={false}
                         style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}
                       >
                         <Paragraph style={{ fontSize: 13, color: '#475569' }}>
-                          Configure the target cloud folder for offsite redundancy. Every completed backup will be duplicated here automatically.
+                          Configure automated retention to prevent host PC hard drive exhaustion while preserving quarterly compliance archives.
                         </Paragraph>
 
-                        <Form.Item
-                          name="google_drive_folder"
-                          label="Google Drive Target Folder Path or Cloud Folder Name"
-                          tooltip="E.g. 'G:\My Drive\TDC_Medical_Laboratory_Backups' if Google Drive desktop client is running, or cloud folder name."
-                        >
-                          <Input placeholder="e.g. G:\My Drive\TDC_Medical_Laboratory_Backups" size="large" />
-                        </Form.Item>
+                        <Row gutter={24} align="middle" style={{ marginBottom: 16 }}>
+                          <Col xs={24} md={14}>
+                            <Text strong>Daily Snapshot Retention Window</Text>
+                            <div style={{ fontSize: 12, color: '#64748b', marginBottom: 8 }}>
+                              Number of days to keep every daily snapshot. Older daily backups are consolidated into quarterly archives.
+                            </div>
+                            <Form.Item name="retention_daily_days" noStyle>
+                              <Slider min={7} max={180} marks={{ 7: '7d', 14: '14d', 30: '30d (Default)', 60: '60d', 90: '90d', 180: '180d' }} />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={24} md={10} style={{ textAlign: 'right' }}>
+                            <Form.Item name="retention_daily_days" label="Days to Retain" style={{ marginBottom: 0 }}>
+                              <InputNumber min={7} max={365} style={{ width: '100%' }} suffix="Days" />
+                            </Form.Item>
+                          </Col>
+                        </Row>
 
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12 }}>
-                          <div>
-                            <Text strong>Enable Automated Google Drive Cloud Sync</Text>
+                        <Divider style={{ margin: '16px 0' }} />
+
+                        <Row gutter={24} align="middle" style={{ marginBottom: 16 }}>
+                          <Col xs={24} md={16}>
+                            <Text strong>Preserve Quarterly Archives</Text>
                             <div style={{ fontSize: 12, color: '#64748b' }}>
-                              Immediately copies fresh database backups to Google Drive when created.
+                              Number of quarterly archives (1 per quarter) to keep permanently in <Text code>quarterly/</Text>.
+                            </div>
+                          </Col>
+                          <Col xs={24} md={8}>
+                            <Form.Item name="retention_quarterly_count" noStyle>
+                              <InputNumber min={1} max={40} style={{ width: '100%' }} suffix="Quarters" />
+                            </Form.Item>
+                          </Col>
+                        </Row>
+
+                        <Divider style={{ margin: '16px 0' }} />
+
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <div>
+                            <Text strong>Auto-Prune Expired Backups After Each Save</Text>
+                            <div style={{ fontSize: 12, color: '#64748b' }}>
+                              Automatically cleans up snapshots beyond the retention window when a backup is generated.
                             </div>
                           </div>
-                          <Form.Item name="google_drive_enabled" valuePropName="checked" noStyle>
+                          <Form.Item name="retention_auto_prune" valuePropName="checked" noStyle>
                             <Switch />
                           </Form.Item>
                         </div>
                       </Card>
                     </Col>
 
-                    {/* Google Drive Authentication & Account Card */}
+                    {/* Google Drive Configuration & Authentication Card */}
                     <Col xs={24} lg={10}>
                       <Card
                         title={
                           <Space>
-                            <SafetyCertificateOutlined style={{ color: '#059669' }} />
-                            <span>Google Drive Account & Authentication</span>
+                            <GoogleOutlined style={{ color: '#ea4335' }} />
+                            <span>Google Drive Cloud Backup</span>
                           </Space>
                         }
                         bordered={false}
                         style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.05)', marginBottom: 20 }}
                       >
                         <Paragraph style={{ fontSize: 13, color: '#475569' }}>
-                          Authenticate the clinic's Google account to authorize cloud backup storage and remote sync.
+                          Replicate every database backup to Google Drive for offsite disaster recovery.
                         </Paragraph>
+
+                        <Form.Item
+                          name="google_drive_folder"
+                          label="Google Drive Target Folder Path or Cloud Name"
+                          tooltip="E.g. 'G:\My Drive\TDC_Medical_Laboratory_Backups' if Google Drive for Desktop is installed, or cloud folder name."
+                        >
+                          <Input placeholder="e.g. G:\My Drive\TDC_Medical_Laboratory_Backups" size="large" />
+                        </Form.Item>
+
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+                          <div>
+                            <Text strong>Auto-Sync Backups to Google Drive</Text>
+                            <div style={{ fontSize: 12, color: '#64748b' }}>
+                              Immediately uploads fresh snapshots to Google Drive.
+                            </div>
+                          </div>
+                          <Form.Item name="google_drive_enabled" valuePropName="checked" noStyle>
+                            <Switch />
+                          </Form.Item>
+                        </div>
+
+                        <Divider style={{ margin: '14px 0' }} />
 
                         {/* Auth Status Banner */}
                         <Form.Item
@@ -677,25 +874,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
                             return (
                               <div
                                 style={{
-                                  padding: '16px 20px',
-                                  borderRadius: 10,
+                                  padding: '14px 16px',
+                                  borderRadius: 8,
                                   background: isEnabled && email ? '#f0fdf4' : '#fffbeb',
                                   border: `1px solid ${isEnabled && email ? '#bbf7d0' : '#fef08a'}`,
-                                  marginBottom: 20,
+                                  marginBottom: 16,
                                 }}
                               >
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                                   {isEnabled && email ? (
-                                    <CheckCircleFilled style={{ color: '#16a34a', fontSize: 20 }} />
+                                    <CheckCircleFilled style={{ color: '#16a34a', fontSize: 18 }} />
                                   ) : (
-                                    <CloseCircleFilled style={{ color: '#d97706', fontSize: 20 }} />
+                                    <CloseCircleFilled style={{ color: '#d97706', fontSize: 18 }} />
                                   )}
                                   <div>
-                                    <div style={{ fontWeight: 600, color: isEnabled && email ? '#166534' : '#92400e' }}>
-                                      {isEnabled && email ? 'Connected to Google Drive' : 'Authentication Required / Pending'}
+                                    <div style={{ fontWeight: 600, color: isEnabled && email ? '#166534' : '#92400e', fontSize: 13 }}>
+                                      {isEnabled && email ? 'Google Drive Linked & Active' : 'Authentication Pending'}
                                     </div>
-                                    <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
-                                      {email ? `Account: ${email}` : 'No Google Drive account linked yet.'}
+                                    <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
+                                      {email ? `Account: ${email}` : 'No Google account connected.'}
                                     </div>
                                   </div>
                                 </div>
@@ -704,17 +901,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
                           }}
                         </Form.Item>
 
-                        <div style={{ marginBottom: 16 }}>
-                          <Text strong style={{ fontSize: 13 }}>Google Account Email</Text>
+                        <div style={{ marginBottom: 14 }}>
+                          <Text strong style={{ fontSize: 12 }}>Google Account Email</Text>
                           <Input
                             placeholder="e.g. tdclab@gmail.com"
                             value={googleEmailInput}
                             onChange={(e) => setGoogleEmailInput(e.target.value)}
-                            style={{ marginTop: 6 }}
+                            style={{ marginTop: 4 }}
                           />
                         </div>
 
-                        <Space style={{ width: '100%', marginBottom: 20 }}>
+                        <Space style={{ width: '100%', marginBottom: 14 }}>
                           <Button
                             type="primary"
                             icon={<GoogleOutlined />}
@@ -733,21 +930,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
                           </Button>
                         </Space>
 
-                        <Divider style={{ margin: '14px 0' }} />
-
-                        <div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.6 }}>
-                          <div style={{ fontWeight: 600, color: '#0f172a', marginBottom: 4 }}>
-                            How Cloud Sync Works on Target PCs:
-                          </div>
-                          <div>
-                            <strong>1. Windows Google Drive App:</strong> Install official Google Drive for Desktop on the lab PC. It mounts as drive <Text code>G:\My Drive\</Text>.
-                          </div>
-                          <div style={{ marginTop: 4 }}>
-                            <strong>2. Automated Mirroring:</strong> BetterLab automatically copies every daily snapshot into the designated Google Drive folder upon completion before PC shutdown.
-                          </div>
-                          <div style={{ marginTop: 4 }}>
-                            <strong>3. Safe Offline Buffer:</strong> If internet is temporarily offline, backups remain safely indexed on local disk and sync immediately when connectivity resumes.
-                          </div>
+                        <div
+                          style={{
+                            background: '#f8fafc',
+                            padding: '12px 14px',
+                            borderRadius: 6,
+                            border: '1px solid #e2e8f0',
+                            fontSize: 11,
+                            lineHeight: 1.6,
+                            color: '#64748b',
+                          }}
+                        >
+                          <div><strong>Cloud Redundancy Architecture:</strong></div>
+                          <div>• Works seamlessly with Google Drive for Desktop virtual drive (<Text code>G:\My Drive\</Text>).</div>
+                          <div>• Offline resilient: If internet drops, backups buffer locally and synchronize immediately once connected.</div>
                         </div>
                       </Card>
                     </Col>

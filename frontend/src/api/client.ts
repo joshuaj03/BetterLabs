@@ -527,6 +527,7 @@ export interface BackupRecord {
   checksum: string;
   notes?: string;
   google_drive_synced?: boolean;
+  secondary_synced?: boolean;
   exists_on_disk?: boolean;
 }
 
@@ -632,16 +633,24 @@ export interface LabSetting {
   tagline?: string;
   address?: string;
   phone?: string;
+  telephone?: string;
+  mobile?: string;
   email?: string;
   license_no?: string;
+  registration_no?: string;
   logo_svg?: string;
   logo_url?: string;
   report_header_text?: string;
   report_footer_text?: string;
   backup_storage_path?: string;
+  secondary_backup_path?: string;
+  secondary_backup_enabled?: boolean;
   google_drive_folder?: string;
   google_drive_enabled?: boolean;
   google_drive_auth_email?: string;
+  retention_daily_days?: number;
+  retention_quarterly_count?: number;
+  retention_auto_prune?: boolean;
   created_at?: string;
   updated_at?: string;
 }

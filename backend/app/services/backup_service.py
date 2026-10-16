@@ -319,6 +319,12 @@ def create_postgres_backup(
     # Check Google Drive Auto-Sync
     manifest = load_manifest()
     gd_config = manifest.get("google_drive", {})
+    daily_days = 30
+    max_quarterly = 4
+    auto_prune = True
+    secondary_path = ""
+    secondary_enabled = False
+
     try:
         from app.models.lab_setting import LabSetting
         lab_cfg = db.query(LabSetting).first()
@@ -327,6 +333,15 @@ def create_postgres_backup(
                 gd_config["target_folder"] = lab_cfg.google_drive_folder
             if lab_cfg.google_drive_enabled is not None:
                 gd_config["enabled"] = lab_cfg.google_drive_enabled
+            if lab_cfg.secondary_backup_enabled and lab_cfg.secondary_backup_path:
+                secondary_enabled = True
+                secondary_path = lab_cfg.secondary_backup_path.strip()
+            if lab_cfg.retention_daily_days:
+                daily_days = lab_cfg.retention_daily_days
+            if lab_cfg.retention_quarterly_count:
+                max_quarterly = lab_cfg.retention_quarterly_count
+            if lab_cfg.retention_auto_prune is not None:
+                auto_prune = lab_cfg.retention_auto_prune
     except Exception:
         pass
 
@@ -344,6 +359,18 @@ def create_postgres_backup(
         except Exception as e:
             logger.warning(f"Google Drive auto-sync copy failed: {e}")
 
+    # Mirror to Secondary Storage Location
+    secondary_synced = False
+    if secondary_enabled and secondary_path:
+        try:
+            os.makedirs(secondary_path, exist_ok=True)
+            sec_dest = os.path.join(secondary_path, filename)
+            shutil.copy2(filepath, sec_dest)
+            secondary_synced = True
+            logger.info(f"Mirrored backup to secondary storage: {sec_dest}")
+        except Exception as e:
+            logger.warning(f"Secondary storage mirror copy failed ({secondary_path}): {e}")
+
     backup_record = {
         "filename": filename,
         "filepath": filepath,
@@ -355,14 +382,15 @@ def create_postgres_backup(
         "checksum": checksum,
         "notes": notes,
         "google_drive_synced": gd_synced,
+        "secondary_synced": secondary_synced,
     }
 
     manifest["last_backup_time"] = now.isoformat()
     manifest["backups"].insert(0, backup_record)
     save_manifest(manifest)
 
-    # Run automated retention cleanup
-    prune_result = apply_retention_policy()
+    # Run automated retention cleanup with configured retention windows
+    prune_result = apply_retention_policy(daily_days=daily_days, max_quarterly=max_quarterly) if auto_prune else {"message": "Auto-pruning disabled by administrator"}
 
     return {
         "success": True,
@@ -488,15 +516,15 @@ def preview_legacy_backup(file_path: str) -> Dict[str, Any]:
     }
 
 
-def apply_retention_policy() -> Dict[str, Any]:
+def apply_retention_policy(daily_days: int = 30, max_quarterly: int = 4) -> Dict[str, Any]:
     """Enforce retention rules:
-    - Retain daily backups for 30 days.
-    - Beyond 30 days, retain 1 archival backup per quarter in `quarterly/`.
+    - Retain daily backups for `daily_days` (default 30 days).
+    - Beyond `daily_days`, retain 1 archival backup per quarter in `quarterly/` up to `max_quarterly`.
     - Prune excess daily snapshots to prevent disk exhaustion on Windows 7 host PC.
     """
     ensure_backup_directories()
     now = datetime.now()
-    cutoff_30_days = now - timedelta(days=30)
+    cutoff_daily = now - timedelta(days=daily_days)
 
     manifest = load_manifest()
     updated_backups = []
@@ -513,26 +541,37 @@ def apply_retention_policy() -> Dict[str, Any]:
         except Exception:
             created_at = now
 
-        if created_at >= cutoff_30_days or record.get("type") == "Quarterly Archive":
+        if created_at >= cutoff_daily or record.get("type") == "Quarterly Archive":
             if os.path.exists(record.get("filepath", "")):
                 updated_backups.append(record)
         else:
             q_key = record.get("quarter", f"Q{(created_at.month - 1) // 3 + 1}-{created_at.year}")
             older_by_quarter.setdefault(q_key, []).append(record)
 
-    for q_key, recs in older_by_quarter.items():
+    quarter_keys = sorted(older_by_quarter.keys(), reverse=True)
+    for idx, q_key in enumerate(quarter_keys):
+        recs = older_by_quarter[q_key]
         recs.sort(key=lambda x: x.get("created_at", ""), reverse=True)
         keeper = recs[0]
         keeper["type"] = "Quarterly Archive"
 
         old_path = keeper.get("filepath", "")
-        if os.path.exists(old_path):
+        # Preserve up to max_quarterly archives
+        if idx < max_quarterly and os.path.exists(old_path):
             new_path = os.path.join(QUARTERLY_DIR, keeper["filename"])
             if old_path != new_path:
                 shutil.move(old_path, new_path)
                 keeper["filepath"] = new_path
             updated_backups.append(keeper)
             preserved_quarterly_count += 1
+        else:
+            # Beyond max_quarterly retention
+            if os.path.exists(old_path):
+                try:
+                    os.remove(old_path)
+                    pruned_count += 1
+                except Exception as e:
+                    logger.warning(f"Could not delete expired quarterly archive {old_path}: {e}")
 
         for discard in recs[1:]:
             fpath = discard.get("filepath", "")
@@ -551,6 +590,7 @@ def apply_retention_policy() -> Dict[str, Any]:
         "pruned_files_count": pruned_count,
         "quarterly_archives_preserved": preserved_quarterly_count,
         "total_active_backups": len(updated_backups),
+        "retention_days_applied": daily_days,
     }
 
 

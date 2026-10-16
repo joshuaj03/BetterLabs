@@ -44,6 +44,19 @@ async def lifespan(app: FastAPI):
                 cols_emp = [r[1] for r in conn.execute(text("PRAGMA table_info(employees)")).fetchall()]
                 if cols_emp and "date_of_joining" not in cols_emp:
                     conn.execute(text("ALTER TABLE employees ADD COLUMN date_of_joining VARCHAR(50) DEFAULT ''"))
+                cols_set = [r[1] for r in conn.execute(text("PRAGMA table_info(lab_settings)")).fetchall()]
+                for col, ctype in [
+                    ("telephone", "VARCHAR(100) DEFAULT '0484-2445566'"),
+                    ("mobile", "VARCHAR(100) DEFAULT '9447112233'"),
+                    ("registration_no", "VARCHAR(100) DEFAULT 'KL/M/1234/2020'"),
+                    ("secondary_backup_path", "VARCHAR(255) DEFAULT ''"),
+                    ("secondary_backup_enabled", "BOOLEAN DEFAULT 0"),
+                    ("retention_daily_days", "INTEGER DEFAULT 30"),
+                    ("retention_quarterly_count", "INTEGER DEFAULT 4"),
+                    ("retention_auto_prune", "BOOLEAN DEFAULT 1"),
+                ]:
+                    if cols_set and col not in cols_set:
+                        conn.execute(text(f"ALTER TABLE lab_settings ADD COLUMN {col} {ctype}"))
             else:
                 conn.execute(text("ALTER TABLE lab_results ADD COLUMN IF NOT EXISTS technician_name VARCHAR(100) DEFAULT ''"))
                 conn.execute(text("ALTER TABLE lab_results ADD COLUMN IF NOT EXISTS printed_departments VARCHAR(255) DEFAULT ''"))
@@ -58,6 +71,17 @@ async def lifespan(app: FastAPI):
                     conn.execute(text(f"ALTER TABLE lab_results ADD COLUMN IF NOT EXISTS {col} {ctype}"))
                 conn.execute(text("ALTER TABLE lab_result_items ADD COLUMN IF NOT EXISTS is_locked BOOLEAN DEFAULT FALSE"))
                 conn.execute(text("ALTER TABLE employees ADD COLUMN IF NOT EXISTS date_of_joining VARCHAR(50) DEFAULT ''"))
+                for col, ctype in [
+                    ("telephone", "VARCHAR(100) DEFAULT '0484-2445566'"),
+                    ("mobile", "VARCHAR(100) DEFAULT '9447112233'"),
+                    ("registration_no", "VARCHAR(100) DEFAULT 'KL/M/1234/2020'"),
+                    ("secondary_backup_path", "VARCHAR(255) DEFAULT ''"),
+                    ("secondary_backup_enabled", "BOOLEAN DEFAULT FALSE"),
+                    ("retention_daily_days", "INTEGER DEFAULT 30"),
+                    ("retention_quarterly_count", "INTEGER DEFAULT 4"),
+                    ("retention_auto_prune", "BOOLEAN DEFAULT TRUE"),
+                ]:
+                    conn.execute(text(f"ALTER TABLE lab_settings ADD COLUMN IF NOT EXISTS {col} {ctype}"))
     except Exception as e:
         logger.debug(f"Column migration check note: {e}")
     

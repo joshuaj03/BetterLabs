@@ -17,6 +17,7 @@ import {
   Statistic,
   Upload,
   Divider,
+  Progress,
   message,
 } from 'antd';
 import {
@@ -34,6 +35,7 @@ import {
   DeleteOutlined,
   WarningOutlined,
   CloudUploadOutlined,
+  HddOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import {
@@ -79,6 +81,46 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
   // Legacy Preview State
   const [legacyLoading, setLegacyLoading] = useState(false);
   const [legacyPreview, setLegacyPreview] = useState<LegacyPreviewResult | null>(null);
+
+  // Animated Progress State
+  const [progressVisible, setProgressVisible] = useState(false);
+  const [progressPercent, setProgressPercent] = useState(0);
+  const [progressTitle, setProgressTitle] = useState('');
+  const [progressStage, setProgressStage] = useState('');
+  const [progressType, setProgressType] = useState<'backup' | 'restore'>('backup');
+
+  const startProgressSimulation = (
+    type: 'backup' | 'restore',
+    title: string,
+    stages: { percent: number; stage: string; delayMs: number }[]
+  ) => {
+    setProgressType(type);
+    setProgressTitle(title);
+    setProgressPercent(10);
+    setProgressStage(stages[0]?.stage || 'Initializing...');
+    setProgressVisible(true);
+
+    const timeouts: ReturnType<typeof setTimeout>[] = [];
+    stages.forEach((item) => {
+      const t = setTimeout(() => {
+        setProgressPercent(item.percent);
+        setProgressStage(item.stage);
+      }, item.delayMs);
+      timeouts.push(t);
+    });
+
+    return () => {
+      timeouts.forEach(clearTimeout);
+    };
+  };
+
+  const finishProgressSimulation = (finalMessage: string) => {
+    setProgressPercent(100);
+    setProgressStage(finalMessage);
+    setTimeout(() => {
+      setProgressVisible(false);
+    }, 700);
+  };
 
   // Load Status, Backups, and Cloud Settings
   const loadData = async () => {
@@ -144,6 +186,13 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
 
   const executeBackupCall = async (force: boolean) => {
     setActionLoading(true);
+    const cancelProgress = startProgressSimulation('backup', 'Generating Database Backup...', [
+      { percent: 25, stage: 'Connecting to PostgreSQL engine & streaming pg_dump...', delayMs: 200 },
+      { percent: 55, stage: 'Compressing database schema & tables with Gzip stream...', delayMs: 600 },
+      { percent: 75, stage: 'Calculating SHA-256 integrity checksum & mirroring storage...', delayMs: 1100 },
+      { percent: 90, stage: 'Enforcing retention window & replicating to cloud...', delayMs: 1600 },
+    ]);
+
     try {
       const res = await createBackup({
         force,
@@ -151,15 +200,20 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
         is_quarterly: isQuarterly,
       });
 
+      cancelProgress();
       if (res.already_up_to_date && !force) {
+        finishProgressSimulation('System was already up to date!');
         message.info(res.message);
       } else {
+        finishProgressSimulation('Backup created and verified successfully!');
         message.success(res.message || 'Backup generated successfully!');
         setNotes('');
         setIsQuarterly(false);
       }
       await loadData();
     } catch (err: any) {
+      cancelProgress();
+      setProgressVisible(false);
       console.error(err);
       message.error(err?.response?.data?.detail || 'Failed to generate database backup');
     } finally {
@@ -193,11 +247,22 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
       cancelText: 'Cancel',
       onOk: async () => {
         setActionLoading(true);
+        const cancelProgress = startProgressSimulation('restore', 'Restoring PostgreSQL Database...', [
+          { percent: 20, stage: 'Validating backup header and Gzip stream...', delayMs: 200 },
+          { percent: 45, stage: 'Restoring tables, billing records & patient profiles...', delayMs: 700 },
+          { percent: 75, stage: 'Restoring relationships, constraints & employee directory...', delayMs: 1300 },
+          { percent: 90, stage: 'Re-indexing patient records & verifying state...', delayMs: 1800 },
+        ]);
+
         try {
           const res = await restoreLocalBackup(record.filename);
+          cancelProgress();
+          finishProgressSimulation('Database successfully restored!');
           message.success(res.message || 'Database restored successfully!');
           await loadData();
         } catch (err: any) {
+          cancelProgress();
+          setProgressVisible(false);
           message.error(err?.response?.data?.detail || 'Restoration failed');
         } finally {
           setActionLoading(false);
@@ -229,11 +294,22 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
       cancelText: 'Cancel',
       onOk: async () => {
         setActionLoading(true);
+        const cancelProgress = startProgressSimulation('restore', `Restoring from ${file.name}...`, [
+          { percent: 25, stage: 'Uploading backup file and verifying Gzip stream...', delayMs: 200 },
+          { percent: 55, stage: 'Restoring database schema, patients, bills & tests...', delayMs: 700 },
+          { percent: 80, stage: 'Restoring test parameters, results & clinical records...', delayMs: 1400 },
+          { percent: 95, stage: 'Verifying relational consistency & indices...', delayMs: 2000 },
+        ]);
+
         try {
           const res = await uploadAndRestoreBackup(file);
+          cancelProgress();
+          finishProgressSimulation('Database successfully restored from upload!');
           message.success(res.message || 'Backup uploaded and restored successfully!');
           await loadData();
         } catch (err: any) {
+          cancelProgress();
+          setProgressVisible(false);
           message.error(err?.response?.data?.detail || 'Failed to restore uploaded backup');
         } finally {
           setActionLoading(false);
@@ -358,18 +434,23 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
       render: (size: string) => <Tag color="cyan">{size}</Tag>,
     },
     {
-      title: 'Cloud Storage',
+      title: 'Cloud & Mirror Storage',
       dataIndex: 'google_drive_synced',
       key: 'google_drive_synced',
       render: (synced: boolean, record: BackupRecord) => (
-        <Space size="small">
+        <Space size="small" wrap>
           {synced ? (
             <Tag color="green" icon={<GoogleOutlined />}>
-              Synced
+              Cloud Synced
             </Tag>
           ) : (
             <Tag color="default" icon={<GoogleOutlined />}>
               Local Only
+            </Tag>
+          )}
+          {record.secondary_synced && (
+            <Tag color="blue" icon={<HddOutlined />}>
+              Mirrored
             </Tag>
           )}
           {cloudConfig.enabled && !synced && (
@@ -624,8 +705,20 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
                   />
 
                   <Card type="inner" title="Direct File Ingestion & Preview">
+                    <Alert
+                      type="info"
+                      showIcon
+                      message="Why is .BAC 60MB while .bak is ~600MB?"
+                      description={
+                        <div style={{ fontSize: 12, lineHeight: 1.6 }}>
+                          A <strong>.BAC</strong> file exported by Lab Biz V3.6 is a <strong>zip-compressed archive</strong> containing the uncompressed SQL Server database (<strong>.bak</strong>) inside. When uncompressed, the 60MB .BAC expands to the full ~600MB .bak file. Both contain the identical database! BetterLab automatically handles and decompresses <strong>.bac</strong>, <strong>.bak</strong>, and <strong>.zip</strong> archives.
+                        </div>
+                      }
+                      style={{ marginBottom: 16 }}
+                    />
+
                     <Paragraph>
-                      Select the legacy <code>.BAC</code> or <code>.bak</code> file exported from{' '}
+                      Select the legacy <strong>.BAC</strong>, <strong>.bak</strong>, or <strong>.zip</strong> archive exported from{' '}
                       <strong>Lab Biz V3.6</strong> to inspect patient counts, billing histories, and parameters before writing to the database:
                     </Paragraph>
 
@@ -633,7 +726,7 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
                       <Upload
                         beforeUpload={handleLegacyFileSelect}
                         showUploadList={false}
-                        accept=".bac,.bak,.zip"
+                        accept=".bac,.bak,.zip,application/zip,application/x-zip-compressed,*"
                       >
                         <Button
                           icon={<UploadOutlined />}
@@ -642,7 +735,7 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
                           type="primary"
                           style={{ background: '#0284c7', fontWeight: 600 }}
                         >
-                          Select Legacy .BAC / .bak File to Inspect
+                          Select Legacy Backup File (.bac, .bak, or .zip)
                         </Button>
                       </Upload>
 
@@ -779,6 +872,43 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
           ]}
         />
       </Card>
+
+      {/* Animated Operation Progress Modal */}
+      <Modal
+        open={progressVisible}
+        footer={null}
+        closable={false}
+        maskClosable={false}
+        centered
+        width={460}
+      >
+        <div style={{ textAlign: 'center', padding: '24px 16px' }}>
+          <div style={{ marginBottom: 16 }}>
+            {progressType === 'backup' ? (
+              <CloudSyncOutlined style={{ fontSize: 48, color: '#0284c7' }} spin={progressPercent < 100} />
+            ) : (
+              <DatabaseOutlined style={{ fontSize: 48, color: '#059669' }} spin={progressPercent < 100} />
+            )}
+          </div>
+          <Title level={4} style={{ marginBottom: 6 }}>
+            {progressTitle}
+          </Title>
+          <Text type="secondary" style={{ fontSize: 13, display: 'block', marginBottom: 20 }}>
+            {progressStage}
+          </Text>
+          <Progress
+            percent={progressPercent}
+            status={progressPercent === 100 ? 'success' : 'active'}
+            strokeColor={{
+              '0%': '#0284c7',
+              '100%': '#10b981',
+            }}
+          />
+          <div style={{ marginTop: 16, fontSize: 12, color: '#94a3b8' }}>
+            Please keep the computer running while clinical data is safely secured.
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

@@ -20,8 +20,11 @@ class LabSetting(Base):
     tagline = Column(String(255), default="Clinical Diagnostic Laboratory", nullable=True)
     address = Column(Text, default="Thonniyakavu, N. Paravur, Ernakulam, Kerala", nullable=True)
     phone = Column(String(100), default="0484-2445566, 9447112233", nullable=True)
+    telephone = Column(String(100), default="0484-2445566", nullable=True)
+    mobile = Column(String(100), default="9447112233", nullable=True)
     email = Column(String(100), default="tdclab@gmail.com", nullable=True)
     license_no = Column(String(100), default="KL/M/1234/2020", nullable=True)
+    registration_no = Column(String(100), default="KL/M/1234/2020", nullable=True)
     logo_svg = Column(Text, nullable=True, default="")
     logo_url = Column(Text, nullable=True, default="")
     report_header_text = Column(Text, nullable=True, default="TDC Medical Laboratory • Clinical Diagnostics")
@@ -29,9 +32,16 @@ class LabSetting(Base):
 
     # Storage and Cloud Backup Settings
     backup_storage_path = Column(String(255), nullable=True, default="")
+    secondary_backup_path = Column(String(255), nullable=True, default="")
+    secondary_backup_enabled = Column(Boolean, default=False, nullable=False)
     google_drive_folder = Column(String(255), nullable=True, default="TDC_Medical_Laboratory_Backups")
     google_drive_enabled = Column(Boolean, default=False, nullable=False)
     google_drive_auth_email = Column(String(150), nullable=True, default="")
+
+    # Retention Policy Settings
+    retention_daily_days = Column(Integer, default=30, nullable=False)
+    retention_quarterly_count = Column(Integer, default=4, nullable=False)
+    retention_auto_prune = Column(Boolean, default=True, nullable=False)
 
     created_at = Column(
         DateTime,
