@@ -565,7 +565,9 @@ export const pruneBackups = async (): Promise<{
 };
 
 export const restoreLocalBackup = async (filename: string): Promise<{ success: boolean; message: string }> => {
-  const res = await apiClient.post(`/backups/restore-local?filename=${encodeURIComponent(filename)}`);
+  const res = await apiClient.post(`/backups/restore-local?filename=${encodeURIComponent(filename)}`, null, {
+    timeout: 180000,
+  });
   return res.data;
 };
 
@@ -628,7 +630,10 @@ export interface LegacyMigrationResult {
 }
 
 export const executeLegacyMigration = async (params?: { filename?: string; max_bills?: number }): Promise<LegacyMigrationResult> => {
-  const res = await apiClient.post<LegacyMigrationResult>('/backups/execute-legacy-migration', null, { params });
+  const res = await apiClient.post<LegacyMigrationResult>('/backups/execute-legacy-migration', null, {
+    params,
+    timeout: 180000,
+  });
   return res.data;
 };
 

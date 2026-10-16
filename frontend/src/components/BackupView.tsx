@@ -164,7 +164,7 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNaviga
   // Handle End-of-Day Backup Trigger
   const handleInitiateBackup = async (force: boolean = false) => {
     if (!force && status?.is_up_to_date) {
-      Modal.confirm({
+      const confirmModal = Modal.confirm({
         title: 'Backup is Already Up to Date!',
         icon: <CheckCircleFilled style={{ color: '#10b981' }} />,
         content: (
@@ -189,7 +189,10 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNaviga
         okText: 'Force Backup Anyway',
         cancelText: 'Cancel (Ready to Shut Down)',
         okButtonProps: { style: { background: '#0284c7' } },
-        onOk: () => executeBackupCall(true),
+        onOk: () => {
+          confirmModal.destroy();
+          executeBackupCall(true);
+        },
       });
       return;
     }
@@ -235,8 +238,32 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNaviga
   };
 
   // Restore Local BetterLab Backup
+  const executeRestoreLocal = async (record: BackupRecord) => {
+    setActionLoading(true);
+    const cancelProgress = startProgressSimulation('restore', 'Restoring PostgreSQL Database...', [
+      { percent: 20, stage: 'Validating backup header and Gzip stream...', delayMs: 200 },
+      { percent: 45, stage: 'Restoring tables, billing records & patient profiles...', delayMs: 700 },
+      { percent: 75, stage: 'Restoring relationships, constraints & employee directory...', delayMs: 1300 },
+      { percent: 90, stage: 'Re-indexing patient records & verifying state...', delayMs: 1800 },
+    ]);
+
+    try {
+      const res = await restoreLocalBackup(record.filename);
+      cancelProgress();
+      finishProgressSimulation('Database successfully restored!');
+      message.success(res.message || 'Database restored successfully!');
+      await loadData();
+    } catch (err: any) {
+      cancelProgress();
+      setProgressVisible(false);
+      message.error(err?.response?.data?.detail || 'Restoration failed');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const handleRestoreLocal = (record: BackupRecord) => {
-    Modal.confirm({
+    const confirmModal = Modal.confirm({
       title: `Restore Snapshot: ${record.filename}`,
       icon: <WarningOutlined style={{ color: '#ef4444' }} />,
       content: (
@@ -258,35 +285,40 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNaviga
       okText: 'Yes, Restore Database',
       okButtonProps: { danger: true },
       cancelText: 'Cancel',
-      onOk: async () => {
-        setActionLoading(true);
-        const cancelProgress = startProgressSimulation('restore', 'Restoring PostgreSQL Database...', [
-          { percent: 20, stage: 'Validating backup header and Gzip stream...', delayMs: 200 },
-          { percent: 45, stage: 'Restoring tables, billing records & patient profiles...', delayMs: 700 },
-          { percent: 75, stage: 'Restoring relationships, constraints & employee directory...', delayMs: 1300 },
-          { percent: 90, stage: 'Re-indexing patient records & verifying state...', delayMs: 1800 },
-        ]);
-
-        try {
-          const res = await restoreLocalBackup(record.filename);
-          cancelProgress();
-          finishProgressSimulation('Database successfully restored!');
-          message.success(res.message || 'Database restored successfully!');
-          await loadData();
-        } catch (err: any) {
-          cancelProgress();
-          setProgressVisible(false);
-          message.error(err?.response?.data?.detail || 'Restoration failed');
-        } finally {
-          setActionLoading(false);
-        }
+      onOk: () => {
+        confirmModal.destroy();
+        executeRestoreLocal(record);
       },
     });
   };
 
   // Upload and Restore BetterLab Backup (.sql.gz / .sql)
+  const executeUploadRestore = async (file: File) => {
+    setActionLoading(true);
+    const cancelProgress = startProgressSimulation('restore', `Restoring from ${file.name}...`, [
+      { percent: 25, stage: 'Uploading backup file and verifying Gzip stream...', delayMs: 200 },
+      { percent: 55, stage: 'Restoring database schema, patients, bills & tests...', delayMs: 700 },
+      { percent: 80, stage: 'Restoring test parameters, results & clinical records...', delayMs: 1400 },
+      { percent: 95, stage: 'Verifying relational consistency & indices...', delayMs: 2000 },
+    ]);
+
+    try {
+      const res = await uploadAndRestoreBackup(file);
+      cancelProgress();
+      finishProgressSimulation('Database successfully restored from upload!');
+      message.success(res.message || 'Backup uploaded and restored successfully!');
+      await loadData();
+    } catch (err: any) {
+      cancelProgress();
+      setProgressVisible(false);
+      message.error(err?.response?.data?.detail || 'Failed to restore uploaded backup');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const handleUploadRestore = async (file: File) => {
-    Modal.confirm({
+    const confirmModal = Modal.confirm({
       title: `Restore from Uploaded File: ${file.name}`,
       icon: <WarningOutlined style={{ color: '#ef4444' }} />,
       content: (
@@ -305,36 +337,43 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNaviga
       okText: 'Upload & Restore',
       okButtonProps: { danger: true },
       cancelText: 'Cancel',
-      onOk: async () => {
-        setActionLoading(true);
-        const cancelProgress = startProgressSimulation('restore', `Restoring from ${file.name}...`, [
-          { percent: 25, stage: 'Uploading backup file and verifying Gzip stream...', delayMs: 200 },
-          { percent: 55, stage: 'Restoring database schema, patients, bills & tests...', delayMs: 700 },
-          { percent: 80, stage: 'Restoring test parameters, results & clinical records...', delayMs: 1400 },
-          { percent: 95, stage: 'Verifying relational consistency & indices...', delayMs: 2000 },
-        ]);
-
-        try {
-          const res = await uploadAndRestoreBackup(file);
-          cancelProgress();
-          finishProgressSimulation('Database successfully restored from upload!');
-          message.success(res.message || 'Backup uploaded and restored successfully!');
-          await loadData();
-        } catch (err: any) {
-          cancelProgress();
-          setProgressVisible(false);
-          message.error(err?.response?.data?.detail || 'Failed to restore uploaded backup');
-        } finally {
-          setActionLoading(false);
-        }
+      onOk: () => {
+        confirmModal.destroy();
+        executeUploadRestore(file);
       },
     });
     return false; // prevent default upload
   };
 
   // Upload and Direct Restore Legacy LabBiz File (.BAC / .ZIP)
+  const executeUploadLegacyRestore = async (file: File) => {
+    setActionLoading(true);
+    const cancelProgress = startProgressSimulation('restore', `Extracting & Restoring ${file.name}...`, [
+      { percent: 15, stage: 'Uploading legacy .BAC archive to server...', delayMs: 200 },
+      { percent: 35, stage: 'Decompressing container & locating SQL Server dump...', delayMs: 800 },
+      { percent: 60, stage: 'Extracting tests, parameters & culture antibiotics...', delayMs: 1600 },
+      { percent: 80, stage: 'Mapping doctors, staff & patient records...', delayMs: 2400 },
+      { percent: 95, stage: 'Writing clinical bills & results to PostgreSQL...', delayMs: 3200 },
+    ]);
+
+    try {
+      const res = await uploadAndRestoreLegacyBackup(file);
+      cancelProgress();
+      finishProgressSimulation('Legacy database restoration completed successfully!');
+      setLegacyMigrationResult(res);
+      message.success(res.message || 'Legacy data restored successfully!');
+      await loadData();
+    } catch (err: any) {
+      cancelProgress();
+      setProgressVisible(false);
+      message.error(err?.response?.data?.detail || 'Legacy data restoration failed.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const handleUploadLegacyRestore = async (file: File) => {
-    Modal.confirm({
+    const confirmModal = Modal.confirm({
       title: `Confirm Legacy Restoration from Upload: ${file.name}`,
       icon: <WarningOutlined style={{ color: '#0284c7' }} />,
       width: 580,
@@ -366,40 +405,45 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNaviga
       okText: 'Yes, Upload & Restore to BetterLab',
       okButtonProps: { style: { background: '#059669', borderColor: '#059669' } },
       cancelText: 'Cancel',
-      onOk: async () => {
-        setActionLoading(true);
-        const cancelProgress = startProgressSimulation('restore', `Extracting & Restoring ${file.name}...`, [
-          { percent: 15, stage: 'Uploading legacy .BAC archive to server...', delayMs: 200 },
-          { percent: 35, stage: 'Decompressing container & locating SQL Server dump...', delayMs: 800 },
-          { percent: 60, stage: 'Extracting tests, parameters & culture antibiotics...', delayMs: 1600 },
-          { percent: 80, stage: 'Mapping doctors, staff & patient records...', delayMs: 2400 },
-          { percent: 95, stage: 'Writing clinical bills & results to PostgreSQL...', delayMs: 3200 },
-        ]);
-
-        try {
-          const res = await uploadAndRestoreLegacyBackup(file);
-          cancelProgress();
-          finishProgressSimulation('Legacy database restoration completed successfully!');
-          setLegacyMigrationResult(res);
-          message.success(res.message || 'Legacy data restored successfully!');
-          await loadData();
-        } catch (err: any) {
-          cancelProgress();
-          setProgressVisible(false);
-          message.error(err?.response?.data?.detail || 'Legacy data restoration failed.');
-        } finally {
-          setActionLoading(false);
-        }
+      onOk: () => {
+        confirmModal.destroy();
+        executeUploadLegacyRestore(file);
       },
     });
     return false; // prevent default upload
   };
 
   // Start Legacy Data Migration from Selected Detected File
+  const executeStartLegacyMigration = async (fileToUse: string) => {
+    setActionLoading(true);
+    const cancelProgress = startProgressSimulation('restore', `Restoring Legacy Data from ${fileToUse}...`, [
+      { percent: 20, stage: 'Decompressing .BAC container & locating SQL Server MTF dump...', delayMs: 300 },
+      { percent: 45, stage: 'Extracting lab tests, parameters & culture antibiotics...', delayMs: 900 },
+      { percent: 70, stage: 'Mapping doctors, staff profiles & patient demographics...', delayMs: 1600 },
+      { percent: 88, stage: 'Importing historical clinical bills and diagnostic results...', delayMs: 2400 },
+      { percent: 96, stage: 'Committing records to BetterLab PostgreSQL database...', delayMs: 3200 },
+    ]);
+
+    try {
+      const res = await executeLegacyMigration({ filename: fileToUse });
+      cancelProgress();
+      finishProgressSimulation('Legacy database restoration completed successfully!');
+      setLegacyMigrationResult(res);
+      message.success(res.message || 'Legacy database restored successfully!');
+      await loadData();
+    } catch (err: any) {
+      cancelProgress();
+      setProgressVisible(false);
+      message.error(err?.response?.data?.detail || 'Legacy data restoration failed.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const handleStartLegacyMigration = (customFilename?: string) => {
     const fileToUse = (typeof customFilename === 'string' && customFilename) || selectedLegacyFileName || (legacyFiles[0]?.filename ?? 'TDC113-Oct-202617_23_40.bac');
 
-    Modal.confirm({
+    const confirmModal = Modal.confirm({
       title: 'Confirm Legacy Lab Biz V3.6 Data Restoration',
       icon: <WarningOutlined style={{ color: '#0284c7' }} />,
       width: 580,
@@ -431,30 +475,9 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNaviga
       okText: 'Yes, Restore to BetterLab Database',
       okButtonProps: { style: { background: '#059669', borderColor: '#059669' } },
       cancelText: 'Cancel',
-      onOk: async () => {
-        setActionLoading(true);
-        const cancelProgress = startProgressSimulation('restore', `Restoring Legacy Data from ${fileToUse}...`, [
-          { percent: 20, stage: 'Decompressing .BAC container & locating SQL Server MTF dump...', delayMs: 300 },
-          { percent: 45, stage: 'Extracting lab tests, parameters & culture antibiotics...', delayMs: 900 },
-          { percent: 70, stage: 'Mapping doctors, staff profiles & patient demographics...', delayMs: 1600 },
-          { percent: 88, stage: 'Importing historical clinical bills and diagnostic results...', delayMs: 2400 },
-          { percent: 96, stage: 'Committing records to BetterLab PostgreSQL database...', delayMs: 3200 },
-        ]);
-
-        try {
-          const res = await executeLegacyMigration({ filename: fileToUse });
-          cancelProgress();
-          finishProgressSimulation('Legacy database restoration completed successfully!');
-          setLegacyMigrationResult(res);
-          message.success(res.message || 'Legacy database restored successfully!');
-          await loadData();
-        } catch (err: any) {
-          cancelProgress();
-          setProgressVisible(false);
-          message.error(err?.response?.data?.detail || 'Legacy data restoration failed.');
-        } finally {
-          setActionLoading(false);
-        }
+      onOk: () => {
+        confirmModal.destroy();
+        executeStartLegacyMigration(fileToUse);
       },
     });
   };
@@ -476,7 +499,29 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNaviga
       return;
     }
 
-    Modal.confirm({
+    const executeManualGoogleDriveSync = async () => {
+      setActionLoading(true);
+      const cancelProgress = startProgressSimulation('backup', 'Syncing Backup to Google Drive...', [
+        { percent: 25, stage: 'Connecting to database engine and preparing snapshot...', delayMs: 200 },
+        { percent: 60, stage: 'Copying archive to Google Drive storage...', delayMs: 700 },
+        { percent: 90, stage: 'Verifying Google Drive checksum & sync status...', delayMs: 1200 },
+      ]);
+      try {
+        const res = await syncLatestBackupToCloud();
+        cancelProgress();
+        finishProgressSimulation('Backup uploaded to Google Drive successfully!');
+        message.success(res.message || 'Backup synced to Google Drive successfully!');
+        await loadData();
+      } catch (err: any) {
+        cancelProgress();
+        setProgressVisible(false);
+        message.error(err?.response?.data?.detail || 'Failed to upload backup to Google Drive');
+      } finally {
+        setActionLoading(false);
+      }
+    };
+
+    const confirmModal = Modal.confirm({
       title: 'Manual Google Drive Backup',
       icon: <GoogleOutlined style={{ color: '#0284c7' }} />,
       content: (
@@ -496,26 +541,9 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNaviga
       okText: 'Upload to Google Drive Now',
       okButtonProps: { style: { background: '#0284c7' } },
       cancelText: 'Cancel',
-      onOk: async () => {
-        setActionLoading(true);
-        const cancelProgress = startProgressSimulation('backup', 'Syncing Backup to Google Drive...', [
-          { percent: 25, stage: 'Connecting to database engine and preparing snapshot...', delayMs: 200 },
-          { percent: 60, stage: 'Copying archive to Google Drive storage...', delayMs: 700 },
-          { percent: 90, stage: 'Verifying Google Drive checksum & sync status...', delayMs: 1200 },
-        ]);
-        try {
-          const res = await syncLatestBackupToCloud();
-          cancelProgress();
-          finishProgressSimulation('Backup uploaded to Google Drive successfully!');
-          message.success(res.message || 'Backup synced to Google Drive successfully!');
-          await loadData();
-        } catch (err: any) {
-          cancelProgress();
-          setProgressVisible(false);
-          message.error(err?.response?.data?.detail || 'Failed to upload backup to Google Drive');
-        } finally {
-          setActionLoading(false);
-        }
+      onOk: () => {
+        confirmModal.destroy();
+        executeManualGoogleDriveSync();
       },
     });
   };
@@ -547,21 +575,22 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNaviga
 
   const handleClearTestDataModal = () => {
     Modal.confirm({
-      title: 'Clear Database Records for Testing',
+      title: 'Clear Database Records for Testing (Clean Slate)',
       icon: <WarningOutlined style={{ color: '#ef4444' }} />,
       width: 560,
       content: (
         <div style={{ marginTop: 12 }}>
           <p>
-            This action clears clinical and transaction data so you can test <strong>Legacy Restore (.BAC)</strong> or <strong>BetterLab Native Restore</strong> on a completely fresh database.
+            This action completely clears clinical and master records so you can test <strong>Legacy Restore (.BAC)</strong> or <strong>BetterLab Native Restore</strong> on a completely fresh database, exactly like a new installation.
           </p>
           <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, padding: '12px 16px', marginBottom: 16 }}>
-            <Text strong style={{ color: '#991b1b' }}>What will be cleared:</Text>
+            <Text strong style={{ color: '#991b1b' }}>What will be cleared (100% Clean Slate):</Text>
             <div style={{ fontSize: 13, color: '#7f1d1d', marginTop: 4 }}>
               • All Bills, Invoices &amp; Bill Items<br />
               • All Diagnostic Results &amp; Culture Sensitivities<br />
-              • All Patients Records<br />
-              • Doctors, Lab Tests &amp; Parameters
+              • All Patients &amp; Doctors<br />
+              • All Lab Tests, Test Parameters &amp; Parameter Links<br />
+              • Audit Logs
             </div>
             <div style={{ fontSize: 12, color: '#15803d', marginTop: 8, fontWeight: 600 }}>
               🛡️ Safe: Clinic settings, company profile, and user logins are safely preserved!
@@ -570,8 +599,8 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNaviga
           <Alert
             type="warning"
             showIcon
-            message="Proceed with caution"
-            description="If you have real data you need, ensure you have taken a backup snapshot first."
+            message="Clean Slate State"
+            description="The database will be left with 0 tests, 0 parameters, 0 bills, and 0 patients."
           />
         </div>
       ),
@@ -582,7 +611,7 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNaviga
         setActionLoading(true);
         try {
           const res = await clearTestData(true);
-          message.success(res.message || 'Database records cleared successfully!');
+          message.success(res.message || 'Database records cleared successfully! System is now a clean slate.');
           setLegacyMigrationResult(null);
           await loadData();
         } catch (err: any) {
@@ -1347,6 +1376,7 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNaviga
         closable={false}
         maskClosable={false}
         centered
+        zIndex={1400}
         width={460}
       >
         <div style={{ textAlign: 'center', padding: '24px 16px' }}>

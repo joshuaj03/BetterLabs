@@ -628,9 +628,11 @@ def clear_clinical_test_data(db: Session, clear_masters: bool = False) -> Dict[s
             "bills",
             "patients",
             "doctors",
+            "lab_test_parameter_links",
             "lab_test_parameters",
             "lab_tests",
             "departments",
+            "audit_logs",
         ]
     else:
         tables = [
@@ -640,11 +642,12 @@ def clear_clinical_test_data(db: Session, clear_masters: bool = False) -> Dict[s
             "bill_items",
             "bills",
             "patients",
+            "audit_logs",
         ]
 
     if dialect == "postgresql":
         table_list = ", ".join(tables)
-        db.execute(text(f"TRUNCATE {table_list} CASCADE;"))
+        db.execute(text(f"TRUNCATE {table_list} RESTART IDENTITY CASCADE;"))
         db.commit()
     else:
         for tbl in tables:
@@ -656,7 +659,7 @@ def clear_clinical_test_data(db: Session, clear_masters: bool = False) -> Dict[s
 
     return {
         "success": True,
-        "message": f"Successfully cleared {len(tables)} table(s).",
+        "message": f"Successfully cleared {len(tables)} table(s). Database is now a clean slate.",
         "cleared_tables": tables
     }
 

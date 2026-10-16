@@ -7,7 +7,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.db.session import engine, db_type, SessionLocal, Base
 from app.api.api_router import api_router
-from app.api.endpoints.seed import run_seed
 import app.models  # Ensure all models are registered
 
 logger = logging.getLogger("betterlab")
@@ -70,6 +69,9 @@ async def lifespan(app: FastAPI):
                 ]:
                     conn.execute(text(f"ALTER TABLE lab_results ADD COLUMN IF NOT EXISTS {col} {ctype}"))
                 conn.execute(text("ALTER TABLE lab_result_items ADD COLUMN IF NOT EXISTS is_locked BOOLEAN DEFAULT FALSE"))
+                conn.execute(text("ALTER TABLE lab_result_items ALTER COLUMN result_value TYPE TEXT"))
+                conn.execute(text("ALTER TABLE lab_result_items ALTER COLUMN remarks TYPE TEXT"))
+                conn.execute(text("ALTER TABLE lab_result_items ALTER COLUMN unit TYPE VARCHAR(100)"))
                 conn.execute(text("ALTER TABLE employees ADD COLUMN IF NOT EXISTS date_of_joining VARCHAR(50) DEFAULT ''"))
                 for col, ctype in [
                     ("telephone", "VARCHAR(100) DEFAULT '0484-2445566'"),
@@ -85,20 +87,6 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.debug(f"Column migration check note: {e}")
     
-    # Auto-seed if empty
-    db = SessionLocal()
-    try:
-        from app.models.department import Department
-        dept_count = db.query(Department).count()
-        if dept_count == 0:
-            logger.info("Empty database detected. Running initial clinical seed data...")
-            run_seed(db)
-            logger.info("Clinical seed data loaded successfully.")
-    except Exception as e:
-        logger.error(f"Error during auto-seed check: {e}")
-    finally:
-        db.close()
-        
     yield
     logger.info("BetterLab backend shutting down.")
 
