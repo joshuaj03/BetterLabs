@@ -43,6 +43,7 @@ def format_result_out(result: LabResult) -> dict:
         "printed_at": result.printed_at,
         "printed_by": result.printed_by,
         "technician_name": result.technician_name or "",
+        "printed_departments": result.printed_departments or "",
         "received_at": bill.created_at if bill else result.created_at,
         "notes": result.notes or "",
         "items": [
@@ -58,6 +59,7 @@ def format_result_out(result: LabResult) -> dict:
                 "ref_range": item.ref_range or "",
                 "result_value": item.result_value or "",
                 "is_abnormal": item.is_abnormal,
+                "is_locked": item.is_locked,
                 "remarks": item.remarks or "",
             }
             for item in result.items
@@ -114,10 +116,11 @@ def save_result_endpoint(
 def print_result_endpoint(
     result_id: int,
     user_name: str = Query("Staff", description="User authorizing print"),
+    department: Optional[str] = Query(None, description="Specific department to print and lock"),
     db: Session = Depends(get_db),
 ):
-    """Mark a result report as printed, locking it against unauthorized edits."""
-    result = mark_result_as_printed(db, result_id, user_name)
+    """Mark a result report (or specific department) as printed, locking it against unauthorized edits."""
+    result = mark_result_as_printed(db, result_id, user_name, department=department)
     return format_result_out(result)
 
 

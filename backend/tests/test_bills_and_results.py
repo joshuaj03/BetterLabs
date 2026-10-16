@@ -336,3 +336,101 @@ def test_result_registry_pending_bills_and_custom_ranges(client):
     assert any(r["bill_no"] == bill["bill_no"] for r in registry_list)
 
 
+def test_department_scoped_save_print_and_locking(client):
+    """Verify that printing results for one department locks ONLY that department,
+    keeps the bill in the pending bills queue, and allows editing the remaining departments.
+    """
+    doc, test = get_default_setup_data(client)
+
+    # 1. Fetch tests across two departments (e.g. Hematology and Biochemistry)
+    all_tests = client.get("/api/tests").json()
+    hem_test = next((t for t in all_tests if "cbc" in t["test_name"].lower() or "hema" in (t["department_name"] or "").lower()), None)
+    bio_test = next((t for t in all_tests if "sugar" in t["test_name"].lower() or "bio" in (t["department_name"] or "").lower()), None)
+    if not hem_test or not bio_test:
+        # Fallback to any two tests with different departments
+        hem_test = all_tests[0]
+        bio_test = all_tests[1]
+
+    # 2. Create bill with both tests
+    bill_res = client.post("/api/bills", json={
+        "patient": {"name": "RADHIKA MENON", "age_years": 45, "gender": "Female", "phone": "9847998877"},
+        "doctor_id": doc["id"],
+        "items": [
+            {"lab_test_id": hem_test["id"], "rate": hem_test["total_amount"]},
+            {"lab_test_id": bio_test["id"], "rate": bio_test["total_amount"]},
+        ],
+        "paid_amount": hem_test["total_amount"] + bio_test["total_amount"],
+        "payment_mode": "Cash",
+    })
+    assert bill_res.status_code == 201
+    bill = bill_res.json()
+    bill_id = bill["id"]
+
+    # 3. Retrieve template
+    tmpl = client.get(f"/api/results/bill/{bill_id}").json()
+    assert len(tmpl["items"]) >= 2
+    hem_dept_name = next(it["department_name"] for it in tmpl["items"] if it["lab_test_id"] == hem_test["id"])
+    bio_dept_name = next(it["department_name"] for it in tmpl["items"] if it["lab_test_id"] == bio_test["id"])
+
+    hem_items = [it for it in tmpl["items"] if it["department_name"] == hem_dept_name]
+    bio_items = [it for it in tmpl["items"] if it["department_name"] == bio_dept_name]
+
+    # 4. Save results for Hematology items only
+    client.post(f"/api/results/bill/{bill_id}", json={
+        "items": [
+            {"parameter_id": it["parameter_id"], "result_value": "12.5", "is_abnormal": False}
+            for it in hem_items
+        ],
+        "status": "Draft",
+        "user_name": "Tech Sunitha",
+    })
+
+    # 5. Print Hematology department alone
+    print_hem = client.post(f"/api/results/{tmpl['id']}/print?user_name=Tech+Sunitha&department={hem_dept_name}").json()
+    assert print_hem["is_locked"] is False  # Entire bill is NOT locked!
+    assert hem_dept_name in print_hem["printed_departments"]
+    assert print_hem["status"] == "Partial"
+
+    # All Hematology items must be locked
+    for it in print_hem["items"]:
+        if it["department_name"] == hem_dept_name:
+            assert it["is_locked"] is True
+        elif it["department_name"] == bio_dept_name:
+            assert it["is_locked"] is False  # Biochemistry items remain unlocked!
+
+    # 6. Bill MUST still appear in pending bills queue because Biochemistry is still pending!
+    pending = client.get("/api/results/pending-bills").json()
+    assert any(b["id"] == bill_id for b in pending)
+
+    # 7. Attempting to modify locked Hematology items without force_override must fail
+    fail_edit = client.post(f"/api/results/bill/{bill_id}", json={
+        "items": [{"parameter_id": hem_items[0]["parameter_id"], "result_value": "99.9", "is_abnormal": False}],
+        "force_override": False,
+        "user_name": "Tech",
+    })
+    assert fail_edit.status_code == 400
+    assert "locked/printed department" in fail_edit.json()["detail"]
+
+    # 8. Modifying Biochemistry items (unlocked department) MUST succeed without force_override
+    save_bio = client.post(f"/api/results/bill/{bill_id}", json={
+        "items": [
+            {"parameter_id": it["parameter_id"], "result_value": "95", "is_abnormal": False}
+            for it in bio_items
+        ],
+        "status": "Draft",
+        "user_name": "Tech",
+    })
+    assert save_bio.status_code == 200
+
+    # 9. Now print Biochemistry department
+    print_bio = client.post(f"/api/results/{tmpl['id']}/print?user_name=Tech+Sunitha&department={bio_dept_name}").json()
+    # Now all departments are printed -> entire bill is locked and status is Printed
+    assert print_bio["is_locked"] is True
+    assert print_bio["status"] == "Printed"
+
+    # 10. Bill drops out of pending bills queue
+    pending_after = client.get("/api/results/pending-bills").json()
+    assert not any(b["id"] == bill_id for b in pending_after)
+
+
+

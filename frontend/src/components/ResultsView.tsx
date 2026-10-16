@@ -70,6 +70,7 @@ interface EditableObservation {
   ref_range: string;
   result_value: string;
   is_abnormal: boolean;
+  is_locked?: boolean;
   remarks: string;
 }
 
@@ -239,6 +240,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
         ref_range: it.ref_range || '',
         result_value: it.result_value || '',
         is_abnormal: it.is_abnormal || false,
+        is_locked: it.is_locked || false,
         remarks: it.remarks || '',
       }));
       setObservations(editableItems);
@@ -328,9 +330,6 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
     );
   };
 
-  // Is editing currently locked?
-  const isLocked = currentResult?.is_locked && !isUnlockedForAmendment;
-
   // Available unique departments for the current bill
   const departments = Array.from(
     new Set(observations.map((o) => o.department_name || 'General'))
@@ -341,6 +340,14 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
     selectedDept === 'All'
       ? observations
       : observations.filter((o) => (o.department_name || 'General') === selectedDept);
+
+  // Is editing currently locked for the active selection?
+  const isCurrentDeptLocked =
+    !isUnlockedForAmendment &&
+    (currentResult?.is_locked ||
+      (selectedDept !== 'All'
+        ? displayedObservations.length > 0 && displayedObservations.every((o) => o.is_locked)
+        : observations.length > 0 && observations.every((o) => o.is_locked)));
 
   // ==========================================
   // Save Observations (Draft vs Completed)
@@ -370,11 +377,26 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
       setCurrentResult(updated);
       setIsUnlockedForAmendment(false);
 
-      if (status === 'Completed') {
-        message.success(
-          `Results completed successfully! Bill #${selectedBill?.bill_no} moved to Registry.`
+      if (updated.items) {
+        const lockedMap = new Map(updated.items.map((it) => [it.parameter_id, it.is_locked]));
+        setObservations((prev) =>
+          prev.map((o) => ({
+            ...o,
+            is_locked: lockedMap.get(o.parameter_id) ?? o.is_locked,
+          }))
         );
-        // Refresh queue: removes completed bill and selects next pending bill
+      }
+
+      if (status === 'Completed') {
+        if (updated.status === 'Completed' || updated.status === 'Printed') {
+          message.success(
+            `All results completed successfully! Bill #${selectedBill?.bill_no} moved to Registry.`
+          );
+        } else {
+          message.success(
+            `Results saved! Remaining departments on Bill #${selectedBill?.bill_no} are still in pending queue.`
+          );
+        }
         await loadBillsList();
       } else {
         message.success(`Draft results saved without locking. Bill remains in queue.`);
@@ -405,14 +427,22 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
     const dept = deptToPrint || selectedDept;
     setPrintDepartment(dept);
 
+    // Check if this department or all is already locked
+    const deptItems =
+      dept === 'All'
+        ? observations
+        : observations.filter((o) => (o.department_name || 'General') === dept);
+    const isAlreadyLocked =
+      (deptItems.length > 0 && deptItems.every((o) => o.is_locked)) || currentResult.is_locked;
+
     // If already locked, do NOT attempt re-saving; simply open print preview directly!
-    if (currentResult.is_locked && !isUnlockedForAmendment) {
+    if (isAlreadyLocked && !isUnlockedForAmendment) {
       setPrintModalVisible(true);
-      message.info('Opening official report print preview for locked record.');
+      message.info(`Opening official report print preview for locked ${dept === 'All' ? 'report' : dept}.`);
       return;
     }
 
-    // Auto-save any entered values first and lock upon print
+    // Auto-save any entered values first and lock upon print for the chosen department
     try {
       setIsSaving(true);
       await saveResult(selectedBillId, {
@@ -431,18 +461,38 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
         force_override: isUnlockedForAmendment,
       });
 
-      // Mark as printed & locked in backend
-      const printed = await printResult(currentResult.id, isAdmin ? 'Admin' : 'Staff');
+      // Mark as printed & locked for this specific department in backend
+      const printed = await printResult(
+        currentResult.id,
+        isAdmin ? 'Admin' : 'Staff',
+        dept
+      );
       setCurrentResult(printed);
       setIsUnlockedForAmendment(false);
 
+      if (printed.items) {
+        const lockedMap = new Map(printed.items.map((it) => [it.parameter_id, it.is_locked]));
+        setObservations((prev) =>
+          prev.map((o) => ({
+            ...o,
+            is_locked: lockedMap.get(o.parameter_id) ?? o.is_locked,
+          }))
+        );
+      }
+
       // Open print preview modal
       setPrintModalVisible(true);
-      message.success(
-        `Report for ${
-          dept === 'All' ? 'all departments' : dept
-        } generated and locked against accidental edits.`
-      );
+      if (printed.is_locked) {
+        message.success(
+          `All departments printed! Bill #${selectedBill?.bill_no} is fully completed and locked.`
+        );
+      } else {
+        message.success(
+          `Report for ${
+            dept === 'All' ? 'all departments' : dept
+          } printed and locked. Remaining departments are open for entry.`
+        );
+      }
 
       // Refresh pending queue
       await loadBillsList();
@@ -537,7 +587,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
         const deptColor = getDepartmentColor(record.department_name);
         return (
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <Text strong style={{ fontSize: 14, color: '#0f172a' }}>
                 {record.parameter_name}
               </Text>
@@ -556,6 +606,19 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                   {record.department_name}
                 </Tag>
               )}
+              {record.is_locked && (
+                <Tag
+                  color="purple"
+                  style={{
+                    fontSize: 10,
+                    fontWeight: 700,
+                    padding: '0 6px',
+                    borderRadius: 4,
+                  }}
+                >
+                  <LockOutlined style={{ marginRight: 3 }} /> Locked
+                </Tag>
+              )}
             </div>
             {record.test_name && record.test_name !== record.parameter_name && (
               <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
@@ -570,103 +633,115 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
       title: 'Result *',
       key: 'result_value',
       width: 290,
-      render: (_: any, record: EditableObservation) => (
-        <Space.Compact style={{ width: '100%' }}>
-          <Input
-            size="middle"
-            value={record.result_value}
-            disabled={isLocked}
-            placeholder="Enter result..."
-            onChange={(e) => handleValueChange(record.parameter_id, e.target.value)}
-            style={{
-              fontWeight: record.is_abnormal ? 800 : 500,
-              color: '#000000', // Requirement 5: strictly black, bold when abnormal
-              borderColor: record.is_abnormal ? '#0f172a' : '#cbd5e1',
-              background: '#ffffff',
-              borderRadius: '6px 0 0 6px',
-            }}
-          />
-          <Tooltip title="Toggle abnormal / normal flag for this observation">
-            <Button
+      render: (_: any, record: EditableObservation) => {
+        const isRowLocked = (record.is_locked || currentResult?.is_locked) && !isUnlockedForAmendment;
+        return (
+          <Space.Compact style={{ width: '100%' }}>
+            <Input
               size="middle"
-              disabled={isLocked}
-              onClick={() => handleAbnormalToggle(record.parameter_id)}
+              value={record.result_value}
+              disabled={isRowLocked}
+              placeholder="Enter result..."
+              onChange={(e) => handleValueChange(record.parameter_id, e.target.value)}
               style={{
-                borderRadius: '0 6px 6px 0',
-                fontSize: 11,
-                fontWeight: 700,
-                letterSpacing: 0.5,
-                background: record.is_abnormal ? '#0f172a' : '#f8fafc',
-                color: record.is_abnormal ? '#ffffff' : '#475569',
+                fontWeight: record.is_abnormal ? 800 : 500,
+                color: '#000000', // Requirement 5: strictly black, bold when abnormal
                 borderColor: record.is_abnormal ? '#0f172a' : '#cbd5e1',
-                minWidth: 95,
+                background: '#ffffff',
+                borderRadius: '6px 0 0 6px',
               }}
-            >
-              {record.is_abnormal ? 'ABNORMAL' : 'NORMAL'}
-            </Button>
-          </Tooltip>
-        </Space.Compact>
-      ),
+            />
+            <Tooltip title="Toggle abnormal / normal flag for this observation">
+              <Button
+                size="middle"
+                disabled={isRowLocked}
+                onClick={() => handleAbnormalToggle(record.parameter_id)}
+                style={{
+                  borderRadius: '0 6px 6px 0',
+                  fontSize: 11,
+                  fontWeight: 700,
+                  letterSpacing: 0.5,
+                  background: record.is_abnormal ? '#0f172a' : '#f8fafc',
+                  color: record.is_abnormal ? '#ffffff' : '#475569',
+                  borderColor: record.is_abnormal ? '#0f172a' : '#cbd5e1',
+                  minWidth: 95,
+                }}
+              >
+                {record.is_abnormal ? 'ABNORMAL' : 'NORMAL'}
+              </Button>
+            </Tooltip>
+          </Space.Compact>
+        );
+      },
     },
     {
       title: 'Referance Range',
       key: 'ref_range',
       width: 220,
-      render: (_: any, record: EditableObservation) => (
-        <Input
-          size="middle"
-          value={record.ref_range}
-          disabled={isLocked}
-          placeholder="Ref range"
-          onChange={(e) => handleRefRangeChange(record.parameter_id, e.target.value)}
-          style={{
-            fontSize: 12,
-            color: '#334155',
-            borderRadius: 6,
-            background: '#ffffff',
-            borderColor: '#e2e8f0',
-          }}
-          title="Editable for this instance without affecting master parameter"
-        />
-      ),
+      render: (_: any, record: EditableObservation) => {
+        const isRowLocked = (record.is_locked || currentResult?.is_locked) && !isUnlockedForAmendment;
+        return (
+          <Input
+            size="middle"
+            value={record.ref_range}
+            disabled={isRowLocked}
+            placeholder="Ref range"
+            onChange={(e) => handleRefRangeChange(record.parameter_id, e.target.value)}
+            style={{
+              fontSize: 12,
+              color: '#334155',
+              borderRadius: 6,
+              background: '#ffffff',
+              borderColor: '#e2e8f0',
+            }}
+            title="Editable for this instance without affecting master parameter"
+          />
+        );
+      },
     },
     {
       title: 'Unit',
       key: 'unit',
       width: 120,
-      render: (_: any, record: EditableObservation) => (
-        <Input
-          size="middle"
-          value={record.unit}
-          disabled={isLocked}
-          placeholder="Unit"
-          onChange={(e) => handleUnitChange(record.parameter_id, e.target.value)}
-          style={{
-            fontFamily: 'monospace',
-            fontSize: 12,
-            color: '#475569',
-            borderRadius: 6,
-            background: '#ffffff',
-            borderColor: '#e2e8f0',
-          }}
-          title="Editable for this instance without affecting master parameter"
-        />
-      ),
+      render: (_: any, record: EditableObservation) => {
+        const isRowLocked = (record.is_locked || currentResult?.is_locked) && !isUnlockedForAmendment;
+        return (
+          <Input
+            size="middle"
+            value={record.unit}
+            disabled={isRowLocked}
+            placeholder="Unit"
+            onChange={(e) => handleUnitChange(record.parameter_id, e.target.value)}
+            style={{
+              fontFamily: 'monospace',
+              fontSize: 12,
+              color: '#475569',
+              borderRadius: 6,
+              background: '#ffffff',
+              borderColor: '#e2e8f0',
+            }}
+            title="Editable for this instance without affecting master parameter"
+          />
+        );
+      },
     },
     {
       title: 'Remarks / Notes',
       key: 'remarks',
       width: 180,
-      render: (_: any, record: EditableObservation) => (
-        <Input
-          size="middle"
-          placeholder="Optional remarks"
-          value={record.remarks}
-          disabled={isLocked}
-          onChange={(e) => handleRemarksChange(record.parameter_id, e.target.value)}
-          style={{ borderRadius: 6, borderColor: '#e2e8f0' }}
-        />
-      ),
+      render: (_: any, record: EditableObservation) => {
+        const isRowLocked = (record.is_locked || currentResult?.is_locked) && !isUnlockedForAmendment;
+        return (
+          <Input
+            size="middle"
+            placeholder="Optional remarks"
+            value={record.remarks}
+            disabled={isRowLocked}
+            onChange={(e) => handleRemarksChange(record.parameter_id, e.target.value)}
+            style={{ borderRadius: 6, borderColor: '#e2e8f0' }}
+          />
+        );
+      },
     },
   ];
 
@@ -1128,6 +1203,14 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                         >
                           Printed & Locked
                         </Tag>
+                      ) : (currentResult?.status === 'Partial' || (currentResult?.printed_departments && currentResult.printed_departments.length > 0)) ? (
+                        <Tag
+                          icon={<ClockCircleOutlined />}
+                          color="cyan"
+                          style={{ padding: '4px 12px', fontSize: 12, borderRadius: 12, fontWeight: 700 }}
+                        >
+                          Partial ({currentResult?.printed_departments || 'In Progress'})
+                        </Tag>
                       ) : currentResult?.status === 'Completed' ? (
                         <Tag
                           icon={<CheckCircleOutlined />}
@@ -1150,13 +1233,19 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                 </Row>
 
                 {/* Locked Banner Notification */}
-                {currentResult?.is_locked && !isUnlockedForAmendment && (
+                {isCurrentDeptLocked && !isUnlockedForAmendment && (
                   <Alert
                     style={{ marginTop: 12, background: '#faf5ff', borderColor: '#d8b4fe' }}
                     type="info"
                     showIcon
                     icon={<LockOutlined style={{ color: '#7c3aed' }} />}
-                    message={<strong style={{ color: '#6b21a8' }}>Report is Locked Against Accidental Edits</strong>}
+                    message={
+                      <strong style={{ color: '#6b21a8' }}>
+                        {currentResult?.is_locked
+                          ? 'Report is Locked Against Accidental Edits (All Departments Printed)'
+                          : `${selectedDept} Department is Locked (Printed)`}
+                      </strong>
+                    }
                     description={
                       <Space
                         orientation="horizontal"
@@ -1164,9 +1253,10 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                         style={{ width: '100%', justifyContent: 'space-between' }}
                       >
                         <span style={{ color: '#4c1d95', fontSize: 12 }}>
-                          This report was printed on{' '}
-                          <strong>{formatDateTime(currentResult.printed_at)}</strong> by{' '}
-                          <strong>{currentResult.printed_by || 'Staff'}</strong>. You can still print anytime, or unlock to amend.
+                          {currentResult?.is_locked
+                            ? `This report was printed on ${formatDateTime(currentResult.printed_at)} by ${currentResult.printed_by || 'Staff'}. All tests are finalized.`
+                            : `Results for ${selectedDept} have been printed and locked. Other departments on this bill remain unlocked and editable.`}
+                          {' '}You can still print anytime, or unlock to amend.
                         </span>
                         <Button
                           size="small"
@@ -1227,25 +1317,28 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                       </Button>
 
                       {departments.map((dept) => {
-                        const count = observations.filter(
+                        const deptItems = observations.filter(
                           (o) => (o.department_name || 'General') === dept
-                        ).length;
+                        );
+                        const count = deptItems.length;
                         const isSelected = selectedDept === dept;
                         const color = getDepartmentColor(dept);
+                        const isDeptLocked = deptItems.length > 0 && deptItems.every((o) => o.is_locked);
                         return (
                           <Button
                             key={dept}
                             type={isSelected ? 'primary' : 'default'}
+                            icon={isDeptLocked ? <LockOutlined /> : undefined}
                             onClick={() => setSelectedDept(dept)}
                             style={{
                               borderRadius: 6,
                               fontWeight: 600,
                               background: isSelected ? color : '#ffffff',
-                              borderColor: isSelected ? color : '#cbd5e1',
+                              borderColor: isSelected ? color : isDeptLocked ? '#a855f7' : '#cbd5e1',
                               color: isSelected ? '#ffffff' : color,
                             }}
                           >
-                            {dept} ({count})
+                            {dept} ({count}) {isDeptLocked ? '• Locked' : ''}
                           </Button>
                         );
                       })}
@@ -1260,7 +1353,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                         <Button
                           icon={<SaveOutlined />}
                           loading={isSaving}
-                          disabled={isLocked}
+                          disabled={isCurrentDeptLocked}
                           onClick={() => handleSaveResult('Draft')}
                           style={{
                             background: '#fffbeb',
@@ -1279,7 +1372,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                           type="primary"
                           icon={<CheckOutlined />}
                           loading={isSaving}
-                          disabled={isLocked}
+                          disabled={isCurrentDeptLocked}
                           onClick={() => handleSaveResult('Completed')}
                           style={{
                             background: '#059669',
@@ -1405,7 +1498,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                         <Select
                           allowClear
                           showSearch
-                          disabled={isLocked}
+                          disabled={currentResult?.is_locked && !isUnlockedForAmendment}
                           style={{ width: '100%' }}
                           placeholder="Select technician from staff directory..."
                           value={technicianName || undefined}
@@ -1428,7 +1521,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                       </Text>
                       <TextArea
                         rows={2}
-                        disabled={isLocked}
+                        disabled={currentResult?.is_locked && !isUnlockedForAmendment}
                         placeholder="e.g. Specimen fasting, slightly hemolyzed, clinical correlation suggested..."
                         value={notes}
                         onChange={(e) => setNotes(e.target.value)}

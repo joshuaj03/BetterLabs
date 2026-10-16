@@ -18,16 +18,23 @@ async def lifespan(app: FastAPI):
     logger.info(f"Initializing database tables on {db_type}...")
     Base.metadata.create_all(bind=engine)
 
-    # Safe migration check for technician_name on lab_results table
+    # Safe migration check for columns on existing tables
     try:
         from sqlalchemy import text
         with engine.begin() as conn:
             if db_type == "sqlite":
-                cols = [r[1] for r in conn.execute(text("PRAGMA table_info(lab_results)")).fetchall()]
-                if cols and "technician_name" not in cols:
+                cols_res = [r[1] for r in conn.execute(text("PRAGMA table_info(lab_results)")).fetchall()]
+                if cols_res and "technician_name" not in cols_res:
                     conn.execute(text("ALTER TABLE lab_results ADD COLUMN technician_name VARCHAR(100) DEFAULT ''"))
+                if cols_res and "printed_departments" not in cols_res:
+                    conn.execute(text("ALTER TABLE lab_results ADD COLUMN printed_departments VARCHAR(255) DEFAULT ''"))
+                cols_items = [r[1] for r in conn.execute(text("PRAGMA table_info(lab_result_items)")).fetchall()]
+                if cols_items and "is_locked" not in cols_items:
+                    conn.execute(text("ALTER TABLE lab_result_items ADD COLUMN is_locked BOOLEAN DEFAULT 0"))
             else:
                 conn.execute(text("ALTER TABLE lab_results ADD COLUMN IF NOT EXISTS technician_name VARCHAR(100) DEFAULT ''"))
+                conn.execute(text("ALTER TABLE lab_results ADD COLUMN IF NOT EXISTS printed_departments VARCHAR(255) DEFAULT ''"))
+                conn.execute(text("ALTER TABLE lab_result_items ADD COLUMN IF NOT EXISTS is_locked BOOLEAN DEFAULT FALSE"))
     except Exception as e:
         logger.debug(f"Column migration check note: {e}")
     

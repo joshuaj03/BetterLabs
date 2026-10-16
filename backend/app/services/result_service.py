@@ -107,18 +107,18 @@ def get_or_create_result_for_bill(db: Session, bill_id: int) -> LabResult:
 
 def save_result_data(db: Session, bill_id: int, data: LabResultSaveRequest) -> LabResult:
     """Save or update test observations with abnormal flags, instance-level unit/ref_range overrides,
-    technician assignment, print-lock verification, and audit trail tracking.
+    technician assignment, department print-lock verification, and audit trail tracking.
     """
     result = db.query(LabResult).filter(LabResult.bill_id == bill_id).first()
     if not result:
         result = get_or_create_result_for_bill(db, bill_id)
 
-    # Check print lock rule
+    # Check whole report lock rule
     if result.is_locked and not data.force_override:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
-                "This result report has already been printed/generated and is locked against modifications. "
+                "This result report has already been completely printed/generated and is locked against modifications. "
                 "To amend it, check 'Confirm Amendment' with caution."
             ),
         )
@@ -130,6 +130,7 @@ def save_result_data(db: Session, bill_id: int, data: LabResultSaveRequest) -> L
             "abnormal": item.is_abnormal,
             "unit": item.unit,
             "ref_range": item.ref_range,
+            "is_locked": item.is_locked,
         }
         for item in result.items
     }
@@ -139,6 +140,19 @@ def save_result_data(db: Session, bill_id: int, data: LabResultSaveRequest) -> L
     for update_item in data.items:
         existing_item = items_map.get(update_item.parameter_id)
         if existing_item:
+            # If this individual item is locked and amendment not forced
+            if existing_item.is_locked and not data.force_override:
+                # Disallow modifying value of locked item without amendment override
+                if existing_item.result_value != update_item.result_value.strip():
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=(
+                            f"Parameter '{existing_item.parameter_name}' belongs to a locked/printed department. "
+                            "To amend it, activate 'Unlock for Amendment' with caution."
+                        ),
+                    )
+                continue
+
             existing_item.result_value = update_item.result_value.strip()
             existing_item.is_abnormal = update_item.is_abnormal
             if update_item.unit is not None:
@@ -154,7 +168,19 @@ def save_result_data(db: Session, bill_id: int, data: LabResultSaveRequest) -> L
     if data.notes is not None:
         result.notes = data.notes.strip()
 
-    result.status = data.status
+    # Determine status & locking state
+    all_locked = all(it.is_locked for it in result.items) and len(result.items) > 0
+
+    if all_locked:
+        result.status = "Printed"
+        result.is_locked = True
+    elif data.status == "Draft":
+        if result.status == "Partial" or any(it.is_locked for it in result.items):
+            result.status = "Partial"
+        else:
+            result.status = "Draft"
+    else:
+        result.status = data.status
 
     # Lock the parent bill so tests cannot be altered
     bill = db.query(Bill).filter(Bill.id == bill_id).first()
@@ -167,6 +193,7 @@ def save_result_data(db: Session, bill_id: int, data: LabResultSaveRequest) -> L
             "abnormal": item.is_abnormal,
             "unit": item.unit,
             "ref_range": item.ref_range,
+            "is_locked": item.is_locked,
         }
         for item in result.items
     }
@@ -232,7 +259,7 @@ def get_results_list(
 
 
 def get_pending_result_bills(db: Session, search: Optional[str] = None, limit: int = 100) -> List[Bill]:
-    """Retrieve bills that either have no result entered yet or have pending/draft results."""
+    """Retrieve bills that either have no result entered yet or have pending/draft/partial results."""
     query = (
         db.query(Bill)
         .outerjoin(LabResult, Bill.id == LabResult.bill_id)
@@ -241,7 +268,7 @@ def get_pending_result_bills(db: Session, search: Optional[str] = None, limit: i
             or_(
                 LabResult.id == None,
                 and_(
-                    LabResult.status == "Draft",
+                    LabResult.status.in_(["Draft", "Partial"]),
                     LabResult.is_locked == False,
                 ),
             ),
@@ -269,18 +296,69 @@ def get_pending_result_bills(db: Session, search: Optional[str] = None, limit: i
     return query.order_by(desc(Bill.created_at)).limit(limit).all()
 
 
-def mark_result_as_printed(db: Session, result_id: int, user_name: str = "Staff") -> LabResult:
-    """Lock the result upon printing or PDF generation."""
+def mark_result_as_printed(
+    db: Session,
+    result_id: int,
+    user_name: str = "Staff",
+    department: Optional[str] = None,
+) -> LabResult:
+    """Lock result items upon printing or PDF generation. If a specific department is provided,
+    locks only that department's observations. Locks the entire report only when all departments are printed.
+    """
     result = db.query(LabResult).filter(LabResult.id == result_id).first()
     if not result:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Result report not found.")
 
-    result.status = "Printed"
-    result.is_locked = True
+    bill = db.query(Bill).filter(Bill.id == result.bill_id).first()
+    bill_no = bill.bill_no if bill else result.bill_id
+
+    if department and department != "All":
+        dept_clean = department.strip().lower()
+        locked_count = 0
+        for item in result.items:
+            item_dept = ""
+            if item.lab_test and item.lab_test.department:
+                item_dept = item.lab_test.department.name
+            elif item.parameter and item.parameter.department:
+                item_dept = item.parameter.department.name
+            
+            if item_dept.strip().lower() == dept_clean:
+                item.is_locked = True
+                locked_count += 1
+
+        # Track in printed_departments
+        current_printed = [d.strip() for d in (result.printed_departments or "").split(",") if d.strip()]
+        if department not in current_printed:
+            current_printed.append(department)
+        result.printed_departments = ",".join(current_printed)
+
+        # Check if all items across all tests are now locked
+        all_locked = all(it.is_locked for it in result.items) and len(result.items) > 0
+        if all_locked:
+            result.is_locked = True
+            result.status = "Printed"
+        else:
+            result.is_locked = False
+            result.status = "Partial"
+
+        details_msg = f"Printed and locked {department} department results ({locked_count} items) for Bill #{bill_no}."
+    else:
+        for item in result.items:
+            item.is_locked = True
+        result.is_locked = True
+        result.status = "Printed"
+        all_depts = set()
+        for item in result.items:
+            if item.lab_test and item.lab_test.department:
+                all_depts.add(item.lab_test.department.name)
+            elif item.parameter and item.parameter.department:
+                all_depts.add(item.parameter.department.name)
+        result.printed_departments = ",".join(all_depts)
+        details_msg = f"Printed and locked official test report for all departments for Bill #{bill_no}."
+
     result.printed_at = datetime.now(timezone.utc)
     result.printed_by = user_name
 
-    bill = db.query(Bill).filter(Bill.id == result.bill_id).first()
     if bill:
         bill.is_locked = True
 
@@ -289,7 +367,7 @@ def mark_result_as_printed(db: Session, result_id: int, user_name: str = "Staff"
         entity_id=result.id,
         action="PRINT",
         user_name=user_name,
-        details=f"Printed and locked official test report for Bill #{bill.bill_no if bill else result.bill_id}.",
+        details=details_msg,
         timestamp=datetime.now(timezone.utc),
     ))
 

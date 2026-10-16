@@ -28,6 +28,7 @@ class LabResultSaveRequest(BaseModel):
     status: str = Field(default="Completed", description="'Draft' or 'Completed'")
     user_name: str = Field(default="Staff", description="Technician or pathologist user")
     force_override: bool = Field(default=False, description="True if modifying an already printed/locked report")
+    department: Optional[str] = Field(default=None, description="Optional department context for save")
 
 
 class LabResultItemOut(BaseModel):
@@ -43,6 +44,7 @@ class LabResultItemOut(BaseModel):
     ref_range: str
     result_value: str
     is_abnormal: bool
+    is_locked: bool = False
     remarks: str
 
     class Config:
@@ -61,6 +63,7 @@ class LabResultOut(BaseModel):
     printed_at: Optional[datetime] = None
     printed_by: Optional[str] = None
     technician_name: Optional[str] = None
+    printed_departments: Optional[str] = ""
     received_at: Optional[datetime] = None
     notes: Optional[str] = None
     items: List[LabResultItemOut] = []

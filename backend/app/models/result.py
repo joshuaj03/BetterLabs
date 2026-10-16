@@ -44,6 +44,7 @@ class LabResult(Base):
     printed_at = Column(DateTime, nullable=True)
     printed_by = Column(String(100), nullable=True, default="")
     technician_name = Column(String(100), nullable=True, default="")
+    printed_departments = Column(String(255), nullable=True, default="")
     notes = Column(Text, nullable=True, default="")
     created_at = Column(
         DateTime,
@@ -79,6 +80,7 @@ class LabResultItem(Base):
     ref_range = Column(Text, nullable=True, default="")
     result_value = Column(String(100), nullable=False, default="")
     is_abnormal = Column(Boolean, default=False, nullable=False)
+    is_locked = Column(Boolean, default=False, nullable=False)
     remarks = Column(String(200), nullable=True, default="")
 
     result = relationship("LabResult", back_populates="items")

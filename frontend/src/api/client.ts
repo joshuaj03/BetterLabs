@@ -312,6 +312,7 @@ export interface LabResultItem {
   ref_range: string;
   result_value: string;
   is_abnormal: boolean;
+  is_locked?: boolean;
   remarks: string;
 }
 
@@ -326,6 +327,7 @@ export interface LabResult {
   printed_at?: string;
   printed_by?: string;
   technician_name?: string;
+  printed_departments?: string;
   received_at?: string;
   notes?: string;
   items: LabResultItem[];
@@ -378,9 +380,13 @@ export const saveResult = async (
   return res.data;
 };
 
-export const printResult = async (resultId: number, user_name?: string): Promise<LabResult> => {
+export const printResult = async (
+  resultId: number,
+  user_name?: string,
+  department?: string
+): Promise<LabResult> => {
   const res = await apiClient.post<LabResult>(`/results/${resultId}/print`, null, {
-    params: { user_name },
+    params: { user_name, department: department && department !== 'All' ? department : undefined },
   });
   return res.data;
 };
