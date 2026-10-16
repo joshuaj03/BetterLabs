@@ -287,3 +287,23 @@
   - Lab Tests View: [`frontend/src/components/LabTestsView.tsx`](file:///c:/Coding/LabBiz/frontend/src/components/LabTestsView.tsx)
   - Parameters View: [`frontend/src/components/ParametersView.tsx`](file:///c:/Coding/LabBiz/frontend/src/components/ParametersView.tsx)
   - Doctors View: [`frontend/src/components/DoctorsView.tsx`](file:///c:/Coding/LabBiz/frontend/src/components/DoctorsView.tsx)
+  - Backup & Security View: [`frontend/src/components/BackupView.tsx`](file:///c:/Coding/LabBiz/frontend/src/components/BackupView.tsx)
+
+---
+
+## 8. Database Backup, Retention Policy & Data Extraction
+
+### 8.1 Staff End-of-Day Backup & Change Detection
+- **Execution:** Staff clicks `"Perform End-of-Day Backup"` in [`BackupView.tsx`](file:///c:/Coding/LabBiz/frontend/src/components/BackupView.tsx) or via the header shortcut before closing down the lab.
+- **Engine:** Strictly PostgreSQL (`pg_dump` with gzip compression outputting `.sql.gz` snapshots).
+- **Smart Change-Watermark:** Checks `MAX(updated_at)` across bills, lab results, patients, parameters, and employees against the last backup timestamp.
+  - If no changes were made since the last backup: Notifies staff that backup is already up to date and system is safe to shut down.
+  - If changes exist: Generates snapshot and displays confirmation: *"Backup completed! Safe to shut down."*
+
+### 8.2 Retention Policy
+- Daily snapshots are stored in `backend/backups/daily/` and retained for **30 days**.
+- Backups older than 30 days are pruned automatically, preserving **1 permanent archival snapshot per calendar quarter** (Q1, Q2, Q3, Q4) in `backend/backups/quarterly/` to avoid disk exhaustion on the Windows 7 host PC.
+
+### 8.3 Preserved Legacy Fields
+- `Patient.blood_group`: Added to models & schemas to prevent losing blood group records from legacy `tblPatient.BloodGroup`.
+- Outsource test records (`tblLabOutsource*`): Excluded per lab operational workflow.
