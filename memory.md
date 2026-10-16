@@ -311,7 +311,9 @@
 ### 8.4 Legacy .BAC Extraction & Live Progress Tracking
 - **Direct MTF Page Parsing:** Reads 8KB SQL Server data pages directly from `.BAC` / `.bak` / `.zip` archives without requiring SQL Server installation.
 - **12 Mapped Clinical Tables:** Correctly extracts and links Patients, Doctors, Tests, Test Parameters, Antibiotic Culture Sensitivity, Bills, Bill Items, and Diagnostic Results into PostgreSQL.
-- **Real-Time Progress Tracking:** Backed by `GET /api/backups/legacy-progress` updating actual page count (`X / 80,161 pages`), master records synchronization, and clinical records insertion (`X / 10,000 bills`).
+- **Complete Archive Migration (All 160,000+ Bills):** Default `max_bills: 0` restores all 160,973 historical bills and 543,827 bill details/results discovered in the archive.
+- **Batch Commits & O(1) In-Memory Caching:** Pre-caches existing `bill_no` and `patient_name` to eliminate redundant network queries, committing every 500 bills to prevent memory pressure.
+- **Smooth Real-Time Progress Tracking:** Backed by `GET /api/backups/legacy-progress` (`async def`) and Python GIL-yielding (`time.sleep(0.001)`), enabling smooth 400ms polling from 5% to 100% displaying live page scans (`X / 80,161 pages`) and bill insertions (`X / 160,973 bills`).
 - **Clean Slate Testing:** Dedicated `"Clear Current Database"` option purges transactional and master records with zero automatic re-seeding on reboot, enabling clean testing of restorations.
 
 ---
