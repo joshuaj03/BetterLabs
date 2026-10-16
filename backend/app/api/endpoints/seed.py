@@ -44,6 +44,10 @@ SAMPLE_PARAMETERS = [
     {"parameter": "Urine Albumin", "rate": 40.0, "unit": "", "dept": "Clinical Pathology", "ref_range": "Nil"},
     {"parameter": "Urine Sugar", "rate": 40.0, "unit": "", "dept": "Clinical Pathology", "ref_range": "Nil"},
     {"parameter": "Urine Pus Cells", "rate": 40.0, "unit": "/HPF", "dept": "Clinical Pathology", "ref_range": "0 - 4 /HPF"},
+    # Hormones / Thyroid
+    {"parameter": "Total Triiodothyronine (T3)", "rate": 150.0, "unit": "ng/dL", "dept": "Biochemistry", "ref_range": "0.8 - 2.0 ng/dL"},
+    {"parameter": "Total Thyroxine (T4)", "rate": 150.0, "unit": "µg/dL", "dept": "Biochemistry", "ref_range": "5.1 - 14.1 µg/dL"},
+    {"parameter": "Thyroid Stimulating Hormone (TSH)", "rate": 150.0, "unit": "µIU/mL", "dept": "Biochemistry", "ref_range": "0.27 - 4.2 µIU/mL"},
 ]
 
 def run_seed(db: Session):
@@ -147,18 +151,22 @@ def run_seed(db: Session):
         {
             "code": "THYROID",
             "name": "Thyroid Profile (T3, T4, TSH)",
-            "dept": "Hormones & Endocrinology",
+            "dept": "Biochemistry",
             "class": "Special test",
             "hide": False,
-            "params": [],
+            "params": [
+                "Total Triiodothyronine (T3)",
+                "Total Thyroxine (T4)",
+                "Thyroid Stimulating Hormone (TSH)",
+            ],
             "amount": 450.0
         }
     ]
 
     for t in sample_tests:
         dept_id = dept_map.get(t["dept"])
-        existing = db.query(LabTest).filter(LabTest.test_code == t["code"]).first()
-        if not existing and dept_id:
+        test_obj = db.query(LabTest).filter(LabTest.test_code == t["code"]).first()
+        if not test_obj and dept_id:
             test_obj = LabTest(
                 test_code=t["code"],
                 test_name=t["name"],
@@ -170,9 +178,11 @@ def run_seed(db: Session):
             db.add(test_obj)
             db.flush()
             
+        if test_obj:
+            existing_param_ids = {l.parameter_id for l in test_obj.parameter_links}
             for idx, pname in enumerate(t["params"], start=1):
                 p_item = param_map.get(pname)
-                if p_item:
+                if p_item and p_item.id not in existing_param_ids:
                     link = LabTestParameterLink(
                         lab_test_id=test_obj.id,
                         parameter_id=p_item.id,
@@ -197,6 +207,23 @@ def run_seed(db: Session):
                 name=doc["name"],
                 department=doc["department"],
                 hospital=doc["hospital"],
+                is_active=True,
+            ))
+
+    # 5. Seed default lab technicians / employees
+    from app.models.employee import Employee
+    sample_staff = [
+        {"name": "Sunitha", "designation": "Lab Technician", "phone": "9447209405", "dob": "1990-05-12"},
+        {"name": "Anju", "designation": "Lab Technician", "phone": "9447112233", "dob": "1994-08-20"},
+    ]
+    for staff in sample_staff:
+        existing_staff = db.query(Employee).filter(Employee.name.ilike(staff["name"])).first()
+        if not existing_staff:
+            db.add(Employee(
+                name=staff["name"],
+                designation=staff["designation"],
+                phone=staff["phone"],
+                dob=staff["dob"],
                 is_active=True,
             ))
 

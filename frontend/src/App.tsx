@@ -32,6 +32,7 @@ import {
   LockOutlined,
   UnlockOutlined,
   SettingOutlined,
+  TeamOutlined,
 } from '@ant-design/icons';
 import { medicalTheme } from './theme/antdTheme';
 import { ParametersView } from './components/ParametersView';
@@ -39,6 +40,7 @@ import { LabTestsView } from './components/LabTestsView';
 import { BillingView } from './components/BillingView';
 import { ResultsView } from './components/ResultsView';
 import { DoctorsView } from './components/DoctorsView';
+import { EmployeesView } from './components/EmployeesView';
 import { SettingsView } from './components/SettingsView';
 import axios from 'axios';
 
@@ -62,6 +64,7 @@ const getMenuItems = (admin: boolean): MenuItem[] => {
     },
     { key: 'results', icon: <ExperimentOutlined />, label: 'Result Entry' },
     { key: 'doctors', icon: <UserOutlined />, label: 'Doctors Directory' },
+    { key: 'employees', icon: <TeamOutlined />, label: 'Employees & Staff' },
     {
       key: 'reports',
       icon: <BarChartOutlined />,
@@ -190,6 +193,8 @@ export const App: React.FC = () => {
         );
       case 'doctors':
         return <DoctorsView />;
+      case 'employees':
+        return <EmployeesView isAdmin={isAdmin} />;
       case 'settings':
         return <SettingsView isAdmin={isAdmin} />;
       case 'dashboard':

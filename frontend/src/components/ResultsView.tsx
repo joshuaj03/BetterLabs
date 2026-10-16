@@ -18,7 +18,6 @@ import {
   Alert,
   Spin,
   Tabs,
-  Segmented,
   Checkbox,
 } from 'antd';
 import {
@@ -35,8 +34,12 @@ import {
   SearchOutlined,
   EditOutlined,
   CheckOutlined,
+  EyeOutlined,
+  CalendarOutlined,
+  ClockCircleOutlined,
+  TeamOutlined,
 } from '@ant-design/icons';
-import type { Bill, LabResult } from '../api/client';
+import type { Bill, LabResult, Employee } from '../api/client';
 import {
   getBills,
   getResults,
@@ -45,6 +48,7 @@ import {
   saveResult,
   printResult,
   deleteResult,
+  getEmployees,
 } from '../api/client';
 
 const { Title, Text } = Typography;
@@ -68,6 +72,18 @@ interface EditableObservation {
   is_abnormal: boolean;
   remarks: string;
 }
+
+// Department Color Palette mapping for rich UI distinction
+const getDepartmentColor = (dept?: string): string => {
+  if (!dept) return '#64748b';
+  const d = dept.toLowerCase();
+  if (d.includes('bio')) return '#0284c7'; // Sky Blue
+  if (d.includes('hem')) return '#7c3aed'; // Purple
+  if (d.includes('hormone') || d.includes('endo') || d.includes('thyroid')) return '#059669'; // Emerald
+  if (d.includes('path') || d.includes('urine')) return '#d97706'; // Amber
+  if (d.includes('micro') || d.includes('ser')) return '#db2777'; // Pink/Rose
+  return '#475569';
+};
 
 export const ResultsView: React.FC<ResultsViewProps> = ({
   isAdmin,
@@ -99,6 +115,9 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
   const [loadingResult, setLoadingResult] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
+  // Staff / Employee Directory for Technician Dropdown
+  const [staffList, setStaffList] = useState<Employee[]>([]);
+
   // Locking & Amendment Override State
   const [isUnlockedForAmendment, setIsUnlockedForAmendment] = useState(false);
   const [amendModalVisible, setAmendModalVisible] = useState(false);
@@ -112,7 +131,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
   const [registryStatus, setRegistryStatus] = useState<string | undefined>(undefined);
 
   // ==========================================
-  // Print Preview Modal State
+  // Print & Preview Modal State
   // ==========================================
   const [printModalVisible, setPrintModalVisible] = useState(false);
   const [printDepartment, setPrintDepartment] = useState<string>('All');
@@ -138,6 +157,24 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
     );
   };
 
+  // Load Staff Directory
+  const loadStaff = async () => {
+    try {
+      const res = await getEmployees({ active_only: true });
+      setStaffList(res);
+    } catch {
+      // Graceful fallback to default technicians
+      setStaffList([
+        { id: 1, name: 'Sunitha', designation: 'Lab Technician', is_active: true },
+        { id: 2, name: 'Anju', designation: 'Lab Technician', is_active: true },
+      ]);
+    }
+  };
+
+  useEffect(() => {
+    loadStaff();
+  }, []);
+
   // ==========================================
   // Load Bills for Result Entry Dropdown
   // ==========================================
@@ -148,9 +185,9 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
         // Fetch only bills with unentered or pending/draft results
         const res = await getPendingResultBills({ limit: 100 });
         setBills(res);
-        // If no bill is selected, select the first pending bill
-        if (!selectedBillId && res.length > 0) {
-          setSelectedBillId(res[0].id);
+        // If current selected bill is no longer pending, automatically pick the next pending bill
+        if (!selectedBillId || !res.some((b) => b.id === selectedBillId)) {
+          setSelectedBillId(res.length > 0 ? res[0].id : undefined);
         }
       } else {
         // Fetch all non-cancelled bills
@@ -217,6 +254,9 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
   useEffect(() => {
     if (selectedBillId) {
       loadResultForBill(selectedBillId);
+    } else {
+      setCurrentResult(null);
+      setObservations([]);
     }
   }, [selectedBillId]);
 
@@ -303,7 +343,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
       : observations.filter((o) => (o.department_name || 'General') === selectedDept);
 
   // ==========================================
-  // Save Observations (Draft or Completed)
+  // Save Observations (Draft vs Completed)
   // ==========================================
   const handleSaveResult = async (status: 'Draft' | 'Completed') => {
     if (!selectedBillId) return;
@@ -329,13 +369,17 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
       const updated = await saveResult(selectedBillId, payload);
       setCurrentResult(updated);
       setIsUnlockedForAmendment(false);
-      message.success(
-        `Results saved successfully as ${status}${
-          selectedDept !== 'All' ? ` for ${selectedDept}` : ''
-        }!`
-      );
-      // Refresh bills list in background
-      loadBillsList();
+
+      if (status === 'Completed') {
+        message.success(
+          `Results completed successfully! Bill #${selectedBill?.bill_no} moved to Registry.`
+        );
+        // Refresh queue: removes completed bill and selects next pending bill
+        await loadBillsList();
+      } else {
+        message.success(`Draft results saved without locking. Bill remains in queue.`);
+        await loadBillsList();
+      }
     } catch (err: any) {
       message.error(err.response?.data?.detail || 'Failed to save diagnostic results');
     } finally {
@@ -344,7 +388,16 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
   };
 
   // ==========================================
+  // Preview Report (Without saving / locking)
+  // ==========================================
+  const handlePreviewReport = () => {
+    setPrintDepartment(selectedDept);
+    setPrintModalVisible(true);
+  };
+
+  // ==========================================
   // Trigger Print / Lock
+  // Even if locked, printing is ALWAYS permitted!
   // ==========================================
   const handlePrintReport = async (deptToPrint?: string) => {
     if (!currentResult || !selectedBillId) return;
@@ -352,7 +405,14 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
     const dept = deptToPrint || selectedDept;
     setPrintDepartment(dept);
 
-    // Auto-save any entered values first
+    // If already locked, do NOT attempt re-saving; simply open print preview directly!
+    if (currentResult.is_locked && !isUnlockedForAmendment) {
+      setPrintModalVisible(true);
+      message.info('Opening official report print preview for locked record.');
+      return;
+    }
+
+    // Auto-save any entered values first and lock upon print
     try {
       setIsSaving(true);
       await saveResult(selectedBillId, {
@@ -381,8 +441,11 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
       message.success(
         `Report for ${
           dept === 'All' ? 'all departments' : dept
-        } generated and marked as printed!`
+        } generated and locked against accidental edits.`
       );
+
+      // Refresh pending queue
+      await loadBillsList();
     } catch (err: any) {
       message.error(err.response?.data?.detail || 'Error finalizing print report');
     } finally {
@@ -451,14 +514,6 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
 
   const selectedBill = bills.find((b) => b.id === selectedBillId);
 
-  // Common Technician suggestions
-  const technicianSuggestions = [
-    { value: 'Sunitha', label: 'Sunitha' },
-    { value: 'Anju', label: 'Anju' },
-    { value: 'Reshma', label: 'Reshma' },
-    { value: 'Staff', label: 'Staff' },
-  ];
-
   // ==========================================
   // Result Entry Table Columns
   // Requirement 4: Name of test, Result, Referance range, Unit
@@ -468,9 +523,9 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
     {
       title: 'Sl',
       key: 'sl',
-      width: 50,
+      width: 45,
       render: (_: any, __: any, idx: number) => (
-        <Text type="secondary" style={{ fontSize: 12 }}>
+        <Text strong style={{ fontSize: 12, color: '#64748b' }}>
           {idx + 1}
         </Text>
       ),
@@ -478,30 +533,43 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
     {
       title: 'Name of Test',
       key: 'parameter',
-      render: (_: any, record: EditableObservation) => (
-        <div>
-          <Text strong style={{ fontSize: 14, color: '#1e293b' }}>
-            {record.parameter_name}
-          </Text>
-          <div style={{ display: 'flex', gap: 6, marginTop: 2, flexWrap: 'wrap' }}>
-            {record.test_name && (
-              <span style={{ fontSize: 11, color: '#64748b' }}>
-                Panel: {record.test_name}
-              </span>
-            )}
-            {selectedDept === 'All' && record.department_name && (
-              <Tag color="cyan" style={{ fontSize: 10, padding: '0 4px', lineHeight: '16px' }}>
-                {record.department_name}
-              </Tag>
+      render: (_: any, record: EditableObservation) => {
+        const deptColor = getDepartmentColor(record.department_name);
+        return (
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Text strong style={{ fontSize: 14, color: '#0f172a' }}>
+                {record.parameter_name}
+              </Text>
+              {record.department_name && (
+                <Tag
+                  style={{
+                    color: deptColor,
+                    borderColor: `${deptColor}40`,
+                    background: `${deptColor}10`,
+                    fontSize: 10,
+                    fontWeight: 700,
+                    padding: '0 6px',
+                    borderRadius: 4,
+                  }}
+                >
+                  {record.department_name}
+                </Tag>
+              )}
+            </div>
+            {record.test_name && record.test_name !== record.parameter_name && (
+              <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
+                Panel: <span style={{ fontWeight: 500 }}>{record.test_name}</span>
+              </div>
             )}
           </div>
-        </div>
-      ),
+        );
+      },
     },
     {
       title: 'Result *',
       key: 'result_value',
-      width: 280,
+      width: 290,
       render: (_: any, record: EditableObservation) => (
         <Space.Compact style={{ width: '100%' }}>
           <Input
@@ -556,6 +624,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
             color: '#334155',
             borderRadius: 6,
             background: '#ffffff',
+            borderColor: '#e2e8f0',
           }}
           title="Editable for this instance without affecting master parameter"
         />
@@ -578,6 +647,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
             color: '#475569',
             borderRadius: 6,
             background: '#ffffff',
+            borderColor: '#e2e8f0',
           }}
           title="Editable for this instance without affecting master parameter"
         />
@@ -594,7 +664,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
           value={record.remarks}
           disabled={isLocked}
           onChange={(e) => handleRemarksChange(record.parameter_id, e.target.value)}
-          style={{ borderRadius: 6 }}
+          style={{ borderRadius: 6, borderColor: '#e2e8f0' }}
         />
       ),
     },
@@ -647,7 +717,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
         return (
           <Space wrap size={[4, 4]}>
             {testNames.map((t, i) => (
-              <Tag key={i} color="blue" style={{ fontSize: 11 }}>
+              <Tag key={i} color="blue" style={{ fontSize: 11, borderRadius: 4 }}>
                 {t}
               </Tag>
             ))}
@@ -662,20 +732,20 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
       render: (_: any, record: LabResult) => {
         if (record.is_locked) {
           return (
-            <Tag icon={<LockOutlined />} color="purple" style={{ borderRadius: 12 }}>
+            <Tag icon={<LockOutlined />} color="purple" style={{ borderRadius: 12, fontWeight: 600 }}>
               Printed & Locked
             </Tag>
           );
         }
         if (record.status === 'Completed') {
           return (
-            <Tag icon={<CheckCircleOutlined />} color="blue" style={{ borderRadius: 12 }}>
+            <Tag icon={<CheckCircleOutlined />} color="green" style={{ borderRadius: 12, fontWeight: 600 }}>
               Completed
             </Tag>
           );
         }
         return (
-          <Tag icon={<ExperimentOutlined />} color="gold" style={{ borderRadius: 12 }}>
+          <Tag icon={<ExperimentOutlined />} color="gold" style={{ borderRadius: 12, fontWeight: 600 }}>
             Draft (Pending)
           </Tag>
         );
@@ -686,7 +756,11 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
       dataIndex: 'technician_name',
       key: 'technician_name',
       width: 130,
-      render: (tech: string) => <Text style={{ fontSize: 12 }}>{tech || '-'}</Text>,
+      render: (tech: string) => (
+        <Text style={{ fontSize: 12, fontWeight: tech ? 600 : 400, color: '#334155' }}>
+          {tech || '-'}
+        </Text>
+      ),
     },
     {
       title: 'Report Date / Time',
@@ -741,54 +815,63 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
 
   return (
     <div style={{ maxWidth: 1400, margin: '0 auto' }}>
-      {/* Top Header Card & Main Tabs */}
+      {/* ======================================================== */}
+      {/* 1. Top Header Card with Rich Clinical Styling            */}
+      {/* ======================================================== */}
       <Card
         bordered={false}
         style={{
           marginBottom: 16,
-          boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.05)',
-          background: '#ffffff',
+          boxShadow: '0 2px 8px 0 rgba(0, 0, 0, 0.06)',
+          background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
+          borderRadius: 10,
         }}
       >
         <Row gutter={[16, 16]} align="middle" justify="space-between">
-          <Col xs={24} md={10}>
+          <Col xs={24} md={12}>
             <Space align="center" size="middle">
               <div
                 style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: 10,
+                  width: 48,
+                  height: 48,
+                  borderRadius: 12,
                   background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   color: '#fff',
-                  fontSize: 22,
+                  fontSize: 24,
+                  boxShadow: '0 4px 6px -1px rgba(2, 132, 199, 0.4)',
                 }}
               >
                 <ExperimentOutlined />
               </div>
               <div>
-                <Title level={4} style={{ margin: 0, color: '#0f172a' }}>
-                  Laboratory Result Management & Reporting
+                <Title level={4} style={{ margin: 0, color: '#ffffff', letterSpacing: 0.5 }}>
+                  Diagnostic Result Entry & Laboratory Reports
                 </Title>
-                <Text type="secondary" style={{ fontSize: 13 }}>
-                  Enter observations, department-scoped validation, and official TDC lab reports
+                <Text style={{ fontSize: 13, color: '#94a3b8' }}>
+                  Enter observations, department validation, and generate official TDC lab reports
                 </Text>
               </div>
             </Space>
           </Col>
 
           {/* Quick Tab Switcher Button & New Bill shortcut */}
-          <Col xs={24} md={14} style={{ textAlign: 'right' }}>
+          <Col xs={24} md={12} style={{ textAlign: 'right' }}>
             <Space wrap>
               {activeTab === 'entry' ? (
                 <Button
-                  type="default"
+                  type="primary"
                   icon={<FileTextOutlined />}
                   size="large"
                   onClick={() => setActiveTab('registry')}
-                  style={{ fontWeight: 600 }}
+                  style={{
+                    background: '#7c3aed',
+                    borderColor: '#7c3aed',
+                    fontWeight: 600,
+                    boxShadow: '0 2px 4px rgba(124, 58, 237, 0.3)',
+                  }}
                 >
                   Results Registry & Manage
                 </Button>
@@ -798,7 +881,12 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                   icon={<ExperimentOutlined />}
                   size="large"
                   onClick={() => setActiveTab('entry')}
-                  style={{ background: '#0284c7', fontWeight: 600 }}
+                  style={{
+                    background: '#0284c7',
+                    borderColor: '#0284c7',
+                    fontWeight: 600,
+                    boxShadow: '0 2px 4px rgba(2, 132, 199, 0.3)',
+                  }}
                 >
                   + Result Entry
                 </Button>
@@ -809,7 +897,12 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                   type="default"
                   size="large"
                   onClick={onNavigateToBilling}
-                  style={{ fontWeight: 600 }}
+                  style={{
+                    fontWeight: 600,
+                    background: '#334155',
+                    borderColor: '#475569',
+                    color: '#ffffff',
+                  }}
                 >
                   + New Bill (F5)
                 </Button>
@@ -817,62 +910,62 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
             </Space>
           </Col>
         </Row>
-
-        <Divider style={{ margin: '16px 0 8px' }} />
-
-        {/* Tabs Bar */}
-        <Tabs
-          activeKey={activeTab}
-          onChange={(k) => setActiveTab(k as 'entry' | 'registry')}
-          items={[
-            {
-              key: 'entry',
-              label: (
-                <Space>
-                  <ExperimentOutlined />
-                  <span>Result Entry Queue</span>
-                  {bills.length > 0 && (
-                    <Badge count={bills.length} style={{ backgroundColor: '#0284c7' }} />
-                  )}
-                </Space>
-              ),
-            },
-            {
-              key: 'registry',
-              label: (
-                <Space>
-                  <FileTextOutlined />
-                  <span>Results Registry & Manage</span>
-                  {registryResults.length > 0 && (
-                    <Badge count={registryResults.length} style={{ backgroundColor: '#7c3aed' }} />
-                  )}
-                </Space>
-              ),
-            },
-          ]}
-        />
       </Card>
+
+      {/* Tabs Bar */}
+      <Tabs
+        activeKey={activeTab}
+        onChange={(k) => setActiveTab(k as 'entry' | 'registry')}
+        style={{ marginBottom: 12 }}
+        items={[
+          {
+            key: 'entry',
+            label: (
+              <Space>
+                <ExperimentOutlined />
+                <span style={{ fontWeight: 600 }}>Result Entry Queue</span>
+                {bills.length > 0 && (
+                  <Badge count={bills.length} style={{ backgroundColor: '#0284c7' }} />
+                )}
+              </Space>
+            ),
+          },
+          {
+            key: 'registry',
+            label: (
+              <Space>
+                <FileTextOutlined />
+                <span style={{ fontWeight: 600 }}>Results Registry & Manage</span>
+                {registryResults.length > 0 && (
+                  <Badge count={registryResults.length} style={{ backgroundColor: '#7c3aed' }} />
+                )}
+              </Space>
+            ),
+          },
+        ]}
+      />
 
       {/* ======================================================== */}
       {/* TAB 1: RESULT ENTRY                                     */}
       {/* ======================================================== */}
       {activeTab === 'entry' && (
         <>
-          {/* Bill Selector Bar */}
+          {/* Bill Selector Bar with Visual Separation */}
           <Card
             bordered={false}
             style={{
               marginBottom: 16,
               background: '#f8fafc',
-              border: '1px solid #e2e8f0',
+              border: '1px solid #cbd5e1',
               borderRadius: 8,
+              boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.04)',
             }}
           >
             <Row gutter={[16, 12]} align="middle" justify="space-between">
               <Col xs={24} md={16}>
                 <Space wrap align="center" style={{ width: '100%' }}>
-                  <Text strong style={{ color: '#334155', fontSize: 13 }}>
-                    Select Patient Bill:
+                  <Text strong style={{ color: '#0f172a', fontSize: 13 }}>
+                    Patient Bill Queue:
                   </Text>
                   <Select
                     showSearch
@@ -882,7 +975,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                     onChange={(val) => setSelectedBillId(val)}
                     filterOption={false}
                     onSearch={(v) => setBillSearch(v)}
-                    style={{ minWidth: 360 }}
+                    style={{ minWidth: 380 }}
                     size="middle"
                     options={filteredBills.map((b) => ({
                       value: b.id,
@@ -898,7 +991,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                     onChange={(e) => setPendingOnly(e.target.checked)}
                     style={{ fontWeight: 600, color: '#0369a1' }}
                   >
-                    Pending / Unentered Results Only
+                    Pending / Unentered Only
                   </Checkbox>
 
                   <Button
@@ -915,8 +1008,16 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
 
               <Col xs={24} md={8} style={{ textAlign: 'right' }}>
                 {selectedBill && (
-                  <Tag color="blue" style={{ fontSize: 13, padding: '4px 10px', borderRadius: 6 }}>
-                    Bill #{selectedBill.bill_no} Loaded
+                  <Tag
+                    color="blue"
+                    style={{
+                      fontSize: 13,
+                      padding: '4px 10px',
+                      borderRadius: 6,
+                      fontWeight: 600,
+                    }}
+                  >
+                    Selected: #{selectedBill.bill_no}
                   </Tag>
                 )}
               </Col>
@@ -935,82 +1036,87 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
             <Card style={{ textAlign: 'center', padding: '60px 0' }} bordered={false}>
               <ExperimentOutlined style={{ fontSize: 48, color: '#94a3b8', marginBottom: 16 }} />
               <Title level={4} style={{ color: '#475569' }}>
-                No Laboratory Bill Selected
+                No Pending Laboratory Bill Selected
               </Title>
               <Text type="secondary">
-                Select a pending patient bill from the queue above, or view all completed records in the Results Registry.
+                Select an active patient bill from the queue above, or view completed reports in the Results Registry.
               </Text>
             </Card>
           ) : (
             <>
               {/* ======================================================== */}
-              {/* Patient Banner (Requirement 6: Reg No, Received, Report) */}
+              {/* Patient Banner with Sky Blue Medical Card Accents       */}
+              {/* Requirement 6: Reg No, Received Time, Report Time        */}
               {/* ======================================================== */}
               <Card
                 bordered={false}
                 style={{
                   marginBottom: 16,
-                  background: '#f8fafc',
-                  border: '1px solid #cbd5e1',
+                  background: 'linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%)',
+                  border: '1px solid #7dd3fc',
+                  borderTop: '3px solid #0284c7',
                   borderRadius: 8,
+                  boxShadow: '0 2px 4px rgba(2, 132, 199, 0.08)',
                 }}
               >
                 <Row gutter={[16, 12]} align="middle">
                   <Col xs={24} sm={12} md={6}>
-                    <div style={{ fontSize: 11, color: '#64748b', textTransform: 'uppercase', fontWeight: 600 }}>
-                      Patient Name
+                    <div style={{ fontSize: 11, color: '#0369a1', textTransform: 'uppercase', fontWeight: 700 }}>
+                      Patient Demographics
                     </div>
-                    <div style={{ fontSize: 18, fontWeight: 700, color: '#0f172a' }}>
+                    <div style={{ fontSize: 18, fontWeight: 800, color: '#0f172a' }}>
                       {selectedBill.patient?.name || 'Walk-in'}
                     </div>
-                    <div style={{ fontSize: 13, color: '#475569' }}>
+                    <div style={{ fontSize: 13, color: '#334155' }}>
                       Age: <Text strong>{selectedBill.patient?.age_display}</Text> • Gender:{' '}
                       <Text strong>{selectedBill.patient?.gender}</Text>
                     </div>
                   </Col>
 
                   <Col xs={12} sm={6} md={4}>
-                    <div style={{ fontSize: 11, color: '#64748b', textTransform: 'uppercase', fontWeight: 600 }}>
+                    <div style={{ fontSize: 11, color: '#0369a1', textTransform: 'uppercase', fontWeight: 700 }}>
                       Registration No
                     </div>
-                    <div style={{ fontSize: 18, fontWeight: 700, color: '#0284c7', fontFamily: 'monospace' }}>
+                    <div style={{ fontSize: 18, fontWeight: 800, color: '#0284c7', fontFamily: 'monospace' }}>
                       #{selectedBill.bill_no}
                     </div>
-                    <div style={{ fontSize: 12, color: '#64748b' }}>
+                    <div style={{ fontSize: 12, color: '#475569' }}>
                       Doctor: <Text strong>{selectedBill.doctor_name || 'SELF'}</Text>
                     </div>
                   </Col>
 
                   {/* Requirement 6: Received Time and Date */}
                   <Col xs={12} sm={6} md={5}>
-                    <div style={{ fontSize: 11, color: '#64748b', textTransform: 'uppercase', fontWeight: 600 }}>
+                    <div style={{ fontSize: 11, color: '#0369a1', textTransform: 'uppercase', fontWeight: 700 }}>
                       Received Time (Sample)
                     </div>
                     <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a' }}>
+                      <CalendarOutlined style={{ marginRight: 6, color: '#0284c7' }} />
                       {formatDateTime(selectedBill.created_at)}
                     </div>
                     <div style={{ fontSize: 11, color: '#64748b' }}>
-                      Bill Time / Sample Receipt
+                      Sample Receipt Timestamp
                     </div>
                   </Col>
 
                   {/* Requirement 6: Report Time and Date */}
                   <Col xs={12} sm={6} md={5}>
-                    <div style={{ fontSize: 11, color: '#64748b', textTransform: 'uppercase', fontWeight: 600 }}>
+                    <div style={{ fontSize: 11, color: '#0369a1', textTransform: 'uppercase', fontWeight: 700 }}>
                       Report Time
                     </div>
                     <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a' }}>
+                      <ClockCircleOutlined style={{ marginRight: 6, color: '#0284c7' }} />
                       {formatDateTime(
                         currentResult?.updated_at || currentResult?.created_at || new Date()
                       )}
                     </div>
                     <div style={{ fontSize: 11, color: '#64748b' }}>
-                      Result Stamped / Saved Time
+                      Result Entry / Save Time
                     </div>
                   </Col>
 
                   <Col xs={12} sm={6} md={4} style={{ textAlign: 'right' }}>
-                    <div style={{ fontSize: 11, color: '#64748b', textTransform: 'uppercase', fontWeight: 600, marginBottom: 4 }}>
+                    <div style={{ fontSize: 11, color: '#0369a1', textTransform: 'uppercase', fontWeight: 700, marginBottom: 4 }}>
                       Report Status
                     </div>
                     <div>
@@ -1018,15 +1124,15 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                         <Tag
                           icon={<LockOutlined />}
                           color="purple"
-                          style={{ padding: '4px 10px', fontSize: 12, borderRadius: 12 }}
+                          style={{ padding: '4px 12px', fontSize: 12, borderRadius: 12, fontWeight: 700 }}
                         >
                           Printed & Locked
                         </Tag>
                       ) : currentResult?.status === 'Completed' ? (
                         <Tag
                           icon={<CheckCircleOutlined />}
-                          color="blue"
-                          style={{ padding: '4px 10px', fontSize: 12, borderRadius: 12 }}
+                          color="green"
+                          style={{ padding: '4px 12px', fontSize: 12, borderRadius: 12, fontWeight: 700 }}
                         >
                           Completed
                         </Tag>
@@ -1034,7 +1140,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                         <Tag
                           icon={<ExperimentOutlined />}
                           color="gold"
-                          style={{ padding: '4px 10px', fontSize: 12, borderRadius: 12 }}
+                          style={{ padding: '4px 12px', fontSize: 12, borderRadius: 12, fontWeight: 700 }}
                         >
                           Draft (Pending)
                         </Tag>
@@ -1043,31 +1149,31 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                   </Col>
                 </Row>
 
-                {/* Locked Warning Banner */}
+                {/* Locked Banner Notification */}
                 {currentResult?.is_locked && !isUnlockedForAmendment && (
                   <Alert
-                    style={{ marginTop: 12 }}
+                    style={{ marginTop: 12, background: '#faf5ff', borderColor: '#d8b4fe' }}
                     type="info"
                     showIcon
-                    icon={<LockOutlined />}
-                    message="Report is Locked Against Accidental Edits"
+                    icon={<LockOutlined style={{ color: '#7c3aed' }} />}
+                    message={<strong style={{ color: '#6b21a8' }}>Report is Locked Against Accidental Edits</strong>}
                     description={
                       <Space
                         orientation="horizontal"
                         align="center"
                         style={{ width: '100%', justifyContent: 'space-between' }}
                       >
-                        <span>
+                        <span style={{ color: '#4c1d95', fontSize: 12 }}>
                           This report was printed on{' '}
                           <strong>{formatDateTime(currentResult.printed_at)}</strong> by{' '}
-                          <strong>{currentResult.printed_by || 'Staff'}</strong>. Modifications require an explicit amendment override.
+                          <strong>{currentResult.printed_by || 'Staff'}</strong>. You can still print anytime, or unlock to amend.
                         </span>
                         <Button
                           size="small"
                           type="primary"
                           icon={<UnlockOutlined />}
                           onClick={() => setAmendModalVisible(true)}
-                          style={{ background: '#7c3aed', borderColor: '#7c3aed' }}
+                          style={{ background: '#7c3aed', borderColor: '#7c3aed', fontWeight: 600 }}
                         >
                           Unlock for Amendment
                         </Button>
@@ -1088,7 +1194,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
               </Card>
 
               {/* ======================================================== */}
-              {/* Department Scoped Selector (Requirement 3)              */}
+              {/* Department Scoped Selector & Actions Bar (Requirement 3) */}
               {/* ======================================================== */}
               <Card
                 bordered={false}
@@ -1096,70 +1202,130 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                   marginBottom: 16,
                   boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.05)',
                   background: '#ffffff',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: 8,
                 }}
               >
                 <Row gutter={[16, 12]} align="middle" justify="space-between">
-                  <Col xs={24} md={14}>
-                    <Space align="center" wrap>
-                      <Text strong style={{ color: '#1e293b', fontSize: 13 }}>
-                        Filter by Department:
+                  {/* Department Buttons with Rich Color Chips */}
+                  <Col xs={24} md={13}>
+                    <Space align="center" wrap size="small">
+                      <Text strong style={{ color: '#1e293b', fontSize: 13, marginRight: 4 }}>
+                        Department:
                       </Text>
-                      <Segmented
-                        size="middle"
-                        value={selectedDept}
-                        onChange={(val) => setSelectedDept(val as string)}
-                        options={[
-                          { label: `All Departments (${observations.length})`, value: 'All' },
-                          ...departments.map((d) => ({
-                            label: `${d} (${
-                              observations.filter((o) => (o.department_name || 'General') === d)
-                                .length
-                            })`,
-                            value: d,
-                          })),
-                        ]}
-                      />
+                      <Button
+                        type={selectedDept === 'All' ? 'primary' : 'default'}
+                        onClick={() => setSelectedDept('All')}
+                        style={{
+                          borderRadius: 6,
+                          fontWeight: 600,
+                          background: selectedDept === 'All' ? '#0f172a' : '#ffffff',
+                          borderColor: selectedDept === 'All' ? '#0f172a' : '#cbd5e1',
+                        }}
+                      >
+                        All Departments ({observations.length})
+                      </Button>
+
+                      {departments.map((dept) => {
+                        const count = observations.filter(
+                          (o) => (o.department_name || 'General') === dept
+                        ).length;
+                        const isSelected = selectedDept === dept;
+                        const color = getDepartmentColor(dept);
+                        return (
+                          <Button
+                            key={dept}
+                            type={isSelected ? 'primary' : 'default'}
+                            onClick={() => setSelectedDept(dept)}
+                            style={{
+                              borderRadius: 6,
+                              fontWeight: 600,
+                              background: isSelected ? color : '#ffffff',
+                              borderColor: isSelected ? color : '#cbd5e1',
+                              color: isSelected ? '#ffffff' : color,
+                            }}
+                          >
+                            {dept} ({count})
+                          </Button>
+                        );
+                      })}
                     </Space>
                   </Col>
 
-                  <Col xs={24} md={10} style={{ textAlign: 'right' }}>
-                    <Space wrap>
+                  {/* Actions Command Bar with Distinct Visual Colors */}
+                  <Col xs={24} md={11} style={{ textAlign: 'right' }}>
+                    <Space wrap size="small">
                       {/* Save Draft */}
-                      <Button
-                        icon={<SaveOutlined />}
-                        loading={isSaving}
-                        disabled={isLocked}
-                        onClick={() => handleSaveResult('Draft')}
-                      >
-                        Save Draft
-                      </Button>
+                      <Tooltip title="Save observations without locking. Keeps bill in pending queue.">
+                        <Button
+                          icon={<SaveOutlined />}
+                          loading={isSaving}
+                          disabled={isLocked}
+                          onClick={() => handleSaveResult('Draft')}
+                          style={{
+                            background: '#fffbeb',
+                            borderColor: '#f59e0b',
+                            color: '#b45309',
+                            fontWeight: 600,
+                          }}
+                        >
+                          Save Draft
+                        </Button>
+                      </Tooltip>
 
-                      {/* Save Completed */}
-                      <Button
-                        type="default"
-                        icon={<CheckOutlined />}
-                        loading={isSaving}
-                        disabled={isLocked}
-                        onClick={() => handleSaveResult('Completed')}
-                        style={{ fontWeight: 600 }}
-                      >
-                        Save {selectedDept !== 'All' ? selectedDept : 'All'}
-                      </Button>
+                      {/* Save (Completed) */}
+                      <Tooltip title="Complete results and remove from pending bills queue.">
+                        <Button
+                          type="primary"
+                          icon={<CheckOutlined />}
+                          loading={isSaving}
+                          disabled={isLocked}
+                          onClick={() => handleSaveResult('Completed')}
+                          style={{
+                            background: '#059669',
+                            borderColor: '#059669',
+                            fontWeight: 600,
+                            boxShadow: '0 2px 4px rgba(5, 150, 105, 0.25)',
+                          }}
+                        >
+                          Save (Completed)
+                        </Button>
+                      </Tooltip>
 
-                      {/* Print Report */}
-                      <Button
-                        type="primary"
-                        icon={<PrinterOutlined />}
-                        loading={isSaving}
-                        onClick={() => handlePrintReport(selectedDept)}
-                        style={{
-                          background: '#0284c7',
-                          fontWeight: 600,
-                          boxShadow: '0 2px 4px rgba(2, 132, 199, 0.3)',
-                        }}
-                      >
-                        Print {selectedDept !== 'All' ? selectedDept : 'Report'}
-                      </Button>
+                      {/* Preview Report */}
+                      <Tooltip title="Preview official report without saving or locking.">
+                        <Button
+                          type="default"
+                          icon={<EyeOutlined />}
+                          onClick={handlePreviewReport}
+                          style={{
+                            background: '#f0f9ff',
+                            borderColor: '#0284c7',
+                            color: '#0284c7',
+                            fontWeight: 600,
+                          }}
+                        >
+                          Preview
+                        </Button>
+                      </Tooltip>
+
+                      {/* Print Report (Always available anytime!) */}
+                      <Tooltip title="Print official report and lock against unauthorized edits.">
+                        <Button
+                          type="primary"
+                          icon={<PrinterOutlined />}
+                          loading={isSaving}
+                          onClick={() => handlePrintReport(selectedDept)}
+                          style={{
+                            background: '#4f46e5',
+                            borderColor: '#4f46e5',
+                            fontWeight: 600,
+                            boxShadow: '0 2px 4px rgba(79, 70, 229, 0.3)',
+                          }}
+                        >
+                          Print {selectedDept !== 'All' ? selectedDept : 'Report'}
+                        </Button>
+                      </Tooltip>
 
                       {/* Delete Report (Admin Only) */}
                       {isAdmin && currentResult && (
@@ -1187,18 +1353,23 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                 title={
                   <Space>
                     <ExperimentOutlined style={{ color: '#0284c7' }} />
-                    <span>
+                    <span style={{ fontWeight: 700, color: '#0f172a' }}>
                       {selectedDept === 'All'
-                        ? 'Test Parameters & Observations'
-                        : `${selectedDept} Parameters`}
+                        ? 'Diagnostic Test Parameters & Observations'
+                        : `${selectedDept} Department Parameters`}
                     </span>
                     <Badge
                       count={displayedObservations.length}
-                      style={{ backgroundColor: '#0284c7' }}
+                      style={{ backgroundColor: getDepartmentColor(selectedDept) }}
                     />
                   </Space>
                 }
-                style={{ marginBottom: 16, boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.05)' }}
+                style={{
+                  marginBottom: 16,
+                  boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.05)',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: 8,
+                }}
               >
                 <Table
                   rowKey="parameter_id"
@@ -1206,49 +1377,66 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                   columns={entryColumns}
                   pagination={false}
                   size="middle"
+                  className="betterlab-table-bordered"
                   locale={{ emptyText: 'No parameters found for the selected department.' }}
                 />
 
                 {/* Technician & Pathologist Remarks (Requirements 6, 7) */}
                 <Divider style={{ margin: '20px 0 16px' }} />
-                <Row gutter={[24, 16]}>
-                  {/* Requirement 7: Technician Selection */}
-                  <Col xs={24} md={8}>
-                    <Text strong style={{ fontSize: 13, color: '#334155' }}>
-                      Technician / Staff Name:
-                    </Text>
-                    <div style={{ marginTop: 6 }}>
-                      <Select
-                        allowClear
-                        showSearch
-                        disabled={isLocked}
-                        style={{ width: '100%' }}
-                        placeholder="Choose or enter technician name (optional)"
-                        value={technicianName || undefined}
-                        onChange={(val) => setTechnicianName(val || '')}
-                        options={technicianSuggestions}
-                      />
-                      <Text type="secondary" style={{ fontSize: 11 }}>
-                        Default is blank. Printed above the technician signature line.
-                      </Text>
-                    </div>
-                  </Col>
+                <Card
+                  bordered={false}
+                  style={{
+                    background: '#f8fafc',
+                    border: '1px solid #e2e8f0',
+                    borderLeft: '4px solid #6366f1',
+                    borderRadius: 6,
+                  }}
+                >
+                  <Row gutter={[24, 16]}>
+                    {/* Requirement 7: Technician Selection from Staff Directory */}
+                    <Col xs={24} md={8}>
+                      <Space align="center" style={{ marginBottom: 6 }}>
+                        <TeamOutlined style={{ color: '#6366f1' }} />
+                        <Text strong style={{ fontSize: 13, color: '#334155' }}>
+                          Technician / Staff Name:
+                        </Text>
+                      </Space>
+                      <div>
+                        <Select
+                          allowClear
+                          showSearch
+                          disabled={isLocked}
+                          style={{ width: '100%' }}
+                          placeholder="Select technician from staff directory..."
+                          value={technicianName || undefined}
+                          onChange={(val) => setTechnicianName(val || '')}
+                          options={staffList.map((e) => ({
+                            value: e.name,
+                            label: `${e.name} (${e.designation})`,
+                          }))}
+                        />
+                        <Text type="secondary" style={{ fontSize: 11, display: 'block', marginTop: 4 }}>
+                          Managed in Staff & Employee directory. Printed above signature line.
+                        </Text>
+                      </div>
+                    </Col>
 
-                  {/* Notes / Clinical Remarks */}
-                  <Col xs={24} md={16}>
-                    <Text strong style={{ fontSize: 13, color: '#334155' }}>
-                      Technician / Pathologist Notes & Remarks:
-                    </Text>
-                    <TextArea
-                      rows={2}
-                      disabled={isLocked}
-                      placeholder="e.g. Specimen fasting, slightly hemolyzed, clinical correlation suggested..."
-                      value={notes}
-                      onChange={(e) => setNotes(e.target.value)}
-                      style={{ marginTop: 6 }}
-                    />
-                  </Col>
-                </Row>
+                    {/* Notes / Clinical Remarks */}
+                    <Col xs={24} md={16}>
+                      <Text strong style={{ fontSize: 13, color: '#334155' }}>
+                        Technician / Pathologist Notes & Remarks:
+                      </Text>
+                      <TextArea
+                        rows={2}
+                        disabled={isLocked}
+                        placeholder="e.g. Specimen fasting, slightly hemolyzed, clinical correlation suggested..."
+                        value={notes}
+                        onChange={(e) => setNotes(e.target.value)}
+                        style={{ marginTop: 6, borderRadius: 6 }}
+                      />
+                    </Col>
+                  </Row>
+                </Card>
               </Card>
             </>
           )}
@@ -1260,7 +1448,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
       {/* ======================================================== */}
       {activeTab === 'registry' && (
         <div>
-          <Card bordered={false} style={{ marginBottom: 16 }}>
+          <Card bordered={false} style={{ marginBottom: 16, border: '1px solid #e2e8f0', borderRadius: 8 }}>
             <Row gutter={[16, 16]} justify="space-between" align="middle">
               <Col xs={24} md={14}>
                 <Space wrap>
@@ -1301,7 +1489,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
             </Row>
           </Card>
 
-          <Card bordered={false}>
+          <Card bordered={false} style={{ border: '1px solid #e2e8f0', borderRadius: 8 }}>
             <Table
               rowKey="id"
               dataSource={registryResults}
@@ -1309,6 +1497,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
               loading={registryLoading}
               pagination={{ pageSize: 12, showSizeChanger: true }}
               size="middle"
+              className="betterlab-table-bordered"
             />
           </Card>
         </div>
@@ -1506,10 +1695,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
             LABORATORY TEST REPORT
           </div>
 
-          {/* ======================================================== */}
-          {/* Patient Details Banner (Requirement 6)                   */}
-          {/* Registration No, Received Time & Date, Report Time & Date */}
-          {/* ======================================================== */}
+          {/* Patient Details Banner matching image format */}
           <div
             style={{
               border: '1px solid #cbd5e1',
@@ -1547,7 +1733,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
             </Row>
           </div>
 
-          {/* Department Header (Requirement 3) */}
+          {/* Department Header */}
           <div
             style={{
               textAlign: 'center',
@@ -1566,11 +1752,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
               : printDepartment.toUpperCase()}
           </div>
 
-          {/* ======================================================== */}
-          {/* Observations Table (Requirements 4, 5)                  */}
-          {/* Columns: Name of test, Result, Referance range, Unit    */}
-          {/* Abnormal values: bold black color (NO RED)               */}
-          {/* ======================================================== */}
+          {/* Report Observations Table */}
           <table
             style={{
               width: '100%',
@@ -1593,7 +1775,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                   key={idx}
                   style={{
                     borderBottom: '1px dotted #e2e8f0',
-                    background: 'transparent', // Requirement 5: clean background, no pink
+                    background: 'transparent',
                   }}
                 >
                   <td style={{ padding: '8px 4px', fontWeight: 600 }}>
@@ -1602,7 +1784,6 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                   <td
                     style={{
                       padding: '8px 4px',
-                      // Requirement 5: bold black color when abnormal, same black color
                       fontWeight: item.is_abnormal ? 800 : 500,
                       color: '#000000',
                     }}
@@ -1626,10 +1807,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
             </div>
           )}
 
-          {/* ======================================================== */}
-          {/* Technician Signature Block (Requirement 7)              */}
-          {/* Displays chosen technician name; blank if none chosen   */}
-          {/* ======================================================== */}
+          {/* End of report & Signature line */}
           <div
             style={{
               display: 'flex',

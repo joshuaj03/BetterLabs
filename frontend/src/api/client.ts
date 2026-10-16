@@ -414,3 +414,53 @@ export const getAuditLogs = async (params?: {
   const res = await apiClient.get<AuditLog[]>('/audit', { params });
   return res.data;
 };
+
+// Employee / Staff Directory API
+export interface Employee {
+  id: number;
+  name: string;
+  designation: string;
+  phone?: string;
+  dob?: string;
+  is_active: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export const getEmployees = async (params?: {
+  search?: string;
+  active_only?: boolean;
+}): Promise<Employee[]> => {
+  const res = await apiClient.get<Employee[]>('/employees', { params });
+  return res.data;
+};
+
+export const createEmployee = async (data: {
+  name: string;
+  designation: string;
+  phone?: string;
+  dob?: string;
+  is_active?: boolean;
+}): Promise<Employee> => {
+  const res = await apiClient.post<Employee>('/employees', data);
+  return res.data;
+};
+
+export const updateEmployee = async (
+  id: number,
+  data: {
+    name?: string;
+    designation?: string;
+    phone?: string;
+    dob?: string;
+    is_active?: boolean;
+  }
+): Promise<Employee> => {
+  const res = await apiClient.put<Employee>(`/employees/${id}`, data);
+  return res.data;
+};
+
+export const deleteEmployee = async (id: number): Promise<{ status: string; message: string }> => {
+  const res = await apiClient.delete<{ status: string; message: string }>(`/employees/${id}`);
+  return res.data;
+};

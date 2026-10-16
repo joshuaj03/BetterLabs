@@ -10,6 +10,7 @@ from app.models.doctor import Doctor
 from app.models.patient import Patient
 from app.models.bill import Bill, BillItem
 from app.models.result import LabResult, LabResultItem
+from app.models.employee import Employee
 from app.models.audit_log import AuditLog
 
 __all__ = [
@@ -23,5 +24,6 @@ __all__ = [
     "BillItem",
     "LabResult",
     "LabResultItem",
+    "Employee",
     "AuditLog",
 ]

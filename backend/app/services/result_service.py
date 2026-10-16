@@ -9,12 +9,13 @@ import json
 from typing import Optional, List
 from datetime import datetime, timezone
 from sqlalchemy.orm import Session
-from sqlalchemy import desc, or_
+from sqlalchemy import desc, or_, and_
 from fastapi import HTTPException, status
 
 from app.models.bill import Bill
 from app.models.result import LabResult, LabResultItem
-from app.models.lab_test import LabTest
+from app.models.lab_test import LabTest, LabTestParameterLink
+from app.models.test_parameter import LabTestParameter
 from app.models.patient import Patient
 from app.models.audit_log import AuditLog
 from app.schemas.result import LabResultSaveRequest
@@ -24,7 +25,8 @@ logger = logging.getLogger("betterlab.results")
 
 def get_or_create_result_for_bill(db: Session, bill_id: int) -> LabResult:
     """Fetch existing result for a bill, or automatically assemble a blank template
-    containing all parameters linked to the billed tests.
+    containing all parameters linked to the billed tests. Synchronizes any newly added
+    tests or previously unlinked test parameters.
     """
     bill = db.query(Bill).filter(Bill.id == bill_id).first()
     if not bill:
@@ -34,34 +36,56 @@ def get_or_create_result_for_bill(db: Session, bill_id: int) -> LabResult:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot enter results for a cancelled bill.")
 
     result = db.query(LabResult).filter(LabResult.bill_id == bill_id).first()
-    if result:
-        return result
+    if not result:
+        result = LabResult(
+            bill_id=bill.id,
+            patient_id=bill.patient_id,
+            status="Draft",
+            is_locked=False,
+            technician_name="",
+            notes="",
+        )
+        db.add(result)
+        db.flush()
 
-    # Assemble result template from bill items and their parameters
-    new_result = LabResult(
-        bill_id=bill.id,
-        patient_id=bill.patient_id,
-        status="Draft",
-        is_locked=False,
-        technician_name="",
-        notes="",
-    )
-    db.add(new_result)
-    db.flush()
+    # Ensure all billed tests have parameters and are present in result items
+    existing_param_ids = {it.parameter_id for it in result.items}
+    added_new = False
 
-    # Iterate through billed tests and add parameters
-    added_param_ids = set()
     for bill_item in bill.items:
         test = db.query(LabTest).filter(LabTest.id == bill_item.lab_test_id).first()
         if not test:
             continue
+
+        # If test has no parameters attached, auto-create/link one matching test_name
+        if not test.parameter_links:
+            param = db.query(LabTestParameter).filter(
+                LabTestParameter.parameter == test.test_name,
+                LabTestParameter.department_id == test.department_id,
+            ).first()
+            if not param:
+                param = LabTestParameter(
+                    parameter=test.test_name,
+                    rate=test.total_amount,
+                    unit="",
+                    department_id=test.department_id,
+                    ref_range="",
+                )
+                db.add(param)
+                db.flush()
+            link = LabTestParameterLink(lab_test_id=test.id, parameter_id=param.id, display_order=1)
+            db.add(link)
+            db.flush()
+            db.refresh(test)
+
+        # Ensure all parameters linked to this test are present in result items
         for link in test.parameter_links:
             param = link.parameter
-            if not param or param.id in added_param_ids:
+            if not param or param.id in existing_param_ids:
                 continue
-            added_param_ids.add(param.id)
+            existing_param_ids.add(param.id)
             result_item = LabResultItem(
-                result_id=new_result.id,
+                result_id=result.id,
                 lab_test_id=test.id,
                 parameter_id=param.id,
                 parameter_name=param.parameter,
@@ -72,10 +96,13 @@ def get_or_create_result_for_bill(db: Session, bill_id: int) -> LabResult:
                 remarks="",
             )
             db.add(result_item)
+            added_new = True
 
-    db.commit()
-    db.refresh(new_result)
-    return new_result
+    if added_new:
+        db.commit()
+        db.refresh(result)
+
+    return result
 
 
 def save_result_data(db: Session, bill_id: int, data: LabResultSaveRequest) -> LabResult:
@@ -213,7 +240,10 @@ def get_pending_result_bills(db: Session, search: Optional[str] = None, limit: i
             Bill.is_cancelled == False,
             or_(
                 LabResult.id == None,
-                LabResult.status == "Draft",
+                and_(
+                    LabResult.status == "Draft",
+                    LabResult.is_locked == False,
+                ),
             ),
         )
     )

@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from app.api.endpoints import departments, parameters, tests, doctors, patients, bills, results, audit, seed
+from app.api.endpoints import departments, parameters, tests, doctors, patients, bills, results, employees, audit, seed
 
 api_router = APIRouter()
 
@@ -10,6 +10,7 @@ api_router.include_router(doctors.router, prefix="/doctors", tags=["Doctors"])
 api_router.include_router(patients.router, prefix="/patients", tags=["Patients"])
 api_router.include_router(bills.router, prefix="/bills", tags=["Billing"])
 api_router.include_router(results.router, prefix="/results", tags=["Test Results"])
+api_router.include_router(employees.router, prefix="/employees", tags=["Employees"])
 api_router.include_router(audit.router, prefix="/audit", tags=["Activity Monitor"])
 api_router.include_router(seed.router, prefix="/seed", tags=["Seed Data"])
 
