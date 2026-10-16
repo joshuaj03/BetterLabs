@@ -600,6 +600,11 @@ export const previewLegacyBackup = async (file: File): Promise<LegacyPreviewResu
   return res.data;
 };
 
+export const executeLegacyMigration = async (): Promise<{ success: boolean; message: string }> => {
+  const res = await apiClient.post<{ success: boolean; message: string }>('/backups/execute-legacy-migration');
+  return res.data;
+};
+
 export interface CloudConfig {
   enabled: boolean;
   target_folder: string;

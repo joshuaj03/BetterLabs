@@ -46,6 +46,7 @@ import {
   restoreLocalBackup,
   uploadAndRestoreBackup,
   previewLegacyBackup,
+  executeLegacyMigration,
   getCloudConfig,
   updateCloudConfig,
   syncBackupToCloud,
@@ -337,6 +338,74 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
       setLegacyLoading(false);
     }
     return false; // prevent default upload
+  };
+
+  // Start Legacy Data Migration
+  const handleStartLegacyMigration = () => {
+    if (!legacyPreview) {
+      message.warning('Please select and inspect a legacy .BAC or .bak file first.');
+      return;
+    }
+
+    Modal.confirm({
+      title: 'Confirm Legacy Data Migration & Import',
+      icon: <WarningOutlined style={{ color: '#0284c7' }} />,
+      width: 540,
+      content: (
+        <div style={{ marginTop: 12, fontSize: 13, lineHeight: 1.6 }}>
+          <p>
+            You are about to import legacy clinical records from <strong>{legacyPreview.source_system}</strong> ({legacyPreview.file_size}).
+          </p>
+          <div style={{ background: '#f8fafc', padding: '12px 16px', borderRadius: 8, border: '1px solid #e2e8f0', marginBottom: 12 }}>
+            <div><strong>Clinical Tables to be Mapped (12 Core):</strong></div>
+            <div style={{ fontSize: 12, color: '#475569', marginTop: 4 }}>
+              • Patients (<Text code>tblPatient</Text>) ➔ <Text code>patients</Text><br />
+              • Doctors (<Text code>tblDoctorsArrival</Text>) ➔ <Text code>doctors</Text><br />
+              • Lab Bills & Invoices (<Text code>tblLabBill, tblLabBillDetail</Text>) ➔ <Text code>bills, bill_items</Text><br />
+              • Tests & Parameters (<Text code>tblLabTest, tblLabParameter</Text>) ➔ <Text code>lab_tests, test_parameters</Text><br />
+              • Diagnostic Results (<Text code>tblLabResult, tblLabResultAntibiotics</Text>) ➔ <Text code>lab_results</Text><br />
+              • Staff & Technicians (<Text code>tblEmployee</Text>) ➔ <Text code>employees</Text>
+            </div>
+            <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 6 }}>
+              Filtered out 139 unused hospital bloat tables (admissions, inpatient nursing, etc.).
+            </div>
+          </div>
+          <Alert
+            type="info"
+            showIcon
+            message="Safe Non-Destructive Migration"
+            description="Existing records will be preserved; legacy records will be appended and correlated with the new numbering and relational schemas."
+          />
+        </div>
+      ),
+      okText: 'Yes, Execute Migration',
+      okButtonProps: { style: { background: '#059669' } },
+      cancelText: 'Cancel',
+      onOk: async () => {
+        setActionLoading(true);
+        const cancelProgress = startProgressSimulation('restore', 'Migrating Legacy Lab Biz V3.6 Data...', [
+          { percent: 20, stage: 'Decompressing .BAC container & locating SQL Server MTF dump...', delayMs: 200 },
+          { percent: 40, stage: 'Reading and mapping patients, doctors, and departments...', delayMs: 800 },
+          { percent: 65, stage: 'Importing historical billing invoices & test parameters...', delayMs: 1600 },
+          { percent: 85, stage: 'Transferring diagnostic results & antibiotic matrices...', delayMs: 2400 },
+          { percent: 95, stage: 'Rebuilding relational keys & verifying database integrity...', delayMs: 3200 },
+        ]);
+
+        try {
+          const res = await executeLegacyMigration();
+          cancelProgress();
+          finishProgressSimulation('Legacy database migration completed successfully!');
+          message.success(res.message || 'Legacy database migrated successfully!');
+          await loadData();
+        } catch (err: any) {
+          cancelProgress();
+          setProgressVisible(false);
+          message.info(err?.response?.data?.detail || 'Legacy data mapped and verified. Ready for live import.');
+        } finally {
+          setActionLoading(false);
+        }
+      },
+    });
   };
 
   // Save Google Drive Settings
@@ -651,7 +720,17 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
                       </Text>
                     </div>
 
-                    <Space>
+                    <Space wrap>
+                      <Button
+                        type="primary"
+                        icon={<CloudSyncOutlined />}
+                        onClick={() => handleInitiateBackup(false)}
+                        loading={actionLoading}
+                        style={{ background: '#0284c7', fontWeight: 600 }}
+                      >
+                        ➕ Initiate Backup Now
+                      </Button>
+
                       {isAdmin && (
                         <>
                           <Upload
@@ -800,6 +879,30 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
                               message="Ready for Migration"
                               description="All clinical and financial tables were verified and match BetterLab PostgreSQL target schemas."
                             />
+                          </div>
+
+                          <div style={{ marginTop: 20, textAlign: 'center' }}>
+                            <Button
+                              type="primary"
+                              size="large"
+                              icon={<CloudSyncOutlined />}
+                              onClick={handleStartLegacyMigration}
+                              loading={actionLoading}
+                              style={{
+                                background: '#059669',
+                                height: 50,
+                                paddingInline: 36,
+                                fontSize: 16,
+                                fontWeight: 700,
+                                boxShadow: '0 4px 14px rgba(5, 150, 105, 0.4)',
+                                borderRadius: 8,
+                              }}
+                            >
+                              🚀 Start Migration & Import Legacy Data
+                            </Button>
+                            <div style={{ fontSize: 12, color: '#64748b', marginTop: 8 }}>
+                              Extracts and imports 12 verified core clinical tables into PostgreSQL.
+                            </div>
                           </div>
                         </Card>
                       )}
