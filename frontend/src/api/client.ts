@@ -502,3 +502,64 @@ export const deleteEmployee = async (id: number): Promise<{ status: string; mess
   const res = await apiClient.delete<{ status: string; message: string }>(`/employees/${id}`);
   return res.data;
 };
+
+// ==========================================
+// BACKUP & RESTORATION APIS
+// ==========================================
+export interface BackupStatus {
+  is_up_to_date: boolean;
+  has_unbacked_changes: boolean;
+  last_backup_time: string | null;
+  last_change_time: string | null;
+  bills_today: number;
+  results_today: number;
+  message: string;
+}
+
+export interface BackupRecord {
+  filename: string;
+  filepath: string;
+  type: 'Daily Snapshot' | 'Quarterly Archive';
+  quarter: string;
+  created_at: string;
+  size_bytes: number;
+  size_formatted: string;
+  checksum: string;
+  notes?: string;
+  google_drive_synced?: boolean;
+  exists_on_disk?: boolean;
+}
+
+export const getBackupStatus = async (): Promise<BackupStatus> => {
+  const res = await apiClient.get<BackupStatus>('/backups/status');
+  return res.data;
+};
+
+export const createBackup = async (params?: {
+  force?: boolean;
+  notes?: string;
+  is_quarterly?: boolean;
+}): Promise<{
+  success: boolean;
+  already_up_to_date: boolean;
+  message: string;
+  backup?: BackupRecord;
+}> => {
+  const res = await apiClient.post('/backups/create', null, { params });
+  return res.data;
+};
+
+export const getBackups = async (): Promise<{ backups: BackupRecord[] }> => {
+  const res = await apiClient.get<{ backups: BackupRecord[] }>('/backups');
+  return res.data;
+};
+
+export const pruneBackups = async (): Promise<{
+  pruned_files_count: number;
+  quarterly_archives_preserved: number;
+  total_active_backups: number;
+}> => {
+  const res = await apiClient.post('/backups/prune');
+  return res.data;
+};
+

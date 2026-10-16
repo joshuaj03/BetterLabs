@@ -38,6 +38,7 @@ class Patient(Base):
     gender = Column(String(20), default="Female", nullable=False)
     phone = Column(String(50), nullable=True, index=True)
     address = Column(String(255), nullable=True, default="")
+    blood_group = Column(String(20), nullable=True, default="")
     created_at = Column(
         DateTime,
         default=lambda: datetime.now(timezone.utc),

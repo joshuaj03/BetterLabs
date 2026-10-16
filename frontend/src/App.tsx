@@ -42,6 +42,7 @@ import { ResultsView } from './components/ResultsView';
 import { DoctorsView } from './components/DoctorsView';
 import { EmployeesView } from './components/EmployeesView';
 import { SettingsView } from './components/SettingsView';
+import { BackupView } from './components/BackupView';
 import axios from 'axios';
 
 const { Header, Sider, Content } = Layout;
@@ -197,6 +198,8 @@ export const App: React.FC = () => {
         return <EmployeesView isAdmin={isAdmin} />;
       case 'settings':
         return <SettingsView isAdmin={isAdmin} />;
+      case 'backup':
+        return <BackupView isAdmin={isAdmin} />;
       case 'dashboard':
       default:
         return (
@@ -462,6 +465,24 @@ export const App: React.FC = () => {
                 >
                   {backendStatus === 'connected' ? 'Backend Live' : 'Backend Disconnected'}
                 </Tag>
+              </Tooltip>
+
+              {/* Quick End-of-day Backup Shortcut */}
+              <Tooltip title="End-of-day backup before closing lab and shutting down PC">
+                <Button
+                  size="small"
+                  icon={<CloudSyncOutlined />}
+                  onClick={() => setSelectedKey('backup')}
+                  style={{
+                    borderColor: '#38bdf8',
+                    color: '#0369a1',
+                    fontWeight: 600,
+                    borderRadius: 16,
+                    paddingInline: 12,
+                  }}
+                >
+                  Backup & Shut Down
+                </Button>
               </Tooltip>
 
               {/* Live Clock */}

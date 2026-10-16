@@ -1,0 +1,45 @@
+"""Tests for PostgreSQL backup, smart watermark status, and retention policy."""
+
+from fastapi.testclient import TestClient
+from app.main import app
+from app.services.backup_service import apply_retention_policy, list_all_backups
+
+client = TestClient(app)
+
+
+def test_backup_status_endpoint():
+    """Verify backup status check detects watermark and stats."""
+    res = client.get("/api/backups/status")
+    assert res.status_code == 200
+    data = res.json()
+    assert "is_up_to_date" in data
+    assert "has_unbacked_changes" in data
+    assert "message" in data
+
+
+def test_backup_creation_and_listing():
+    """Verify backup creation, file verification, and listing."""
+    # Force backup to bypass change check if up to date
+    res = client.post("/api/backups/create?force=true&notes=Automated%20Test%20Backup")
+    assert res.status_code == 200
+    data = res.json()
+    assert data["success"] is True
+    assert "backup" in data
+    assert data["backup"]["size_bytes"] > 0
+    assert data["backup"]["filename"].endswith(".sql.gz")
+
+    # Verify backup listing endpoint
+    list_res = client.get("/api/backups")
+    assert list_res.status_code == 200
+    all_backups = list_res.json()["backups"]
+    assert len(all_backups) > 0
+    assert any(b["filename"] == data["backup"]["filename"] for b in all_backups)
+
+
+def test_retention_policy_prune():
+    """Verify retention policy execution returns valid summary."""
+    res = client.post("/api/backups/prune")
+    assert res.status_code == 200
+    data = res.json()
+    assert "pruned_files_count" in data
+    assert "total_active_backups" in data

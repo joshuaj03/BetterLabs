@@ -37,6 +37,7 @@ class PatientBase(BaseModel):
     gender: str = Field(default="Female", description="Gender ('Male', 'Female', 'Other')")
     phone: Optional[str] = Field(default="", max_length=50, description="Contact phone or mobile number")
     address: Optional[str] = Field(default="", max_length=255, description="Residential address")
+    blood_group: Optional[str] = Field(default="", max_length=20, description="Patient blood group (e.g. A+, B+, O+, AB-)")
 
 
 class PatientCreate(PatientBase):
@@ -53,6 +54,7 @@ class PatientUpdate(BaseModel):
     gender: Optional[str] = None
     phone: Optional[str] = None
     address: Optional[str] = None
+    blood_group: Optional[str] = None
 
 
 class PatientOut(PatientBase):
