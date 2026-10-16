@@ -162,29 +162,47 @@ def execute_legacy_migration():
 
 
 @router.get("/cloud-config")
-def get_cloud_config():
+def get_cloud_config(db: Session = Depends(get_db)):
     """Retrieve Google Drive auto-sync configuration."""
+    from app.models.lab_setting import LabSetting
     manifest = load_manifest()
-    return manifest.get("google_drive", {
+    cfg = manifest.get("google_drive", {
         "enabled": False,
         "target_folder": "",
         "last_sync_time": None
     })
+    lab_cfg = db.query(LabSetting).first()
+    if lab_cfg:
+        if lab_cfg.google_drive_folder:
+            cfg["target_folder"] = lab_cfg.google_drive_folder
+        if lab_cfg.google_drive_enabled is not None:
+            cfg["enabled"] = lab_cfg.google_drive_enabled
+    return cfg
 
 
 @router.post("/cloud-config")
 def update_cloud_config(
     enabled: bool = Query(..., description="Enable automatic sync to Google Drive folder"),
-    target_folder: str = Query("", description="Path to Google Drive local folder, e.g. G:\\My Drive\\BetterLab_Backups")
+    target_folder: str = Query("", description="Path to Google Drive local folder, e.g. G:\\My Drive\\BetterLab_Backups"),
+    db: Session = Depends(get_db),
 ):
     """Save Google Drive auto-sync configuration."""
+    from app.models.lab_setting import LabSetting
+    clean_folder = target_folder.strip()
     manifest = load_manifest()
     manifest["google_drive"] = {
         "enabled": enabled,
-        "target_folder": target_folder.strip(),
+        "target_folder": clean_folder,
         "last_sync_time": manifest.get("google_drive", {}).get("last_sync_time")
     }
     save_manifest(manifest)
+
+    lab_cfg = db.query(LabSetting).first()
+    if lab_cfg:
+        lab_cfg.google_drive_folder = clean_folder
+        lab_cfg.google_drive_enabled = enabled
+        db.commit()
+
     return {
         "success": True,
         "message": "Google Drive cloud sync configuration updated.",
@@ -193,16 +211,24 @@ def update_cloud_config(
 
 
 @router.post("/sync-cloud/{filename}")
-def sync_backup_to_cloud(filename: str):
+def sync_backup_to_cloud(filename: str, db: Session = Depends(get_db)):
     """Manually copy a local backup to the configured Google Drive folder."""
+    from datetime import datetime
+    from app.models.lab_setting import LabSetting
+
     manifest = load_manifest()
     gd_config = manifest.get("google_drive", {})
     target_folder = gd_config.get("target_folder")
 
+    if not target_folder:
+        lab_cfg = db.query(LabSetting).first()
+        if lab_cfg and lab_cfg.google_drive_folder:
+            target_folder = lab_cfg.google_drive_folder
+
     if not target_folder or not os.path.isdir(target_folder):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Google Drive target folder is not configured or does not exist."
+            detail=f"Google Drive target folder '{target_folder or 'Not configured'}' does not exist or is not accessible. Please configure the path in Settings."
         )
 
     clean_name = os.path.basename(filename)
@@ -214,7 +240,7 @@ def sync_backup_to_cloud(filename: str):
             break
 
     if not source_path:
-        raise HTTPException(status_code=404, detail="Backup file not found.")
+        raise HTTPException(status_code=404, detail=f"Backup file '{clean_name}' not found.")
 
     dest_path = os.path.join(target_folder, clean_name)
     shutil.copy2(source_path, dest_path)
@@ -224,9 +250,28 @@ def sync_backup_to_cloud(filename: str):
         if b.get("filename") == clean_name:
             b["google_drive_synced"] = True
 
+    now = datetime.now()
+    gd_config["last_sync_time"] = now.isoformat()
+    gd_config["target_folder"] = target_folder
+    manifest["google_drive"] = gd_config
     save_manifest(manifest)
 
     return {
         "success": True,
-        "message": f"Backup copied to Google Drive: {dest_path}"
+        "message": f"Backup successfully copied to Google Drive: {dest_path}",
+        "destination": dest_path
     }
+
+
+@router.post("/sync-cloud-latest")
+def sync_latest_backup_to_cloud(db: Session = Depends(get_db)):
+    """Manually copy the latest snapshot (or generate one if needed) to Google Drive on demand."""
+    backups = list_all_backups()
+    if not backups:
+        # Generate an initial backup first
+        res = create_postgres_backup(db=db, notes="Manual on-demand backup for Google Drive", force=True)
+        filename = res["filename"]
+    else:
+        filename = backups[0]["filename"]
+
+    return sync_backup_to_cloud(filename=filename, db=db)

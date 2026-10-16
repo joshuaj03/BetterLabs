@@ -48,6 +48,7 @@ import {
   executeLegacyMigration,
   getCloudConfig,
   syncBackupToCloud,
+  syncLatestBackupToCloud,
   type BackupStatus,
   type BackupRecord,
   type LegacyPreviewResult,
@@ -403,7 +404,68 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
 
 
 
-  // Manual Sync to Cloud
+  // Manual Google Drive Sync Handler (Latest Backup)
+  const handleManualGoogleDriveSync = async () => {
+    if (!cloudConfig.target_folder) {
+      Modal.info({
+        title: 'Google Drive Path Not Configured',
+        icon: <GoogleOutlined style={{ color: '#ea4335' }} />,
+        content: (
+          <div style={{ marginTop: 8 }}>
+            <p>Google Drive backup directory has not been specified yet.</p>
+            <p>Please open <strong>Settings ➔ Backup & Cloud Storage</strong> to specify your Google Drive folder path and connect your account.</p>
+          </div>
+        ),
+        okText: 'Understood',
+      });
+      return;
+    }
+
+    Modal.confirm({
+      title: 'Manual Google Drive Backup',
+      icon: <GoogleOutlined style={{ color: '#0284c7' }} />,
+      content: (
+        <div style={{ marginTop: 8 }}>
+          <p>This will upload an encrypted database snapshot directly to your Google Drive destination:</p>
+          <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 6, padding: '8px 12px', fontSize: 13, marginBottom: 12 }}>
+            <strong>Target Folder:</strong>
+            <div style={{ color: '#0284c7', wordBreak: 'break-all', marginTop: 2 }}>{cloudConfig.target_folder}</div>
+          </div>
+          <p style={{ fontSize: 12, color: '#64748b' }}>
+            {backups.length > 0
+              ? `Snapshot to upload: ${backups[0].filename}`
+              : 'A fresh database snapshot will be generated and uploaded.'}
+          </p>
+        </div>
+      ),
+      okText: 'Upload to Google Drive Now',
+      okButtonProps: { style: { background: '#0284c7' } },
+      cancelText: 'Cancel',
+      onOk: async () => {
+        setActionLoading(true);
+        const cancelProgress = startProgressSimulation('backup', 'Syncing Backup to Google Drive...', [
+          { percent: 25, stage: 'Connecting to database engine and preparing snapshot...', delayMs: 200 },
+          { percent: 60, stage: 'Copying archive to Google Drive storage...', delayMs: 700 },
+          { percent: 90, stage: 'Verifying Google Drive checksum & sync status...', delayMs: 1200 },
+        ]);
+        try {
+          const res = await syncLatestBackupToCloud();
+          cancelProgress();
+          finishProgressSimulation('Backup uploaded to Google Drive successfully!');
+          message.success(res.message || 'Backup synced to Google Drive successfully!');
+          await loadData();
+        } catch (err: any) {
+          cancelProgress();
+          setProgressVisible(false);
+          message.error(err?.response?.data?.detail || 'Failed to upload backup to Google Drive');
+        } finally {
+          setActionLoading(false);
+        }
+      },
+    });
+  };
+
+  // Manual Sync to Cloud (Specific Row)
   const handleSyncToCloud = async (filename: string) => {
     try {
       const res = await syncBackupToCloud(filename);
@@ -610,6 +672,24 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
                 {status?.is_up_to_date ? 'Verify / Perform Backup' : 'Perform End-of-Day Backup'}
               </Button>
 
+              <Button
+                size="large"
+                icon={<GoogleOutlined style={{ color: '#ea4335' }} />}
+                onClick={handleManualGoogleDriveSync}
+                loading={actionLoading}
+                style={{
+                  height: 48,
+                  paddingInline: 20,
+                  fontSize: 14,
+                  fontWeight: 600,
+                  borderRadius: 8,
+                  borderColor: '#0284c7',
+                  color: '#0284c7',
+                }}
+              >
+                ☁️ Backup to Google Drive
+              </Button>
+
               <Tooltip title="Verify database changes and refresh list">
                 <Button icon={<ReloadOutlined />} onClick={loadData} size="large" />
               </Tooltip>
@@ -709,7 +789,16 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true }) => {
                         loading={actionLoading}
                         style={{ background: '#0284c7', fontWeight: 600 }}
                       >
-                        ➕ Initiate Backup Now
+                        ➕ Initiate Local Backup
+                      </Button>
+
+                      <Button
+                        icon={<GoogleOutlined style={{ color: '#ea4335' }} />}
+                        onClick={handleManualGoogleDriveSync}
+                        loading={actionLoading}
+                        style={{ borderColor: '#0284c7', color: '#0284c7', fontWeight: 600 }}
+                      >
+                        ☁️ Backup to Google Drive
                       </Button>
 
                       {isAdmin && (

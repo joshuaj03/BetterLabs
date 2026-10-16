@@ -58,9 +58,18 @@ def test_get_and_update_settings():
     assert disc_res.status_code == 200
     assert disc_res.json()["setting"]["google_drive_enabled"] is False
 
-    # 4. Revert back to TDC defaults
+    # 4. Folder browsing endpoint
+    browse_res = client.get("/api/settings/list-folders")
+    assert browse_res.status_code == 200
+    browse_data = browse_res.json()
+    assert "current_path" in browse_data
+    assert "drives" in browse_data
+    assert isinstance(browse_data["folders"], list)
+
+    # 5. Revert back to TDC defaults
     client.put("/api/settings", json={
         "company_name": "TDC Medical Laboratory",
         "short_name": "TDC",
         "google_drive_enabled": False,
     })
+

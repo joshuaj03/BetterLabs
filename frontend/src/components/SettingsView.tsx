@@ -17,6 +17,7 @@ import {
   Alert,
   message,
   Spin,
+  Modal,
 } from 'antd';
 import {
   SettingOutlined,
@@ -41,12 +42,18 @@ import {
   IdcardOutlined,
   HddOutlined,
   HistoryOutlined,
+  ArrowUpOutlined,
+  FolderAddOutlined,
+  FolderFilled,
 } from '@ant-design/icons';
 import {
   getSettings,
   updateSettings,
   verifyFolderPath,
   authenticateGoogleDrive,
+  listSystemFolders,
+  createSystemFolder,
+  browseFolderNative,
   type LabSetting,
 } from '../api/client';
 
@@ -92,6 +99,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
 
   const [authGoogleLoading, setAuthGoogleLoading] = useState<boolean>(false);
   const [googleEmailInput, setGoogleEmailInput] = useState<string>('');
+
+  // Folder Browser Modal State
+  const [folderPickerOpen, setFolderPickerOpen] = useState(false);
+  const [pickerTargetField, setPickerTargetField] = useState<string>('backup_storage_path');
+  const [browserLoading, setBrowserLoading] = useState(false);
+  const [browserCurrentPath, setBrowserCurrentPath] = useState('');
+  const [browserParentPath, setBrowserParentPath] = useState<string | null>(null);
+  const [browserDrives, setBrowserDrives] = useState<string[]>([]);
+  const [browserFolders, setBrowserFolders] = useState<{ name: string; path: string }[]>([]);
+  const [selectedFolderForPicker, setSelectedFolderForPicker] = useState('');
+  const [newFolderName, setNewFolderName] = useState('');
+  const [creatingFolder, setCreatingFolder] = useState(false);
 
   // Form instance for company & backup settings
   const [form] = Form.useForm();
@@ -253,6 +272,94 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
       message.error(err?.response?.data?.detail || 'Google Drive authentication error');
     } finally {
       setAuthGoogleLoading(false);
+    }
+  };
+
+  // Folder Browser Handlers
+  const handleOpenFolderPicker = async (fieldName: string) => {
+    setPickerTargetField(fieldName);
+    const currentVal = form.getFieldValue(fieldName) || '';
+    setFolderPickerOpen(true);
+    await loadDirectoryContents(currentVal);
+  };
+
+  const loadDirectoryContents = async (path?: string) => {
+    setBrowserLoading(true);
+    try {
+      const res = await listSystemFolders(path);
+      setBrowserCurrentPath(res.current_path);
+      setBrowserParentPath(res.parent_path);
+      setBrowserDrives(res.drives || []);
+      setBrowserFolders(res.folders || []);
+      setSelectedFolderForPicker(res.current_path);
+    } catch (err) {
+      console.error(err);
+      message.error('Failed to read folder contents');
+    } finally {
+      setBrowserLoading(false);
+    }
+  };
+
+  const handleSelectDrive = (drive: string) => {
+    loadDirectoryContents(drive);
+  };
+
+  const handleNavigateUp = () => {
+    if (browserParentPath) {
+      loadDirectoryContents(browserParentPath);
+    }
+  };
+
+  const handleFolderClick = (folderPath: string) => {
+    setSelectedFolderForPicker(folderPath);
+  };
+
+  const handleFolderDoubleClick = (folderPath: string) => {
+    loadDirectoryContents(folderPath);
+  };
+
+  const handleConfirmPickerSelection = () => {
+    if (selectedFolderForPicker) {
+      form.setFieldValue(pickerTargetField, selectedFolderForPicker);
+      message.success(`Selected folder: ${selectedFolderForPicker}`);
+      setFolderPickerOpen(false);
+    }
+  };
+
+  const handleCreateNewFolder = async () => {
+    if (!newFolderName.trim()) {
+      message.warning('Please enter a folder name');
+      return;
+    }
+    const cleanName = newFolderName.trim();
+    const newPath = `${browserCurrentPath.replace(/\\+$/, '')}\\${cleanName}`;
+    setCreatingFolder(true);
+    try {
+      await createSystemFolder(newPath);
+      message.success(`Created folder: ${cleanName}`);
+      setNewFolderName('');
+      await loadDirectoryContents(newPath);
+    } catch (err: any) {
+      message.error(err?.response?.data?.detail || 'Failed to create folder');
+    } finally {
+      setCreatingFolder(false);
+    }
+  };
+
+  const handleBrowseNativeExplorer = async () => {
+    try {
+      message.loading({ content: 'Opening Windows Explorer folder picker...', key: 'native-picker' });
+      const res = await browseFolderNative(browserCurrentPath);
+      message.destroy('native-picker');
+      if (res.selected_path) {
+        setSelectedFolderForPicker(res.selected_path);
+        form.setFieldValue(pickerTargetField, res.selected_path);
+        message.success(`Selected: ${res.selected_path}`);
+        setFolderPickerOpen(false);
+      }
+    } catch (err) {
+      message.destroy('native-picker');
+      message.info('Explorer dialog closed.');
     }
   };
 
@@ -650,25 +757,33 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
                         </Paragraph>
 
                         <Form.Item
-                          name="backup_storage_path"
                           label="Primary Local Backup Directory Path"
-                          tooltip="Leave blank to use BetterLab's default directory (./backups). You can point this to an internal partition or dedicated disk."
+                          tooltip="Leave blank to use BetterLab's default directory (./backups). You can copy-paste any local path or click Select Folder to browse."
                         >
-                          <Input
-                            placeholder="e.g. C:\Coding\LabBiz\backups or D:\BetterLab_Backups"
-                            size="large"
-                            addonAfter={
-                              <Button
-                                type="link"
-                                size="small"
-                                onClick={handleVerifyLocalStoragePath}
-                                loading={verifyingPath}
-                                style={{ padding: '0 8px' }}
-                              >
-                                Verify Path
-                              </Button>
-                            }
-                          />
+                          <Space.Compact style={{ width: '100%' }}>
+                            <Form.Item name="backup_storage_path" noStyle>
+                              <Input
+                                placeholder="e.g. C:\LabBizBackups or D:\BetterLab_Backups"
+                                size="large"
+                              />
+                            </Form.Item>
+                            <Button
+                              size="large"
+                              icon={<FolderOpenOutlined />}
+                              onClick={() => handleOpenFolderPicker('backup_storage_path')}
+                            >
+                              Select Folder
+                            </Button>
+                            <Button
+                              size="large"
+                              type="primary"
+                              ghost
+                              onClick={handleVerifyLocalStoragePath}
+                              loading={verifyingPath}
+                            >
+                              Verify Path
+                            </Button>
+                          </Space.Compact>
                         </Form.Item>
 
                         {pathVerificationResult && (
@@ -716,25 +831,33 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
                         </div>
 
                         <Form.Item
-                          name="secondary_backup_path"
                           label="Secondary Backup Directory Path"
-                          tooltip="E.g. E:\Lab_External_USB_Backup or D:\MirrorBackups or \\NAS\LabBackups"
+                          tooltip="E.g. E:\Lab_External_USB_Backup or D:\MirrorBackups or \\NAS\LabBackups. Copy-paste path or click Select Folder."
                         >
-                          <Input
-                            placeholder="e.g. E:\Lab_External_USB_Backup or D:\MirrorBackups"
-                            size="large"
-                            addonAfter={
-                              <Button
-                                type="link"
-                                size="small"
-                                onClick={handleVerifySecondaryStoragePath}
-                                loading={verifyingSecPath}
-                                style={{ padding: '0 8px' }}
-                              >
-                                Verify Secondary Path
-                              </Button>
-                            }
-                          />
+                          <Space.Compact style={{ width: '100%' }}>
+                            <Form.Item name="secondary_backup_path" noStyle>
+                              <Input
+                                placeholder="e.g. E:\Lab_External_USB_Backup or D:\MirrorBackups"
+                                size="large"
+                              />
+                            </Form.Item>
+                            <Button
+                              size="large"
+                              icon={<FolderOpenOutlined />}
+                              onClick={() => handleOpenFolderPicker('secondary_backup_path')}
+                            >
+                              Select Folder
+                            </Button>
+                            <Button
+                              size="large"
+                              type="primary"
+                              ghost
+                              onClick={handleVerifySecondaryStoragePath}
+                              loading={verifyingSecPath}
+                            >
+                              Verify Secondary Path
+                            </Button>
+                          </Space.Compact>
                         </Form.Item>
 
                         {secPathVerificationResult && (
@@ -780,7 +903,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
                               Number of days to keep every daily snapshot. Older daily backups are consolidated into quarterly archives.
                             </div>
                             <Form.Item name="retention_daily_days" noStyle>
-                              <Slider min={7} max={180} marks={{ 7: '7d', 14: '14d', 30: '30d (Default)', 60: '60d', 90: '90d', 180: '180d' }} />
+                              <Slider
+                                min={7}
+                                max={180}
+                                marks={{
+                                  7: '7d',
+                                  30: {
+                                    style: { color: '#0284c7', fontWeight: 600 },
+                                    label: '30d (Default)',
+                                  },
+                                  60: '60d',
+                                  90: '90d',
+                                  180: '180d',
+                                }}
+                              />
                             </Form.Item>
                           </Col>
                           <Col xs={24} md={10} style={{ textAlign: 'right' }}>
@@ -839,11 +975,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
                         </Paragraph>
 
                         <Form.Item
-                          name="google_drive_folder"
                           label="Google Drive Target Folder Path"
                           tooltip="E.g. 'G:\My Drive\TDC_Medical_Laboratory_Backups' if Google Drive for Desktop is installed, or synchronized folder path."
                         >
-                          <Input placeholder="e.g. G:\My Drive\TDC_Medical_Laboratory_Backups" size="large" />
+                          <Space.Compact style={{ width: '100%' }}>
+                            <Form.Item name="google_drive_folder" noStyle>
+                              <Input placeholder="e.g. G:\My Drive\TDC_Medical_Laboratory_Backups" size="large" />
+                            </Form.Item>
+                            <Button
+                              size="large"
+                              icon={<FolderOpenOutlined />}
+                              onClick={() => handleOpenFolderPicker('google_drive_folder')}
+                            >
+                              Select Folder
+                            </Button>
+                          </Space.Compact>
                         </Form.Item>
 
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
@@ -1149,6 +1295,167 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
           />
         </Form>
       )}
+
+      {/* Interactive Folder Browser Modal */}
+      <Modal
+        title={
+          <Space>
+            <FolderOpenOutlined style={{ color: '#0284c7' }} />
+            <span>
+              Select Folder (
+              {pickerTargetField === 'backup_storage_path'
+                ? 'Primary Local Storage'
+                : pickerTargetField === 'secondary_backup_path'
+                ? 'Secondary Mirror Storage'
+                : 'Google Drive Storage'}
+              )
+            </span>
+          </Space>
+        }
+        open={folderPickerOpen}
+        onCancel={() => setFolderPickerOpen(false)}
+        width={650}
+        footer={[
+          <Button key="explorer" onClick={handleBrowseNativeExplorer} icon={<FolderOpenOutlined />}>
+            Use Windows Explorer
+          </Button>,
+          <Button key="cancel" onClick={() => setFolderPickerOpen(false)}>
+            Cancel
+          </Button>,
+          <Button
+            key="select"
+            type="primary"
+            onClick={handleConfirmPickerSelection}
+            style={{ background: '#0284c7', fontWeight: 600 }}
+            disabled={!selectedFolderForPicker}
+          >
+            Select This Folder
+          </Button>,
+        ]}
+      >
+        <div style={{ marginBottom: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+            <Text strong style={{ fontSize: 13 }}>Available Logical Drives:</Text>
+            <Button
+              size="small"
+              icon={<ReloadOutlined />}
+              onClick={() => loadDirectoryContents(browserCurrentPath)}
+            >
+              Refresh
+            </Button>
+          </div>
+          <Space size="small" wrap>
+            {browserDrives.map((drive) => (
+              <Button
+                key={drive}
+                size="middle"
+                type={browserCurrentPath.toUpperCase().startsWith(drive.toUpperCase()) ? 'primary' : 'default'}
+                onClick={() => handleSelectDrive(drive)}
+                style={{ fontWeight: 600 }}
+              >
+                💾 {drive}
+              </Button>
+            ))}
+          </Space>
+        </div>
+
+        {/* Current Path Bar with Up button */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+          <Button
+            icon={<ArrowUpOutlined />}
+            disabled={!browserParentPath}
+            onClick={handleNavigateUp}
+            title="Navigate to Parent Folder"
+          >
+            Up
+          </Button>
+          <Input
+            value={browserCurrentPath}
+            readOnly
+            style={{ flex: 1, background: '#f8fafc', fontWeight: 600, color: '#0369a1' }}
+          />
+        </div>
+
+        {/* Create Folder Inline */}
+        <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+          <Input
+            placeholder="Create new subfolder name in current directory..."
+            value={newFolderName}
+            onChange={(e) => setNewFolderName(e.target.value)}
+            onPressEnter={handleCreateNewFolder}
+          />
+          <Button
+            onClick={handleCreateNewFolder}
+            loading={creatingFolder}
+            icon={<FolderAddOutlined />}
+          >
+            + Create Folder
+          </Button>
+        </div>
+
+        {/* Directory Subfolders List */}
+        <div
+          style={{
+            maxHeight: 250,
+            minHeight: 160,
+            overflowY: 'auto',
+            border: '1px solid #e2e8f0',
+            borderRadius: 8,
+            padding: 10,
+            background: '#ffffff',
+          }}
+        >
+          {browserLoading ? (
+            <div style={{ textAlign: 'center', padding: '36px 0' }}>
+              <Spin tip="Reading directories..." />
+            </div>
+          ) : browserFolders.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '30px 0', color: '#94a3b8' }}>
+              No accessible subfolders in this directory. You can select this folder directly or create a new one above.
+            </div>
+          ) : (
+            <Row gutter={[8, 8]}>
+              {browserFolders.map((f) => {
+                const isSelected = selectedFolderForPicker.toLowerCase() === f.path.toLowerCase();
+                return (
+                  <Col span={12} key={f.path}>
+                    <div
+                      onClick={() => handleFolderClick(f.path)}
+                      onDoubleClick={() => handleFolderDoubleClick(f.path)}
+                      title={`Click to select, double click to enter:\n${f.path}`}
+                      style={{
+                        padding: '8px 12px',
+                        borderRadius: 6,
+                        border: `1px solid ${isSelected ? '#0284c7' : '#e2e8f0'}`,
+                        background: isSelected ? '#e0f2fe' : '#f8fafc',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        userSelect: 'none',
+                        transition: 'all 0.15s',
+                      }}
+                    >
+                      <FolderFilled style={{ color: isSelected ? '#0284c7' : '#f59e0b', fontSize: 18, flexShrink: 0 }} />
+                      <Text ellipsis style={{ flex: 1, fontWeight: isSelected ? 600 : 400 }}>
+                        {f.name}
+                      </Text>
+                    </div>
+                  </Col>
+                );
+              })}
+            </Row>
+          )}
+        </div>
+
+        {/* Selected Summary */}
+        <div style={{ marginTop: 14, background: '#f8fafc', padding: '8px 12px', borderRadius: 6, border: '1px solid #e2e8f0' }}>
+          <div style={{ fontSize: 12, color: '#64748b' }}>Target Path to Apply:</div>
+          <div style={{ fontWeight: 600, color: '#0369a1', fontSize: 13, wordBreak: 'break-all' }}>
+            {selectedFolderForPicker || browserCurrentPath}
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

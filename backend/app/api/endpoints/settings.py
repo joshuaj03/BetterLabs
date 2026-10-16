@@ -1,6 +1,7 @@
 """API Endpoints for Laboratory & Company Master Settings."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from typing import Optional
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.models.lab_setting import LabSetting
@@ -126,3 +127,106 @@ def google_drive_auth(
         "message": f"Successfully authenticated Google Drive account for {clean_email}.",
         "setting": setting,
     }
+
+
+def get_system_drives():
+    """Detect available logical drives instantly without hanging."""
+    import os
+    drives = []
+    if os.name == "nt":
+        try:
+            import ctypes
+            bitmask = ctypes.windll.kernel32.GetLogicalDrives()
+            for i in range(26):
+                if (bitmask >> i) & 1:
+                    drives.append(f"{chr(65+i)}:\\")
+        except Exception:
+            for letter in ["C", "D", "E", "F", "G", "H"]:
+                d = f"{letter}:\\"
+                if os.path.exists(d):
+                    drives.append(d)
+    else:
+        drives.append("/")
+    return drives or ["C:\\"]
+
+
+@router.get("/list-folders")
+def list_system_folders(path: Optional[str] = None):
+    """List subfolders and drives for folder selection in Settings."""
+    import os
+    drives = get_system_drives()
+
+    if not path or not path.strip():
+        target_path = drives[0] if drives else "C:\\"
+    else:
+        target_path = path.strip()
+
+    # Handle drive root e.g. "C:" -> "C:\"
+    if os.name == "nt" and len(target_path) == 2 and target_path[1] == ":":
+        target_path += "\\"
+
+    norm_path = os.path.abspath(target_path)
+    if not os.path.exists(norm_path):
+        norm_path = drives[0] if drives else os.getcwd()
+
+    parent_path = os.path.dirname(norm_path.rstrip(os.sep))
+    if parent_path and len(parent_path) == 2 and parent_path[1] == ":":
+        parent_path += "\\"
+
+    folders = []
+    try:
+        with os.scandir(norm_path) as it:
+            for entry in it:
+                try:
+                    if entry.is_dir(follow_symlinks=False) and not entry.name.startswith(("$", ".")):
+                        folders.append({
+                            "name": entry.name,
+                            "path": entry.path,
+                        })
+                except (PermissionError, OSError):
+                    continue
+    except (PermissionError, OSError):
+        pass
+
+    folders.sort(key=lambda x: x["name"].lower())
+
+    return {
+        "current_path": norm_path,
+        "parent_path": parent_path if parent_path and parent_path != norm_path else None,
+        "drives": drives,
+        "folders": folders,
+    }
+
+
+@router.post("/create-folder")
+def create_system_folder(path: str = Query(...)):
+    """Create a new folder at the specified path."""
+    import os
+    clean_path = path.strip()
+    if not clean_path:
+        raise HTTPException(status_code=400, detail="Path cannot be empty.")
+    try:
+        os.makedirs(clean_path, exist_ok=True)
+        return {"success": True, "path": os.path.abspath(clean_path)}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Cannot create folder: {str(e)}")
+
+
+@router.post("/browse-folder-native")
+def open_native_folder_dialog(initial_path: Optional[str] = None):
+    """Open Windows native FolderBrowserDialog on host machine."""
+    import os
+    try:
+        import tkinter as tk
+        from tkinter import filedialog
+        root = tk.Tk()
+        root.withdraw()
+        root.attributes("-topmost", True)
+        selected = filedialog.askdirectory(initialdir=initial_path or "C:\\")
+        root.destroy()
+        if selected:
+            return {"selected_path": os.path.normpath(selected)}
+        return {"selected_path": None}
+    except Exception as e:
+        return {"selected_path": None, "error": str(e)}
+

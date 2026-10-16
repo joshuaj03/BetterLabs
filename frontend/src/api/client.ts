@@ -623,14 +623,46 @@ export const updateCloudConfig = async (enabled: boolean, target_folder: string)
   return res.data;
 };
 
-export const syncBackupToCloud = async (filename: string): Promise<{ success: boolean; message: string }> => {
+export const syncBackupToCloud = async (filename: string): Promise<{ success: boolean; message: string; destination?: string }> => {
   const res = await apiClient.post(`/backups/sync-cloud/${encodeURIComponent(filename)}`);
+  return res.data;
+};
+
+export const syncLatestBackupToCloud = async (): Promise<{ success: boolean; message: string; destination?: string }> => {
+  const res = await apiClient.post('/backups/sync-cloud-latest');
   return res.data;
 };
 
 // ==========================================
 // MASTER SETTINGS & COMPANY PROFILE APIS
 // ==========================================
+export interface FolderBrowseResult {
+  current_path: string;
+  parent_path: string | null;
+  drives: string[];
+  folders: { name: string; path: string }[];
+}
+
+export const listSystemFolders = async (path?: string): Promise<FolderBrowseResult> => {
+  const res = await apiClient.get<FolderBrowseResult>('/settings/list-folders', {
+    params: path ? { path } : {},
+  });
+  return res.data;
+};
+
+export const createSystemFolder = async (path: string): Promise<{ success: boolean; path: string }> => {
+  const res = await apiClient.post<{ success: boolean; path: string }>('/settings/create-folder', null, {
+    params: { path },
+  });
+  return res.data;
+};
+
+export const browseFolderNative = async (initial_path?: string): Promise<{ selected_path: string | null; error?: string }> => {
+  const res = await apiClient.post<{ selected_path: string | null; error?: string }>('/settings/browse-folder-native', null, {
+    params: initial_path ? { initial_path } : {},
+  });
+  return res.data;
+};
 export interface LabSetting {
   id?: number;
   company_name: string;
