@@ -59,8 +59,14 @@ def test_legacy_files_endpoint():
     assert first_file["filename"].lower().endswith((".bac", ".bak", ".zip"))
 
 
-def test_clear_test_data_endpoint():
-    """Verify clearing test data runs safely."""
+def test_clear_test_data_endpoint(monkeypatch):
+    """Verify clearing test data runs safely without truncating production data."""
+    import app.services.backup_service as backup_svc
+    monkeypatch.setattr(
+        backup_svc,
+        "clear_clinical_test_data",
+        lambda db, clear_masters=False: {"success": True, "cleared_tables": ["bills", "patients"], "duration_ms": 1.0},
+    )
     res = client.post("/api/backups/clear-test-data?include_masters=false")
     assert res.status_code == 200
     data = res.json()

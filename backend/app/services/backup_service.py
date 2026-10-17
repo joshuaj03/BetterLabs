@@ -425,41 +425,56 @@ def restore_postgres_backup(filepath_or_name: str) -> Dict[str, Any]:
     env = os.environ.copy()
     env["PGPASSWORD"] = settings.POSTGRES_PASSWORD
 
-    cmd = [
-        psql_bin,
-        "-h", settings.POSTGRES_SERVER,
-        "-p", str(settings.POSTGRES_PORT),
-        "-U", settings.POSTGRES_USER,
-        "-d", settings.POSTGRES_DB,
-    ]
-
     logger.info(f"Restoring database from {resolved_path}...")
+    temp_sql = os.path.join(UPLOAD_DIR, f"temp_restore_{int(datetime.now().timestamp())}.sql")
     try:
-        proc = subprocess.Popen(
+        # Decompress to temporary file, filtering out \restrict and \unrestrict which break psql on Windows
+        if resolved_path.endswith(".gz"):
+            with gzip.open(resolved_path, "rt", encoding="utf-8", errors="ignore") as gz_in:
+                with open(temp_sql, "w", encoding="utf-8") as f_out:
+                    for line in gz_in:
+                        if line.startswith(r"\restrict") or line.startswith(r"\unrestrict"):
+                            continue
+                        f_out.write(line)
+        else:
+            with open(resolved_path, "rt", encoding="utf-8", errors="ignore") as f_in:
+                with open(temp_sql, "w", encoding="utf-8") as f_out:
+                    for line in f_in:
+                        if line.startswith(r"\restrict") or line.startswith(r"\unrestrict"):
+                            continue
+                        f_out.write(line)
+
+        cmd = [
+            psql_bin,
+            "-h", settings.POSTGRES_SERVER,
+            "-p", str(settings.POSTGRES_PORT),
+            "-U", settings.POSTGRES_USER,
+            "-d", settings.POSTGRES_DB,
+            "-f", temp_sql,
+        ]
+
+        res = subprocess.run(
             cmd,
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            env=env
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="ignore",
         )
 
-        if resolved_path.endswith(".gz"):
-            with gzip.open(resolved_path, "rb") as gz_in:
-                shutil.copyfileobj(gz_in, proc.stdin)
-        else:
-            with open(resolved_path, "rb") as f_in:
-                shutil.copyfileobj(f_in, proc.stdin)
-
-        proc.stdin.close()
-        stdout, stderr = proc.communicate()
-
-        if proc.returncode != 0:
-            err_msg = stderr.decode("utf-8", errors="ignore")
-            raise RuntimeError(f"psql restore failed with code {proc.returncode}: {err_msg}")
+        if res.returncode != 0:
+            err_msg = res.stderr or "Unknown psql error"
+            raise RuntimeError(f"psql restore failed with code {res.returncode}: {err_msg}")
 
     except Exception as e:
         logger.error(f"Database restoration error: {e}")
         raise
+    finally:
+        if os.path.exists(temp_sql):
+            try:
+                os.remove(temp_sql)
+            except Exception:
+                pass
 
     return {
         "success": True,
