@@ -125,7 +125,7 @@ export const App: React.FC = () => {
   // Check Backend API Health & Active Database
   const checkApi = async () => {
     try {
-      const res = await axios.get('http://localhost:8000/api/health', { timeout: 2000 });
+      const res = await axios.get('http://localhost:8000/api/health', { timeout: 8000 });
       if (res.data?.status === 'healthy') {
         setBackendStatus('connected');
         setDbEngine(res.data.database === 'postgresql' ? 'PostgreSQL 5432' : 'SQLite (Dev Fallback)');
@@ -133,7 +133,8 @@ export const App: React.FC = () => {
         setBackendStatus('disconnected');
       }
     } catch {
-      setBackendStatus('disconnected');
+      // If we were already connected, do not immediately show disconnected on a single transient timeout
+      setBackendStatus((prev) => (prev === 'connected' ? 'connected' : 'disconnected'));
     }
   };
 
