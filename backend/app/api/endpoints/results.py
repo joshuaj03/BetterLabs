@@ -87,6 +87,7 @@ def format_result_out(result: LabResult) -> dict:
             }
             for s in (result.sensitivities or [])
         ],
+        "bill_date": bill.bill_date if bill else None,
         "created_at": result.created_at,
         "updated_at": result.updated_at,
     }
@@ -97,12 +98,16 @@ def get_results_endpoint(
     response: Response,
     search: Optional[str] = Query(None, description="Search by bill number, patient name, doctor, or phone"),
     status: Optional[str] = Query(None, description="Filter by status ('Draft', 'Completed', 'Printed')"),
+    from_date: Optional[str] = Query(None, description="Filter from result or bill date (YYYY-MM-DD or ISO)"),
+    to_date: Optional[str] = Query(None, description="Filter to result or bill date (YYYY-MM-DD or ISO)"),
     limit: int = Query(100, ge=1, le=1000),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
 ):
-    """Retrieve list of laboratory results for Result Registry and Management."""
-    results, total_count = get_results_list(db, search=search, status=status, limit=limit, offset=offset)
+    """Retrieve list of laboratory results for Result Registry and Management with date filtering."""
+    results, total_count = get_results_list(
+        db, search=search, status=status, from_date=from_date, to_date=to_date, limit=limit, offset=offset
+    )
     response.headers["X-Total-Count"] = str(total_count)
     return [format_result_out(r) for r in results]
 
@@ -110,11 +115,13 @@ def get_results_endpoint(
 @router.get("/pending-bills", response_model=List[BillOut])
 def get_pending_bills_endpoint(
     search: Optional[str] = Query(None, description="Search pending bills"),
+    from_date: Optional[str] = Query(None, description="Filter from bill date (YYYY-MM-DD or ISO)"),
+    to_date: Optional[str] = Query(None, description="Filter to bill date (YYYY-MM-DD or ISO)"),
     limit: int = Query(100, ge=1, le=200),
     db: Session = Depends(get_db),
 ):
     """Retrieve bills that either have no result entered yet or have pending/draft results."""
-    return get_pending_result_bills(db, search=search, limit=limit)
+    return get_pending_result_bills(db, search=search, from_date=from_date, to_date=to_date, limit=limit)
 
 
 @router.get("/bill/{bill_id}", response_model=LabResultOut)

@@ -33,17 +33,22 @@ def get_next_number_preview(db: Session = Depends(get_db)) -> dict:
     return {"next_bill_no": next_num}
 
 
+from datetime import datetime, time
+
+
 @router.get("", response_model=List[BillOut])
 def get_bills(
     response: Response,
     search: Optional[str] = Query(None, description="Search by bill number, patient name, doctor, or phone"),
     status: Optional[str] = Query(None, description="Filter by status ('Paid', 'Partial', 'Due', 'Cancelled')"),
     include_cancelled: bool = Query(True, description="Include cancelled bills"),
+    from_date: Optional[str] = Query(None, description="Filter from bill date (YYYY-MM-DD or ISO)"),
+    to_date: Optional[str] = Query(None, description="Filter to bill date (YYYY-MM-DD or ISO)"),
     limit: int = Query(50, ge=1, le=1000),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
 ) -> List[Bill]:
-    """Retrieve laboratory bills with search, status filtering, and pagination."""
+    """Retrieve laboratory bills with search, status filtering, date range filtering, and pagination."""
     query = db.query(Bill).join(Patient, Bill.patient_id == Patient.id)
 
     if not include_cancelled:
@@ -51,6 +56,28 @@ def get_bills(
 
     if status:
         query = query.filter(Bill.status == status)
+
+    if from_date and from_date.strip():
+        try:
+            d_str = from_date.strip()
+            if "T" in d_str:
+                from_dt = datetime.fromisoformat(d_str.replace("Z", "+00:00"))
+            else:
+                from_dt = datetime.combine(datetime.strptime(d_str, "%Y-%m-%d").date(), time.min)
+            query = query.filter(Bill.bill_date >= from_dt)
+        except Exception:
+            pass
+
+    if to_date and to_date.strip():
+        try:
+            d_str = to_date.strip()
+            if "T" in d_str:
+                to_dt = datetime.fromisoformat(d_str.replace("Z", "+00:00"))
+            else:
+                to_dt = datetime.combine(datetime.strptime(d_str, "%Y-%m-%d").date(), time.max)
+            query = query.filter(Bill.bill_date <= to_dt)
+        except Exception:
+            pass
 
     if search and search.strip():
         clean_search = search.strip().lstrip('#').strip()
@@ -67,7 +94,8 @@ def get_bills(
     total_count = query.count()
     response.headers["X-Total-Count"] = str(total_count)
 
-    bills = query.order_by(desc(Bill.bill_no)).offset(offset).limit(limit).all()
+    # Sorted by date & time descending (most recent clinical date & creation first, then sequential bill_no)
+    bills = query.order_by(desc(Bill.bill_date), desc(Bill.created_at), desc(Bill.bill_no)).offset(offset).limit(limit).all()
     return bills
 
 

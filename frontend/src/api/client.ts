@@ -226,6 +226,8 @@ export const getBills = async (params?: {
   search?: string;
   status?: string;
   include_cancelled?: boolean;
+  from_date?: string;
+  to_date?: string;
   limit?: number;
   offset?: number;
 }): Promise<PaginatedList<Bill>> => {
@@ -360,6 +362,7 @@ export interface LabResult {
   notes?: string;
   items: LabResultItem[];
   sensitivities?: LabCultureSensitivityItem[];
+  bill_date?: string;
   created_at?: string;
   updated_at?: string;
 }
@@ -367,6 +370,8 @@ export interface LabResult {
 export const getResults = async (params?: {
   search?: string;
   status?: string;
+  from_date?: string;
+  to_date?: string;
   limit?: number;
   offset?: number;
 }): Promise<PaginatedList<LabResult>> => {
@@ -379,6 +384,8 @@ export const getResults = async (params?: {
 
 export const getPendingResultBills = async (params?: {
   search?: string;
+  from_date?: string;
+  to_date?: string;
   limit?: number;
 }): Promise<Bill[]> => {
   const res = await apiClient.get<Bill[]>('/results/pending-bills', { params });

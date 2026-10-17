@@ -22,7 +22,9 @@ import {
   Radio,
   AutoComplete,
   Progress,
+  DatePicker,
 } from 'antd';
+import dayjs, { Dayjs } from 'dayjs';
 import {
   ExperimentOutlined,
   SaveOutlined,
@@ -223,6 +225,8 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
   const [registrySearch, setRegistrySearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [registryStatus, setRegistryStatus] = useState<string | undefined>(undefined);
+  const [registryDateRange, setRegistryDateRange] = useState<[Dayjs | null, Dayjs | null] | null>(null);
+  const [queueDateRange, setQueueDateRange] = useState<[Dayjs | null, Dayjs | null] | null>(null);
   const [registryPage, setRegistryPage] = useState(1);
   const [registryPageSize, setRegistryPageSize] = useState(12);
   const [registryTotal, setRegistryTotal] = useState(0);
@@ -289,9 +293,11 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
   const loadBillsList = async () => {
     try {
       setLoadingBills(true);
+      const fromDate = queueDateRange?.[0] ? queueDateRange[0].format('YYYY-MM-DD') : undefined;
+      const toDate = queueDateRange?.[1] ? queueDateRange[1].format('YYYY-MM-DD') : undefined;
       if (pendingOnly) {
         // Fetch only bills with unentered or pending/draft results
-        const res = await getPendingResultBills({ limit: 100 });
+        const res = await getPendingResultBills({ from_date: fromDate, to_date: toDate, limit: 100 });
         setBills(res);
         // Only select default if no bill is currently chosen
         if (!selectedBillId && res.length > 0) {
@@ -299,7 +305,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
         }
       } else {
         // Fetch all non-cancelled bills
-        const res = await getBills({ include_cancelled: false, limit: 100 });
+        const res = await getBills({ from_date: fromDate, to_date: toDate, include_cancelled: false, limit: 100 });
         const billList = Array.isArray(res) ? res : (res.items || []);
         setBills(billList);
         if (!selectedBillId && billList.length > 0) {
@@ -316,7 +322,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
 
   useEffect(() => {
     loadBillsList();
-  }, [pendingOnly]);
+  }, [pendingOnly, queueDateRange]);
 
   // Update selected bill if initialBillId prop changes
   useEffect(() => {
@@ -420,9 +426,13 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
   const loadResultsRegistry = async (page = registryPage, pageSize = registryPageSize) => {
     try {
       setRegistryLoading(true);
+      const fromDate = registryDateRange?.[0] ? registryDateRange[0].format('YYYY-MM-DD') : undefined;
+      const toDate = registryDateRange?.[1] ? registryDateRange[1].format('YYYY-MM-DD') : undefined;
       const res = await getResults({
         search: debouncedSearch.trim() || undefined,
         status: registryStatus || undefined,
+        from_date: fromDate,
+        to_date: toDate,
         limit: pageSize,
         offset: (page - 1) * pageSize,
       });
@@ -439,7 +449,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
     if (activeTab === 'registry') {
       loadResultsRegistry(registryPage, registryPageSize);
     }
-  }, [activeTab, debouncedSearch, registryStatus, registryPage, registryPageSize]);
+  }, [activeTab, debouncedSearch, registryStatus, registryDateRange, registryPage, registryPageSize]);
 
 
   // Auto-detect if this bill contains Culture / Sensitivity tests
@@ -1306,13 +1316,19 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
     },
     {
       title: 'Report Date / Time',
-      key: 'updated_at',
+      key: 'report_datetime',
       width: 170,
-      render: (_: any, record: LabResult) => (
-        <div style={{ fontSize: 12, color: '#475569' }}>
-          {formatDateTime(record.updated_at || record.created_at)}
-        </div>
-      ),
+      render: (_: any, record: LabResult) => {
+        const rawDate = record.bill_date || record.updated_at || record.created_at;
+        if (!rawDate) return '-';
+        const d = dayjs(rawDate);
+        return (
+          <div>
+            <div style={{ fontWeight: 500, color: '#1e293b' }}>{d.format('DD-MMM-YYYY')}</div>
+            <div style={{ fontSize: 11, color: '#64748b' }}>{d.format('hh:mm A')}</div>
+          </div>
+        );
+      },
     },
     {
       title: 'Actions',
@@ -1503,7 +1519,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
             }}
           >
             <Row gutter={[16, 12]} align="middle" justify="space-between">
-              <Col xs={24} md={16}>
+              <Col xs={24} md={18}>
                 <Space wrap align="center" style={{ width: '100%' }}>
                   <Text strong style={{ color: '#0f172a', fontSize: 13 }}>
                     Patient Bill Queue:
@@ -1516,7 +1532,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                     onChange={(val) => setSelectedBillId(val)}
                     filterOption={false}
                     onSearch={(v) => setBillSearch(v)}
-                    style={{ minWidth: 380 }}
+                    style={{ minWidth: 320 }}
                     size="middle"
                     options={filteredBills.map((b) => ({
                       value: b.id,
@@ -1524,6 +1540,15 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                         b.patient?.age_display || ''
                       }, ${b.patient?.gender || ''})`,
                     }))}
+                  />
+
+                  {/* Date Filter for Bill Queue */}
+                  <DatePicker.RangePicker
+                    allowClear
+                    placeholder={['From Date', 'To Date']}
+                    value={queueDateRange}
+                    onChange={(d) => setQueueDateRange(d as any)}
+                    style={{ width: 230 }}
                   />
 
                   {/* Toggle: Only Pending Results */}
@@ -2985,7 +3010,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
         <div>
           <Card bordered={false} style={{ marginBottom: 16, border: '1px solid #e2e8f0', borderRadius: 8 }}>
             <Row gutter={[16, 16]} justify="space-between" align="middle">
-              <Col xs={24} md={14}>
+              <Col xs={24} md={18}>
                 <Space wrap>
                   <Input
                     placeholder="Search Bill #, Patient Name, Phone, Doctor..."
@@ -2993,7 +3018,17 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                     value={registrySearch}
                     onChange={(e) => setRegistrySearch(e.target.value)}
                     allowClear
-                    style={{ width: 320 }}
+                    style={{ width: 280 }}
+                  />
+                  <DatePicker.RangePicker
+                    allowClear
+                    placeholder={['From Date', 'To Date']}
+                    value={registryDateRange}
+                    onChange={(dates) => {
+                      setRegistryDateRange(dates as any);
+                      setRegistryPage(1);
+                    }}
+                    style={{ width: 250 }}
                   />
                   <Select
                     placeholder="All Statuses"
@@ -3014,7 +3049,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                 </Space>
               </Col>
 
-              <Col xs={24} md={10} style={{ textAlign: 'right' }}>
+              <Col xs={24} md={6} style={{ textAlign: 'right' }}>
                 <Button
                   type="primary"
                   icon={<ExperimentOutlined />}

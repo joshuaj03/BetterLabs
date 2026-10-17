@@ -132,6 +132,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
   const [registrySearch, setRegistrySearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [registryStatus, setRegistryStatus] = useState<string | undefined>(undefined);
+  const [registryDateRange, setRegistryDateRange] = useState<[Dayjs | null, Dayjs | null] | null>(null);
   const [registryPage, setRegistryPage] = useState(1);
   const [registryPageSize, setRegistryPageSize] = useState(12);
   const [registryTotal, setRegistryTotal] = useState(0);
@@ -501,9 +502,13 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
   const loadBills = async (page = registryPage, pageSize = registryPageSize) => {
     try {
       setBillsLoading(true);
+      const fromDate = registryDateRange?.[0] ? registryDateRange[0].format('YYYY-MM-DD') : undefined;
+      const toDate = registryDateRange?.[1] ? registryDateRange[1].format('YYYY-MM-DD') : undefined;
       const res = await getBills({
         search: debouncedSearch.trim() || undefined,
         status: registryStatus || undefined,
+        from_date: fromDate,
+        to_date: toDate,
         include_cancelled: true,
         limit: pageSize,
         offset: (page - 1) * pageSize,
@@ -521,7 +526,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
     if (activeTab === 'registry') {
       loadBills(registryPage, registryPageSize);
     }
-  }, [activeTab, debouncedSearch, registryStatus, registryPage, registryPageSize]);
+  }, [activeTab, debouncedSearch, registryStatus, registryDateRange, registryPage, registryPageSize]);
 
 
   // Cancellation Execution
@@ -699,11 +704,19 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
     },
     {
       title: 'Date & Time',
-      dataIndex: 'created_at',
-      key: 'created_at',
+      key: 'bill_date',
       width: 140,
-      render: (dt: string) =>
-        new Date(dt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', month: 'short', day: 'numeric' }),
+      render: (_: any, record: Bill) => {
+        const rawDate = record.bill_date || record.created_at;
+        if (!rawDate) return '-';
+        const d = dayjs(rawDate);
+        return (
+          <div>
+            <div style={{ fontWeight: 500 }}>{d.format('DD-MMM-YYYY')}</div>
+            <div style={{ fontSize: 11, color: '#64748b' }}>{d.format('hh:mm A')}</div>
+          </div>
+        );
+      },
     },
     {
       title: 'Patient Name',
@@ -1445,7 +1458,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
               <div>
                 <Card bordered={false} style={{ marginBottom: 16 }}>
                   <Row gutter={[16, 16]} justify="space-between" align="middle">
-                    <Col xs={24} md={12}>
+                    <Col xs={24} md={20}>
                       <Space wrap>
                         <Input
                           placeholder="Search Bill #, Patient Name, Phone..."
@@ -1453,12 +1466,22 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
                           value={registrySearch}
                           onChange={(e) => setRegistrySearch(e.target.value)}
                           allowClear
-                          style={{ width: 300 }}
+                          style={{ width: 280 }}
+                        />
+                        <DatePicker.RangePicker
+                          allowClear
+                          placeholder={['From Date', 'To Date']}
+                          value={registryDateRange}
+                          onChange={(dates) => {
+                            setRegistryDateRange(dates as any);
+                            setRegistryPage(1);
+                          }}
+                          style={{ width: 250 }}
                         />
                         <Select
                           placeholder="All Statuses"
                           allowClear
-                          style={{ width: 140 }}
+                          style={{ width: 130 }}
                           value={registryStatus}
                           onChange={(v) => {
                             setRegistryStatus(v);

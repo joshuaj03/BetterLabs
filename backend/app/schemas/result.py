@@ -100,6 +100,7 @@ class LabResultOut(BaseModel):
     notes: Optional[str] = None
     items: List[LabResultItemOut] = []
     sensitivities: List[LabCultureSensitivityItem] = []
+    bill_date: Optional[datetime] = None
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 

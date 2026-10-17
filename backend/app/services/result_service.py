@@ -7,7 +7,7 @@ print-locking enforcement, and full audit logging of result amendments.
 import logging
 import json
 from typing import Optional, List, Tuple
-from datetime import datetime, timezone
+from datetime import datetime, timezone, time
 from sqlalchemy.orm import Session
 from sqlalchemy import desc, or_, and_, cast, String
 from fastapi import HTTPException, status
@@ -252,10 +252,12 @@ def get_results_list(
     db: Session,
     search: Optional[str] = None,
     status: Optional[str] = None,
+    from_date: Optional[str] = None,
+    to_date: Optional[str] = None,
     limit: int = 100,
     offset: int = 0,
 ) -> Tuple[List[LabResult], int]:
-    """Retrieve laboratory results with search, status filtering, and pagination for Result Registry."""
+    """Retrieve laboratory results with search, status filtering, date range filtering, and pagination for Result Registry."""
     query = (
         db.query(LabResult)
         .join(Bill, LabResult.bill_id == Bill.id)
@@ -264,6 +266,28 @@ def get_results_list(
 
     if status:
         query = query.filter(LabResult.status == status)
+
+    if from_date and from_date.strip():
+        try:
+            d_str = from_date.strip()
+            if "T" in d_str:
+                from_dt = datetime.fromisoformat(d_str.replace("Z", "+00:00"))
+            else:
+                from_dt = datetime.combine(datetime.strptime(d_str, "%Y-%m-%d").date(), time.min)
+            query = query.filter(or_(Bill.bill_date >= from_dt, LabResult.created_at >= from_dt))
+        except Exception:
+            pass
+
+    if to_date and to_date.strip():
+        try:
+            d_str = to_date.strip()
+            if "T" in d_str:
+                to_dt = datetime.fromisoformat(d_str.replace("Z", "+00:00"))
+            else:
+                to_dt = datetime.combine(datetime.strptime(d_str, "%Y-%m-%d").date(), time.max)
+            query = query.filter(or_(Bill.bill_date <= to_dt, LabResult.created_at <= to_dt))
+        except Exception:
+            pass
 
     if search and search.strip():
         clean_search = search.strip().lstrip('#').strip()
@@ -279,12 +303,29 @@ def get_results_list(
         )
 
     total_count = query.count()
-    results = query.order_by(desc(LabResult.updated_at)).offset(offset).limit(limit).all()
+    # Sorted by date & time descending (clinical bill date, latest result update, and bill number)
+    results = (
+        query.order_by(
+            desc(Bill.bill_date),
+            desc(LabResult.updated_at),
+            desc(LabResult.created_at),
+            desc(Bill.bill_no),
+        )
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
     return results, total_count
 
 
-def get_pending_result_bills(db: Session, search: Optional[str] = None, limit: int = 100) -> List[Bill]:
-    """Retrieve bills that either have no result entered yet or have pending/draft/partial results."""
+def get_pending_result_bills(
+    db: Session,
+    search: Optional[str] = None,
+    from_date: Optional[str] = None,
+    to_date: Optional[str] = None,
+    limit: int = 100,
+) -> List[Bill]:
+    """Retrieve bills that either have no result entered yet or have pending/draft/partial results, with date filtering."""
     query = (
         db.query(Bill)
         .join(Patient, Bill.patient_id == Patient.id)
@@ -301,6 +342,28 @@ def get_pending_result_bills(db: Session, search: Optional[str] = None, limit: i
         )
     )
 
+    if from_date and from_date.strip():
+        try:
+            d_str = from_date.strip()
+            if "T" in d_str:
+                from_dt = datetime.fromisoformat(d_str.replace("Z", "+00:00"))
+            else:
+                from_dt = datetime.combine(datetime.strptime(d_str, "%Y-%m-%d").date(), time.min)
+            query = query.filter(Bill.bill_date >= from_dt)
+        except Exception:
+            pass
+
+    if to_date and to_date.strip():
+        try:
+            d_str = to_date.strip()
+            if "T" in d_str:
+                to_dt = datetime.fromisoformat(d_str.replace("Z", "+00:00"))
+            else:
+                to_dt = datetime.combine(datetime.strptime(d_str, "%Y-%m-%d").date(), time.max)
+            query = query.filter(Bill.bill_date <= to_dt)
+        except Exception:
+            pass
+
     if search and search.strip():
         clean_search = search.strip().lstrip('#').strip()
         search_fmt = f"%{clean_search}%"
@@ -313,7 +376,8 @@ def get_pending_result_bills(db: Session, search: Optional[str] = None, limit: i
             )
         )
 
-    return query.order_by(desc(Bill.created_at)).limit(limit).all()
+    # Sorted by date & time descending (most recent clinical date & creation first, then sequential bill_no)
+    return query.order_by(desc(Bill.bill_date), desc(Bill.created_at), desc(Bill.bill_no)).limit(limit).all()
 
 
 def mark_result_as_printed(
