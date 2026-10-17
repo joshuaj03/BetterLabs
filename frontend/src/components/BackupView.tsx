@@ -145,8 +145,10 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNaviga
     setProgressVisible(true);
 
     let isPolling = true;
+    let inFlight = false;
     const poll = async () => {
-      if (!isPolling) return;
+      if (!isPolling || inFlight) return;
+      inFlight = true;
       try {
         const prog = await getLegacyRestoreProgress();
         if (prog) {
@@ -163,11 +165,13 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNaviga
         }
       } catch (err) {
         console.warn('Legacy restore progress polling error:', err);
+      } finally {
+        inFlight = false;
       }
     };
 
     poll();
-    const interval = setInterval(poll, 400);
+    const interval = setInterval(poll, 1000);
 
     return () => {
       isPolling = false;

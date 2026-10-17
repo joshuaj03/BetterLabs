@@ -492,6 +492,7 @@ def execute_full_legacy_migration(
                 LEGACY_PROGRESS["imported_patients"] = imported_patients
                 LEGACY_PROGRESS["imported_results"] = imported_results
                 LEGACY_PROGRESS["message"] = f"Importing records: {idx:,} / {total_to_import:,} bills ({imported_results:,} results)"
+                time.sleep(0.002)  # Yield GIL for smooth progress polling response
 
             p_name = sanitize_str(b_data["patient_name"], 150)
             p_key = p_name.upper()
