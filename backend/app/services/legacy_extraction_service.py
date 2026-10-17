@@ -137,6 +137,18 @@ def ensure_uncompressed_bak(source_path: str) -> str:
     return source_path
 
 
+def sanitize_str(val: Any, max_len: Optional[int] = None) -> str:
+    """Sanitize string for PostgreSQL: removes NUL characters and trims to column bounds."""
+    if val is None:
+        return ""
+    if isinstance(val, bytes):
+        val = val.decode("utf-8", errors="ignore")
+    val_str = str(val).replace("\x00", "").strip()
+    if max_len and len(val_str) > max_len:
+        val_str = val_str[:max_len].strip()
+    return val_str
+
+
 def parse_page_records(page: bytes) -> List[Dict[str, Any]]:
     """Parse all valid data records from a single 8KB SQL Server data page."""
     if page[1] != 1:  # 1 = DATA_PAGE
@@ -177,7 +189,14 @@ def parse_page_records(page: bytes) -> List[Dict[str, Any]]:
                     actual_end = end_off & 0x7FFF
                     chunk = rec[prev:actual_end]
                     prev = actual_end
-                    vars_list.append(chunk.decode("ascii", errors="ignore"))
+                    if len(chunk) >= 2 and chunk[1::2].count(0) > (len(chunk) // 4):
+                        try:
+                            s_dec = chunk.decode("utf-16le", errors="ignore")
+                        except Exception:
+                            s_dec = chunk.decode("ascii", errors="ignore")
+                    else:
+                        s_dec = chunk.decode("ascii", errors="ignore")
+                    vars_list.append(s_dec.replace("\x00", "").strip())
 
         records.append({
             "fixed_len": fixed_len,
@@ -280,9 +299,9 @@ def execute_full_legacy_migration(
 
                     # 1. Lab Parameters (tblLabParameter: flen=40, cols=12)
                     if flen == 40 and ncols == 12 and vars_list:
-                        p_name = vars_list[0].strip()
-                        ref_range = vars_list[3].strip() if len(vars_list) > 3 else ""
-                        unit = vars_list[5].strip() if len(vars_list) > 5 else ""
+                        p_name = sanitize_str(vars_list[0], 150)
+                        ref_range = sanitize_str(vars_list[3], 255) if len(vars_list) > 3 else ""
+                        unit = sanitize_str(vars_list[5], 50) if len(vars_list) > 5 else ""
                         if p_name and p_name not in raw_parameters:
                             raw_parameters[p_name] = {
                                 "unit": unit,
@@ -291,10 +310,10 @@ def execute_full_legacy_migration(
 
                     # 2. Lab Tests (tblLabTest: flen=82, cols=17)
                     elif flen == 82 and ncols == 17 and len(vars_list) >= 2:
-                        t_code = vars_list[0].strip()
-                        t_name = vars_list[1].strip() or t_code
+                        t_code = sanitize_str(vars_list[0], 50)
+                        t_name = sanitize_str(vars_list[1], 150) if len(vars_list) > 1 and vars_list[1].strip() else t_code
                         rate = float(struct.unpack_from("<H", rec, 28)[0]) if len(rec) >= 30 else 50.0
-                        t_class = vars_list[6].strip() if len(vars_list) > 6 else "Routine test"
+                        t_class = sanitize_str(vars_list[6], 50) if len(vars_list) > 6 else "Routine test"
                         if t_code and t_code not in raw_tests:
                             raw_tests[t_code] = {
                                 "name": t_name,
@@ -304,29 +323,29 @@ def execute_full_legacy_migration(
 
                     # 3. Antibiotics (tblLabResultAntibiotics: flen=332, cols=62)
                     elif flen == 332 and ncols == 62 and vars_list:
-                        a_name = vars_list[0].strip()
+                        a_name = sanitize_str(vars_list[0], 150)
                         if a_name and a_name not in raw_antibiotics:
                             raw_antibiotics[a_name] = {
-                                "r": vars_list[8].strip() if len(vars_list) > 8 else "",
-                                "ms": vars_list[9].strip() if len(vars_list) > 9 else "",
-                                "s": vars_list[10].strip() if len(vars_list) > 10 else "",
+                                "r": sanitize_str(vars_list[8], 50) if len(vars_list) > 8 else "",
+                                "ms": sanitize_str(vars_list[9], 50) if len(vars_list) > 9 else "",
+                                "s": sanitize_str(vars_list[10], 50) if len(vars_list) > 10 else "",
                             }
 
                     # 4. Doctors & Staff (tblDoctorsArrival: flen=379, cols=93)
                     elif flen == 379 and ncols == 93 and vars_list:
-                        d_name = vars_list[0].strip()
+                        d_name = sanitize_str(vars_list[0], 150)
                         if d_name and len(d_name) > 2 and d_name not in raw_doctors:
-                            raw_doctors[d_name] = vars_list[4].strip() if len(vars_list) > 4 else "General"
+                            raw_doctors[d_name] = sanitize_str(vars_list[4], 100) if len(vars_list) > 4 else "General"
 
                     # 5. Billing Invoices (tblLabBill: flen=388, cols=97)
                     elif flen == 388 and ncols == 97 and len(vars_list) >= 10:
                         raw_id = struct.unpack_from("<i", rec, 4)[0]
                         bill_no = raw_id >> 8
                         b_date = decode_sql_datetime(rec[22:30]) or datetime.now(timezone.utc)
-                        p_name = vars_list[9].strip()
-                        gender = vars_list[0].strip().title() if vars_list[0] else "Female"
-                        doc_name = vars_list[5].strip() if len(vars_list) > 5 and vars_list[5].strip() else "SELF"
-                        status_text = vars_list[2].strip() or "Completed"
+                        p_name = sanitize_str(vars_list[9], 150)
+                        gender = sanitize_str(vars_list[0], 20).title() if vars_list[0] else "Female"
+                        doc_name = sanitize_str(vars_list[5], 150) if len(vars_list) > 5 and vars_list[5].strip() else "SELF"
+                        status_text = sanitize_str(vars_list[2], 50) or "Completed"
                         age_years = rec[5] if rec[5] < 120 else 30
 
                         if bill_no > 0 and p_name:
@@ -344,14 +363,14 @@ def execute_full_legacy_migration(
                     elif flen == 143 and ncols == 27 and vars_list:
                         raw_id = struct.unpack_from("<i", rec, 4)[0]
                         bill_no = raw_id >> 8
-                        test_code = vars_list[0].strip()
+                        test_code = sanitize_str(vars_list[0], 50)
                         result_val = ""
                         ref_r = ""
                         unit_str = ""
                         if len(vars_list) >= 5 and vars_list[4].strip():
-                            result_val = vars_list[4].strip()
-                            ref_r = vars_list[3].strip() if len(vars_list) > 3 else ""
-                            unit_str = vars_list[8].strip() if len(vars_list) > 8 else ""
+                            result_val = sanitize_str(vars_list[4], 255)
+                            ref_r = sanitize_str(vars_list[3], 255) if len(vars_list) > 3 else ""
+                            unit_str = sanitize_str(vars_list[8], 50) if len(vars_list) > 8 else ""
 
                         if bill_no > 0 and test_code:
                             raw_bill_details.append({
@@ -474,16 +493,16 @@ def execute_full_legacy_migration(
                 LEGACY_PROGRESS["imported_results"] = imported_results
                 LEGACY_PROGRESS["message"] = f"Importing records: {idx:,} / {total_to_import:,} bills ({imported_results:,} results)"
 
-            p_name = b_data["patient_name"].strip()
+            p_name = sanitize_str(b_data["patient_name"], 150)
             p_key = p_name.upper()
 
             patient_id = patient_cache.get(p_key)
             if not patient_id:
                 new_pat = Patient(
                     name=p_name,
-                    gender=b_data["gender"],
+                    gender=sanitize_str(b_data["gender"], 20),
                     age_years=b_data["age_years"],
-                    age_display=f"{b_data['age_years']} Years",
+                    age_display=sanitize_str(f"{b_data['age_years']} Years", 50),
                     address=""
                 )
                 db.add(new_pat)
@@ -498,7 +517,7 @@ def execute_full_legacy_migration(
                 continue
             existing_bills_set.add(bill_no)
 
-            doc_name = b_data["doctor_name"]
+            doc_name = sanitize_str(b_data["doctor_name"], 150)
             doc_id = doc_map.get(doc_name, self_doc.id)
 
             bill_items_data = details_by_bill.get(bill_no, [])
@@ -520,7 +539,7 @@ def execute_full_legacy_migration(
                 paid_amount=calc_subtotal,
                 due_amount=0.0,
                 payment_mode="Cash",
-                status="Paid",
+                status=sanitize_str(b_data.get("status", "Paid"), 50),
                 is_locked=True
             )
             db.add(new_bill)
@@ -529,7 +548,7 @@ def execute_full_legacy_migration(
 
             # Add Bill Items
             for item_data in bill_items_data:
-                t_code = item_data["test_code"]
+                t_code = sanitize_str(item_data["test_code"], 50)
                 test_obj = test_map.get(t_code)
                 if not test_obj:
                     existing_t = db.query(LabTest).filter(LabTest.test_code == t_code).first()
@@ -539,7 +558,7 @@ def execute_full_legacy_migration(
                     else:
                         test_obj = LabTest(
                             test_code=t_code,
-                            test_name=t_code,
+                            test_name=sanitize_str(t_code, 150),
                             total_amount=50.0,
                             department_id=default_dept_id
                         )
@@ -551,7 +570,7 @@ def execute_full_legacy_migration(
                     bill_id=new_bill.id,
                     lab_test_id=test_obj.id,
                     test_code=t_code,
-                    test_name=test_obj.test_name,
+                    test_name=sanitize_str(test_obj.test_name, 150),
                     rate=test_obj.total_amount
                 ))
 
@@ -571,17 +590,17 @@ def execute_full_legacy_migration(
 
             # Add Result Items
             for item_data in bill_items_data:
-                t_code = item_data["test_code"]
+                t_code = sanitize_str(item_data["test_code"], 50)
                 test_obj = test_map.get(t_code)
-                res_val = item_data.get("result_value")
+                res_val = sanitize_str(item_data.get("result_value"), 255)
                 if res_val and test_obj:
                     # Find or link parameter
                     p_id = param_map.get(t_code)
                     if not p_id:
                         new_p = LabTestParameter(
                             parameter=t_code,
-                            ref_range=item_data.get("ref_range", ""),
-                            unit=item_data.get("unit", ""),
+                            ref_range=sanitize_str(item_data.get("ref_range", ""), 255),
+                            unit=sanitize_str(item_data.get("unit", ""), 50),
                             department_id=default_dept_id,
                             rate=test_obj.total_amount
                         )
@@ -596,8 +615,8 @@ def execute_full_legacy_migration(
                         parameter_id=p_id,
                         parameter_name=t_code,
                         result_value=res_val,
-                        ref_range=item_data.get("ref_range", ""),
-                        unit=item_data.get("unit", ""),
+                        ref_range=sanitize_str(item_data.get("ref_range", ""), 255),
+                        unit=sanitize_str(item_data.get("unit", ""), 50),
                         is_abnormal=False,
                         is_locked=True
                     ))
