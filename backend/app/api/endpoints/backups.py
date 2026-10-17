@@ -318,7 +318,7 @@ def update_cloud_config(
 
 @router.post("/sync-cloud/{filename}")
 def sync_backup_to_cloud(filename: str, db: Session = Depends(get_db)):
-    """Manually copy a local backup to the configured Google Drive folder."""
+    """Manually copy a quarterly compliance archive to the configured Google Drive folder."""
     from datetime import datetime
     from app.models.lab_setting import LabSetting
 
@@ -339,7 +339,16 @@ def sync_backup_to_cloud(filename: str, db: Session = Depends(get_db)):
 
     clean_name = os.path.basename(filename)
     source_path = None
-    for folder in [DAILY_DIR, QUARTERLY_DIR, UPLOAD_DIR]:
+    lab_cfg = db.query(LabSetting).first()
+    custom_storage = lab_cfg.backup_storage_path if lab_cfg and lab_cfg.backup_storage_path else None
+
+    # Search in quarterly and daily dirs (both standard and custom)
+    search_dirs = [QUARTERLY_DIR, DAILY_DIR, UPLOAD_DIR]
+    if custom_storage and os.path.isdir(custom_storage):
+        search_dirs.insert(0, os.path.join(custom_storage, "quarterly"))
+        search_dirs.append(os.path.join(custom_storage, "daily"))
+
+    for folder in search_dirs:
         candidate = os.path.join(folder, clean_name)
         if os.path.isfile(candidate):
             source_path = candidate
@@ -347,6 +356,22 @@ def sync_backup_to_cloud(filename: str, db: Session = Depends(get_db)):
 
     if not source_path:
         raise HTTPException(status_code=404, detail=f"Backup file '{clean_name}' not found.")
+
+    # Strictly enforce: Only Quarterly Compliance Archives can be placed in Google Drive
+    is_quarterly = False
+    for b in manifest.get("backups", []):
+        if b.get("filename") == clean_name:
+            if b.get("type") == "Quarterly Archive" or "quarterly" in b.get("filepath", "").lower():
+                is_quarterly = True
+            break
+    if not is_quarterly and "quarterly" in source_path.lower():
+        is_quarterly = True
+
+    if not is_quarterly:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Google Drive folder is strictly reserved for Quarterly Compliance Archives. Daily rolling snapshots remain on local and secondary mirrored storage."
+        )
 
     dest_path = os.path.join(target_folder, clean_name)
     shutil.copy2(source_path, dest_path)
@@ -364,20 +389,20 @@ def sync_backup_to_cloud(filename: str, db: Session = Depends(get_db)):
 
     return {
         "success": True,
-        "message": f"Backup successfully copied to Google Drive: {dest_path}",
+        "message": f"Quarterly compliance archive successfully copied to Google Drive: {dest_path}",
         "destination": dest_path
     }
 
 
 @router.post("/sync-cloud-latest")
 def sync_latest_backup_to_cloud(db: Session = Depends(get_db)):
-    """Manually copy the latest snapshot (or generate one if needed) to Google Drive on demand."""
-    backups = list_all_backups()
-    if not backups:
-        # Generate an initial backup first
-        res = create_postgres_backup(db=db, notes="Manual on-demand backup for Google Drive", force=True)
-        filename = res["filename"]
-    else:
-        filename = backups[0]["filename"]
-
+    """Generate and sync the official Quarterly Compliance Archive to Google Drive on command."""
+    res = create_postgres_backup(
+        db=db,
+        notes="On-demand Quarterly Compliance Archive for Google Drive",
+        force=True,
+        is_quarterly_archive=True
+    )
+    backup_rec = res.get("backup", {})
+    filename = backup_rec.get("filename") or res.get("filename")
     return sync_backup_to_cloud(filename=filename, db=db)

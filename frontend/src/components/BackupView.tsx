@@ -568,23 +568,27 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNaviga
     };
 
     const confirmModal = Modal.confirm({
-      title: 'Manual Google Drive Backup',
+      title: 'Sync Quarterly Archive to Google Drive',
       icon: <GoogleOutlined style={{ color: '#0284c7' }} />,
       content: (
         <div style={{ marginTop: 8 }}>
-          <p>This will upload an encrypted database snapshot directly to your Google Drive destination:</p>
+          <p>
+            This generates the official <strong>Quarterly Compliance Archive</strong> and copies it directly into your mounted Google Drive folder on command:
+          </p>
           <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 6, padding: '8px 12px', fontSize: 13, marginBottom: 12 }}>
             <strong>Target Folder:</strong>
             <div style={{ color: '#0284c7', wordBreak: 'break-all', marginTop: 2 }}>{cloudConfig.target_folder}</div>
           </div>
-          <p style={{ fontSize: 12, color: '#64748b' }}>
-            {backups.length > 0
-              ? `Snapshot to upload: ${backups[0].filename}`
-              : 'A fresh database snapshot will be generated and uploaded.'}
-          </p>
+          <Alert
+            type="info"
+            showIcon
+            message="Quarterly Compliance Policy"
+            description="Daily rolling snapshots remain strictly on local and secondary mirrored storage. Only permanent quarterly archives are placed in Google Drive to keep cloud storage organized and within quota."
+            style={{ fontSize: 12 }}
+          />
         </div>
       ),
-      okText: 'Upload to Google Drive Now',
+      okText: 'Generate & Sync Quarterly Archive',
       okButtonProps: { style: { background: '#0284c7' } },
       cancelText: 'Cancel',
       onOk: () => {
@@ -745,15 +749,15 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNaviga
               Mirrored
             </Tag>
           )}
-          {cloudConfig.enabled && !synced && (
+          {cloudConfig.enabled && !synced && record.type === 'Quarterly Archive' && (
             <Button
               size="small"
               type="link"
               icon={<CloudUploadOutlined />}
               onClick={() => handleSyncToCloud(record.filename)}
-              title="Copy to Google Drive"
+              title="Copy Quarterly Compliance Archive to Google Drive"
             >
-              Sync
+              Sync to Drive
             </Button>
           )}
         </Space>
@@ -867,7 +871,7 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNaviga
                   color: '#0284c7',
                 }}
               >
-                ☁️ Backup to Google Drive
+                ☁️ Sync Quarterly Archive to Drive
               </Button>
 
               {isAdmin && (

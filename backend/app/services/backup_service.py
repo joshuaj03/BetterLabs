@@ -578,6 +578,22 @@ def apply_retention_policy(daily_days: int = 30, max_quarterly: int = 4) -> Dict
             if old_path != new_path:
                 shutil.move(old_path, new_path)
                 keeper["filepath"] = new_path
+            
+            # Auto-sync preserved quarterly archive to Google Drive folder if enabled
+            gd_config = manifest.get("google_drive", {})
+            if gd_config.get("enabled") and gd_config.get("target_folder"):
+                target_folder = gd_config["target_folder"]
+                if os.path.isdir(target_folder):
+                    dest_file = os.path.join(target_folder, keeper["filename"])
+                    if not os.path.exists(dest_file):
+                        try:
+                            shutil.copy2(new_path, dest_file)
+                            keeper["google_drive_synced"] = True
+                            gd_config["last_sync_time"] = now.isoformat()
+                            logger.info(f"Auto-synced consolidated quarterly archive to Google Drive: {dest_file}")
+                        except Exception as e:
+                            logger.warning(f"Failed to auto-sync quarterly archive to Google Drive: {e}")
+
             updated_backups.append(keeper)
             preserved_quarterly_count += 1
         else:
