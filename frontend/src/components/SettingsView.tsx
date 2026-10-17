@@ -157,7 +157,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
       });
       setDailyBackupTime(data.daily_backup_time || '20:00');
       setLogoSvgPreview(data.logo_svg || '');
-      setGoogleEmailInput(data.google_drive_auth_email || data.email || 'tdclab@gmail.com');
+      setGoogleEmailInput(data.google_drive_auth_email || '');
     } catch (err) {
       console.error(err);
       message.error('Failed to load laboratory master settings.');
@@ -184,6 +184,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
         values.license_no = values.registration_no;
       }
       values.daily_backup_time = dailyBackupTime || '20:00';
+      values.google_drive_auth_email = googleEmailInput.trim();
       const updated = await updateSettings(values);
       form.setFieldsValue(updated);
       message.success('Master settings and company profile saved successfully!');
@@ -1008,39 +1009,45 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
 
                         <Divider style={{ margin: '14px 0' }} />
 
-                        {/* Auth Status Banner */}
+                        {/* Auth / Sync Status Banner */}
                         <Form.Item
                           shouldUpdate={(prev, curr) =>
                             prev.google_drive_enabled !== curr.google_drive_enabled ||
+                            prev.google_drive_folder !== curr.google_drive_folder ||
                             prev.google_drive_auth_email !== curr.google_drive_auth_email
                           }
                           noStyle
                         >
                           {({ getFieldValue }) => {
                             const isEnabled = getFieldValue('google_drive_enabled');
-                            const email = getFieldValue('google_drive_auth_email');
+                            const folder = getFieldValue('google_drive_folder');
+                            const email = getFieldValue('google_drive_auth_email') || googleEmailInput;
+                            const isFolderValid = Boolean(folder && folder.trim());
                             return (
                               <div
                                 style={{
                                   padding: '14px 16px',
                                   borderRadius: 8,
-                                  background: isEnabled && email ? '#f0fdf4' : '#fffbeb',
-                                  border: `1px solid ${isEnabled && email ? '#bbf7d0' : '#fef08a'}`,
+                                  background: isEnabled && isFolderValid ? '#f0fdf4' : '#fffbeb',
+                                  border: `1px solid ${isEnabled && isFolderValid ? '#bbf7d0' : '#fef08a'}`,
                                   marginBottom: 16,
                                 }}
                               >
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                                  {isEnabled && email ? (
+                                  {isEnabled && isFolderValid ? (
                                     <CheckCircleFilled style={{ color: '#16a34a', fontSize: 18 }} />
                                   ) : (
                                     <CloseCircleFilled style={{ color: '#d97706', fontSize: 18 }} />
                                   )}
                                   <div>
-                                    <div style={{ fontWeight: 600, color: isEnabled && email ? '#166534' : '#92400e', fontSize: 13 }}>
-                                      {isEnabled && email ? 'Google Drive Linked & Active' : 'Authentication Pending'}
+                                    <div style={{ fontWeight: 600, color: isEnabled && isFolderValid ? '#166534' : '#92400e', fontSize: 13 }}>
+                                      {isEnabled && isFolderValid ? 'Google Drive Desktop Sync Active' : isEnabled ? 'Specify Google Drive Folder Path' : 'Google Drive Auto-Sync Disabled'}
                                     </div>
                                     <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
-                                      {email ? `Account: ${email}` : 'No Google account connected.'}
+                                      {isEnabled && isFolderValid
+                                        ? `Local Mount: ${folder} (Google Drive Desktop app handles cloud sync automatically)`
+                                        : 'Enable the toggle above and specify the mounted folder path where Google Drive for Desktop syncs.'}
+                                      {email && ` • Account: ${email}`}
                                     </div>
                                   </div>
                                 </div>
@@ -1050,7 +1057,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
                         </Form.Item>
 
                         <div style={{ marginBottom: 14 }}>
-                          <Text strong style={{ fontSize: 12 }}>Google Account Email</Text>
+                          <Text strong style={{ fontSize: 12 }}>Google Account Email (Optional Reference)</Text>
                           <Input
                             placeholder="e.g. tdclab@gmail.com"
                             value={googleEmailInput}
@@ -1067,14 +1074,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
                             loading={authGoogleLoading}
                             style={{ background: '#0284c7' }}
                           >
-                            Authenticate Account
+                            Save Account Email
                           </Button>
                           <Button
                             danger
-                            onClick={() => handleGoogleDriveAuth('disconnect')}
+                            onClick={() => {
+                              setGoogleEmailInput('');
+                              handleGoogleDriveAuth('disconnect');
+                            }}
                             loading={authGoogleLoading}
                           >
-                            Disconnect
+                            Clear
                           </Button>
                         </Space>
 
