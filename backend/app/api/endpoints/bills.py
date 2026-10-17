@@ -44,7 +44,7 @@ def get_bills(
     include_cancelled: bool = Query(True, description="Include cancelled bills"),
     from_date: Optional[str] = Query(None, description="Filter from bill date (YYYY-MM-DD or ISO)"),
     to_date: Optional[str] = Query(None, description="Filter to bill date (YYYY-MM-DD or ISO)"),
-    limit: int = Query(50, ge=1, le=1000),
+    limit: int = Query(50, ge=1, le=10000),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
 ) -> List[Bill]:

@@ -324,7 +324,7 @@ def get_pending_result_bills(
     from_date: Optional[str] = None,
     to_date: Optional[str] = None,
     limit: int = 100,
-) -> List[Bill]:
+) -> Tuple[List[Bill], int]:
     """Retrieve bills that either have no result entered yet or have pending/draft/partial results, with date filtering."""
     query = (
         db.query(Bill)
@@ -376,8 +376,10 @@ def get_pending_result_bills(
             )
         )
 
+    total_count = query.count()
     # Sorted by date & time descending (most recent clinical date & creation first, then sequential bill_no)
-    return query.order_by(desc(Bill.bill_date), desc(Bill.created_at), desc(Bill.bill_no)).limit(limit).all()
+    items = query.order_by(desc(Bill.bill_date), desc(Bill.created_at), desc(Bill.bill_no)).limit(limit).all()
+    return items, total_count
 
 
 def mark_result_as_printed(

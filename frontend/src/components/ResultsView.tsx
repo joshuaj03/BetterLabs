@@ -40,6 +40,7 @@ import {
   EditOutlined,
   CheckOutlined,
   EyeOutlined,
+  OrderedListOutlined,
   CalendarOutlined,
   ClockCircleOutlined,
   TeamOutlined,
@@ -195,6 +196,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
   );
   const [billSearch, setBillSearch] = useState('');
   const [loadingBills, setLoadingBills] = useState(false);
+  const [pendingQueueCount, setPendingQueueCount] = useState<number>(0);
 
   // ==========================================
   // Result Entry State
@@ -230,6 +232,15 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
   const [registryPage, setRegistryPage] = useState(1);
   const [registryPageSize, setRegistryPageSize] = useState(12);
   const [registryTotal, setRegistryTotal] = useState(0);
+
+  // Broad page size options with dynamic inclusion of total when <= 5000
+  const registryPageSizeOptions = useMemo(() => {
+    const defaults = [12, 25, 50, 100, 250, 500, 1000, 2000, 5000];
+    if (registryTotal > 12 && registryTotal <= 5000 && !defaults.includes(registryTotal)) {
+      return Array.from(new Set([...defaults, registryTotal])).sort((a, b) => a - b).map(String);
+    }
+    return defaults.map(String);
+  }, [registryTotal]);
 
   // Debounce search input by 300ms
   useEffect(() => {
@@ -288,7 +299,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
   const loadingBillRef = useRef<number | null>(null);
 
   // ==========================================
-  // Load Bills for Result Entry Dropdown
+  // Load Bills for Result Entry Dropdown & Accurate Pending Count
   // ==========================================
   const loadBillsList = async () => {
     try {
@@ -298,10 +309,13 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
       if (pendingOnly) {
         // Fetch only bills with unentered or pending/draft results
         const res = await getPendingResultBills({ from_date: fromDate, to_date: toDate, limit: 100 });
-        setBills(res);
+        const billList = Array.isArray(res) ? res : (res.items || []);
+        const totalCount = Array.isArray(res) ? res.length : (res.total ?? billList.length);
+        setBills(billList);
+        setPendingQueueCount(totalCount);
         // Only select default if no bill is currently chosen
-        if (!selectedBillId && res.length > 0) {
-          setSelectedBillId(res[0].id);
+        if (!selectedBillId && billList.length > 0) {
+          setSelectedBillId(billList[0].id);
         }
       } else {
         // Fetch all non-cancelled bills
@@ -311,7 +325,14 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
         if (!selectedBillId && billList.length > 0) {
           setSelectedBillId(billList[0].id);
         }
-
+        // Keep pending & incomplete badge strictly accurate
+        try {
+          const pendingRes = await getPendingResultBills({ limit: 1 });
+          const count = Array.isArray(pendingRes) ? pendingRes.length : (pendingRes.total ?? 0);
+          setPendingQueueCount(count);
+        } catch {
+          // silent
+        }
       }
     } catch (err: any) {
       console.error('Failed to load laboratory bills:', err);
@@ -1482,8 +1503,8 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
               <Space>
                 <ExperimentOutlined />
                 <span style={{ fontWeight: 600 }}>Result Entry Queue</span>
-                {bills.length > 0 && (
-                  <Badge count={bills.length} style={{ backgroundColor: '#0284c7' }} />
+                {pendingQueueCount > 0 && (
+                  <Badge count={pendingQueueCount} style={{ backgroundColor: '#0284c7' }} />
                 )}
               </Space>
             ),
@@ -1494,7 +1515,6 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
               <Space>
                 <FileTextOutlined />
                 <span style={{ fontWeight: 600 }}>Results Registry & Manage</span>
-                <Badge count={registryTotal || registryResults.length} overflowCount={99999} style={{ backgroundColor: '#7c3aed' }} />
               </Space>
             ),
 
@@ -3045,7 +3065,31 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                       { label: 'Draft (Pending)', value: 'Draft' },
                     ]}
                   />
-                  <Button icon={<ReloadOutlined />} onClick={() => loadResultsRegistry(registryPage, registryPageSize)} />
+                  <Button icon={<ReloadOutlined />} onClick={() => loadResultsRegistry(registryPage, registryPageSize)} title="Refresh Results" />
+                  {registryTotal > 12 && registryTotal <= 5000 && (
+                    registryPageSize >= registryTotal ? (
+                      <Button
+                        icon={<OrderedListOutlined />}
+                        onClick={() => {
+                          setRegistryPage(1);
+                          setRegistryPageSize(12);
+                        }}
+                      >
+                        Paginate (12 / page)
+                      </Button>
+                    ) : (
+                      <Button
+                        type="dashed"
+                        icon={<EyeOutlined />}
+                        onClick={() => {
+                          setRegistryPage(1);
+                          setRegistryPageSize(registryTotal);
+                        }}
+                      >
+                        View All on 1 Page ({registryTotal.toLocaleString()})
+                      </Button>
+                    )
+                  )}
                 </Space>
               </Col>
 
@@ -3073,11 +3117,19 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                 pageSize: registryPageSize,
                 total: registryTotal,
                 showSizeChanger: true,
-                pageSizeOptions: ['12', '25', '50', '100', '200'],
+                pageSizeOptions: registryPageSizeOptions,
                 showTotal: (total, range) => `${range[0]}-${range[1]} of ${total.toLocaleString()} results`,
+                onShowSizeChange: (_current, size) => {
+                  setRegistryPage(1);
+                  setRegistryPageSize(size);
+                },
                 onChange: (page, pageSize) => {
-                  setRegistryPage(page);
-                  setRegistryPageSize(pageSize);
+                  if (pageSize !== registryPageSize) {
+                    setRegistryPage(1);
+                    setRegistryPageSize(pageSize);
+                  } else {
+                    setRegistryPage(page);
+                  }
                 },
               }}
               size="middle"

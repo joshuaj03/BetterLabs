@@ -387,9 +387,11 @@ export const getPendingResultBills = async (params?: {
   from_date?: string;
   to_date?: string;
   limit?: number;
-}): Promise<Bill[]> => {
+}): Promise<PaginatedList<Bill>> => {
   const res = await apiClient.get<Bill[]>('/results/pending-bills', { params });
-  return res.data;
+  const totalHeader = res.headers['x-total-count'];
+  const total = totalHeader ? parseInt(totalHeader, 10) : res.data.length;
+  return { items: res.data, total };
 };
 
 export const getResultForBill = async (billId: number): Promise<LabResult> => {

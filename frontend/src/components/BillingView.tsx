@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   Card,
   Tabs,
@@ -16,7 +16,6 @@ import {
   message,
   Tooltip,
   Modal,
-  Badge,
   DatePicker,
   AutoComplete,
   Alert,
@@ -28,6 +27,7 @@ import {
   DeleteOutlined,
   PrinterOutlined,
   EyeOutlined,
+  OrderedListOutlined,
   CloseCircleOutlined,
   ExperimentOutlined,
   ExclamationCircleOutlined,
@@ -136,6 +136,15 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
   const [registryPage, setRegistryPage] = useState(1);
   const [registryPageSize, setRegistryPageSize] = useState(12);
   const [registryTotal, setRegistryTotal] = useState(0);
+
+  // Broad page size options with dynamic inclusion of total when <= 5000
+  const registryPageSizeOptions = useMemo(() => {
+    const defaults = [12, 25, 50, 100, 250, 500, 1000, 2000, 5000];
+    if (registryTotal > 12 && registryTotal <= 5000 && !defaults.includes(registryTotal)) {
+      return Array.from(new Set([...defaults, registryTotal])).sort((a, b) => a - b).map(String);
+    }
+    return defaults.map(String);
+  }, [registryTotal]);
 
   // Debounce search input by 300ms
   useEffect(() => {
@@ -1451,7 +1460,6 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
               <Space>
                 <FileTextOutlined />
                 <span>Bills Registry & Manage</span>
-                <Badge count={registryTotal || bills.length} overflowCount={99999} style={{ backgroundColor: '#0284c7' }} />
               </Space>
             ),
             children: (
@@ -1494,7 +1502,31 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
                             { label: 'Cancelled', value: 'Cancelled' },
                           ]}
                         />
-                        <Button icon={<ReloadOutlined />} onClick={() => loadBills(registryPage, registryPageSize)} />
+                        <Button icon={<ReloadOutlined />} onClick={() => loadBills(registryPage, registryPageSize)} title="Refresh Bills" />
+                        {registryTotal > 12 && registryTotal <= 5000 && (
+                          registryPageSize >= registryTotal ? (
+                            <Button
+                              icon={<OrderedListOutlined />}
+                              onClick={() => {
+                                setRegistryPage(1);
+                                setRegistryPageSize(12);
+                              }}
+                            >
+                              Paginate (12 / page)
+                            </Button>
+                          ) : (
+                            <Button
+                              type="dashed"
+                              icon={<EyeOutlined />}
+                              onClick={() => {
+                                setRegistryPage(1);
+                                setRegistryPageSize(registryTotal);
+                              }}
+                            >
+                              View All on 1 Page ({registryTotal.toLocaleString()})
+                            </Button>
+                          )
+                        )}
                       </Space>
                     </Col>
                   </Row>
@@ -1513,11 +1545,19 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
                       pageSize: registryPageSize,
                       total: registryTotal,
                       showSizeChanger: true,
-                      pageSizeOptions: ['12', '25', '50', '100', '200'],
+                      pageSizeOptions: registryPageSizeOptions,
                       showTotal: (total, range) => `${range[0]}-${range[1]} of ${total.toLocaleString()} bills`,
+                      onShowSizeChange: (_current, size) => {
+                        setRegistryPage(1);
+                        setRegistryPageSize(size);
+                      },
                       onChange: (page, pageSize) => {
-                        setRegistryPage(page);
-                        setRegistryPageSize(pageSize);
+                        if (pageSize !== registryPageSize) {
+                          setRegistryPage(1);
+                          setRegistryPageSize(pageSize);
+                        } else {
+                          setRegistryPage(page);
+                        }
                       },
                     }}
                     size="middle"
