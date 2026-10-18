@@ -178,3 +178,16 @@ This checklist tracks all phases and milestones for building **BetterLab**.
   - [ ] Background payload download and seamless application restart
 - [ ] WhatsApp integration for digital report sharing
 - [ ] Digital signatures for authorized signatories
+
+---
+
+## 🎨 Phase 8: Dynamic Visual Print Template Designer & Layout Customizer
+- [ ] **Print Layout Configuration Engine:**
+  - [ ] Database model and schema for customizable print templates (`print_templates`: bill_slip, result_report)
+  - [ ] Define position, font size, label, visibility, and data binding for each printable text box/field
+  - [ ] Support custom static text boxes, lab branding, patient banner fields, table columns, and signature blocks
+- [ ] **Visual Template Customizer UI (Admin Only):**
+  - [ ] Bill Slip Print Layout Editor (interactive field visibility, order, labels, and font sizing)
+  - [ ] Diagnostic Result A4 Report Layout Editor (configurable margins, column headers, reference range styling, and doctor/technician sign-off boxes)
+  - [ ] Real-time interactive print preview reflecting template adjustments on sample bills and results
+
