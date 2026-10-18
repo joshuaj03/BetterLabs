@@ -813,4 +813,280 @@ export const authenticateGoogleDrive = async (email: string, action: 'connect' |
   return res.data;
 };
 
+// ==============================================================================
+// REPORTS & ANALYTICS API (PHASE 5)
+// ==============================================================================
+
+export interface BillSummaryItem {
+  id: number;
+  bill_no: number;
+  created_at: string;
+  patient_id: number;
+  patient_name: string;
+  age_display: string;
+  gender: string;
+  phone: string;
+  doctor_id?: number | null;
+  doctor_name: string;
+  sub_total: number;
+  syringe_amount: number;
+  discount: number;
+  total_amount: number;
+  paid_amount: number;
+  due_amount: number;
+  payment_mode: string;
+  status: string;
+  tests_count: number;
+  test_names_summary: string;
+}
+
+export interface BillSummaryReport {
+  start_date?: string | null;
+  end_date?: string | null;
+  total_bills: number;
+  total_gross: number;
+  total_discount: number;
+  total_syringe: number;
+  total_net: number;
+  total_paid: number;
+  total_due: number;
+  cash_total: number;
+  upi_total: number;
+  card_total: number;
+  due_total: number;
+  items: BillSummaryItem[];
+}
+
+export interface BillDetailConstituentTest {
+  test_code: string;
+  test_name: string;
+  test_class: string;
+  department_name: string;
+  rate: number;
+}
+
+export interface BillDetailItem {
+  id: number;
+  bill_no: number;
+  created_at: string;
+  patient_id: number;
+  patient_name: string;
+  age_display: string;
+  gender: string;
+  phone: string;
+  doctor_name: string;
+  payment_mode: string;
+  sub_total: number;
+  syringe_amount: number;
+  discount: number;
+  total_amount: number;
+  paid_amount: number;
+  due_amount: number;
+  status: string;
+  tests: BillDetailConstituentTest[];
+}
+
+export interface BillDetailsReport {
+  start_date?: string | null;
+  end_date?: string | null;
+  total_bills: number;
+  total_tests_conducted: number;
+  total_gross: number;
+  total_discount: number;
+  total_net: number;
+  total_paid: number;
+  total_due: number;
+  items: BillDetailItem[];
+}
+
+export interface TestWiseItem {
+  test_id: number;
+  test_code: string;
+  test_name: string;
+  department_id?: number | null;
+  department_name: string;
+  test_class: string;
+  unit_rate: number;
+  count: number;
+  total_revenue: number;
+}
+
+export interface TestWiseReport {
+  start_date?: string | null;
+  end_date?: string | null;
+  total_tests_count: number;
+  routine_tests_count: number;
+  special_tests_count: number;
+  total_test_revenue: number;
+  routine_revenue: number;
+  special_revenue: number;
+  items: TestWiseItem[];
+}
+
+export interface DoctorWiseItem {
+  doctor_id: number;
+  doctor_name: string;
+  hospital_clinic: string;
+  patient_count: number;
+  total_billed_amount: number;
+  routine_count: number;
+  special_count: number;
+}
+
+export interface DoctorWiseReport {
+  start_date?: string | null;
+  end_date?: string | null;
+  total_doctors_count: number;
+  total_patients_referred: number;
+  total_referred_revenue: number;
+  items: DoctorWiseItem[];
+}
+
+export interface PatientClinicalObservation {
+  parameter_name: string;
+  result_value: string;
+  unit: string;
+  ref_range: string;
+  is_abnormal: boolean;
+}
+
+export interface PatientVisitHistory {
+  bill_id: number;
+  bill_no: number;
+  bill_date: string;
+  doctor_name: string;
+  total_amount: number;
+  paid_amount: number;
+  due_amount: number;
+  payment_mode: string;
+  tests_summary: string;
+  has_results: boolean;
+  result_status?: string | null;
+  technician_name?: string | null;
+  abnormal_count: number;
+  observations: PatientClinicalObservation[];
+}
+
+export interface PatientSummaryPeriodItem {
+  patient_id: number;
+  patient_name: string;
+  age_display: string;
+  gender: string;
+  phone: string;
+  total_visits: number;
+  total_tests: number;
+  total_billed: number;
+  first_visit?: string | null;
+  last_visit?: string | null;
+}
+
+export interface PatientWiseReport {
+  start_date?: string | null;
+  end_date?: string | null;
+  search?: string | null;
+  selected_patient?: {
+    id: number;
+    name: string;
+    age_display: string;
+    gender: string;
+    phone: string;
+    address: string;
+    blood_group: string;
+  } | null;
+  total_visits: number;
+  total_spent: number;
+  visits: PatientVisitHistory[];
+  patients_summary: PatientSummaryPeriodItem[];
+}
+
+export interface DashboardLiveStats {
+  today_billed: number;
+  today_collection: number;
+  today_due: number;
+  pending_results: number;
+  outsourced_tests: number;
+  recent_bills: Array<{
+    key: string;
+    billNo: string;
+    time: string;
+    date: string;
+    patient: string;
+    doctor: string;
+    tests: string;
+    amount: number;
+    status: string;
+  }>;
+}
+
+export const getBillSummaryReport = async (params?: {
+  start_date?: string;
+  end_date?: string;
+  doctor_id?: number;
+  payment_mode?: string;
+  is_due_only?: boolean;
+  limit?: number;
+}): Promise<BillSummaryReport> => {
+  const res = await apiClient.get<BillSummaryReport>('/reports/bill-summary', { params });
+  return res.data;
+};
+
+export const getBillDetailsReport = async (params?: {
+  start_date?: string;
+  end_date?: string;
+  doctor_id?: number;
+  department_id?: number;
+  test_class?: string;
+  payment_mode?: string;
+  limit?: number;
+}): Promise<BillDetailsReport> => {
+  const res = await apiClient.get<BillDetailsReport>('/reports/bill-details', { params });
+  return res.data;
+};
+
+export const getTestWiseReport = async (params?: {
+  start_date?: string;
+  end_date?: string;
+  test_id?: number;
+  department_id?: number;
+  test_class?: string;
+}): Promise<TestWiseReport> => {
+  const res = await apiClient.get<TestWiseReport>('/reports/test-wise', { params });
+  return res.data;
+};
+
+export const getDoctorWiseReport = async (params?: {
+  start_date?: string;
+  end_date?: string;
+  doctor_id?: number;
+}): Promise<DoctorWiseReport> => {
+  const res = await apiClient.get<DoctorWiseReport>('/reports/doctor-wise', { params });
+  return res.data;
+};
+
+export const getPatientWiseReport = async (params?: {
+  start_date?: string;
+  end_date?: string;
+  search?: string;
+  patient_id?: number;
+}): Promise<PatientWiseReport> => {
+  const res = await apiClient.get<PatientWiseReport>('/reports/patient-wise', { params });
+  return res.data;
+};
+
+export const getDashboardLiveStats = async (): Promise<DashboardLiveStats> => {
+  const res = await apiClient.get<DashboardLiveStats>('/reports/dashboard-stats');
+  return res.data;
+};
+
+export const exportReportExcel = async (
+  reportType: 'bill-summary' | 'test-wise' | 'doctor-wise',
+  params?: Record<string, any>
+): Promise<Blob> => {
+  const res = await apiClient.get(`/reports/${reportType}/export`, {
+    params,
+    responseType: 'blob',
+  });
+  return res.data;
+};
+
 

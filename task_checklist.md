@@ -119,31 +119,35 @@ This checklist tracks all phases and milestones for building **BetterLab**.
 
 ---
 
-## 📊 Phase 5: Analytics & Business Reports (🚧 PENDING IMPLEMENTATION)
-- [ ] **Financial Privacy Guard:** Strict enforcement of amount masking for non-admin staff (`₹ •••`)
-- [ ] **Lab Bill Summary Report (Admin Only):**
-  - [ ] Date-range filtered collection summary (Total Billed, Total Collected, Total Due)
-  - [ ] Payment mode breakdown (Cash vs UPI vs Card vs Due)
-  - [ ] Export to Excel and PDF / Print
-- [ ] **Lab Bill Details Report (Admin Only):**
-  - [ ] Itemized report with bill items, tests, and amounts
-  - [ ] Export to Excel and PDF / Print
-- [ ] **Lab Test-wise Report:**
-  - [ ] Test frequency and volume summary
-  - [ ] Revenue breakdown (Admin only)
-  - [ ] Breakdown by Routine (In-house) vs Special (External)
-  - [ ] Filter by specific test
-- [ ] **Doctor-wise Referral Report:**
-  - [ ] Number of patients referred per doctor
-  - [ ] Referral revenue per doctor (split by Routine vs Special) (Admin only)
-  - [ ] Export to Excel and PDF / Print
-- [ ] **Patient-wise Filter & History Report (All Roles):**
-  - [ ] Search and filter reports by Patient Name, Patient ID, or Phone
-  - [ ] Comprehensive patient visit and longitudinal test history over time
-  - [ ] Export to Excel and PDF / Print
-- [ ] **Live Dashboard KPI & Charts:**
-  - [ ] Connect Dashboard KPI cards (Today's Billed, Net Collection, Pending Results) to live database queries
-  - [ ] Real-time recent bills table on dashboard
+## 📊 Phase 5: Analytics & Business Reports (✅ COMPLETED)
+- [x] **Financial Privacy Guard:** Strict enforcement of amount masking for non-admin staff (`₹ •••`)
+- [x] **Lab Bill Summary Report:**
+  - [x] Date-range filtered collection summary (Total Billed, Total Collected, Total Due)
+  - [x] Payment mode breakdown (Cash vs UPI vs Card vs Due)
+  - [x] Direct Print, Print to PDF, and native Excel export
+- [x] **Lab Bill Details Report:**
+  - [x] Itemized report with bill items, constituent tests, departments, rates, and classification
+  - [x] Expandable nested sub-tables for each bill
+  - [x] Direct Print, Print to PDF, and export
+- [x] **Lab Test-wise Report:**
+  - [x] Test frequency and volume summary
+  - [x] Revenue breakdown (masked for non-admin)
+  - [x] Breakdown by Routine (In-house) vs Special (External)
+  - [x] Filter by Department, specific test, and classification
+  - [x] Direct Print, Print to PDF, and Excel export
+- [x] **Doctor-wise Referral Report:**
+  - [x] Number of patients referred per doctor
+  - [x] Referral revenue per doctor
+  - [x] Direct filter drill-down to view bills for any doctor
+  - [x] Direct Print, Print to PDF, and Excel export
+- [x] **Patient-wise Filter & History Report (All Roles):**
+  - [x] Dual-mode: Period aggregate summary of all patients OR single patient clinical timeline
+  - [x] Search by Patient Name, Phone number, or Bill number
+  - [x] Longitudinal clinical timeline showing all historical visits, billed tests, and discrete lab results (analyte, observed value, unit, reference range, abnormal flag)
+  - [x] Direct Print, Print to PDF, and Email report
+- [x] **Live Dashboard KPI & Metrics:**
+  - [x] Connected Dashboard KPI cards (Today's Billed, Net Collection, Pending Results, Outsourced Tests) to live database queries
+  - [x] Real-time recent bills table with live PostgreSQL data
 
 ---
 

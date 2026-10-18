@@ -26,3 +26,24 @@ def setup_test_db():
     finally:
         db.close()
     yield
+
+
+@pytest.fixture
+def db_session():
+    """Provide a database session for a test."""
+    from app.db.session import SessionLocal
+    session = SessionLocal()
+    try:
+        yield session
+    finally:
+        session.close()
+
+
+@pytest.fixture(scope="module")
+def client():
+    """Create a TestClient with application lifespan active."""
+    from fastapi.testclient import TestClient
+    from app.main import app
+    with TestClient(app) as test_client:
+        yield test_client
+

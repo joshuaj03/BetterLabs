@@ -43,7 +43,8 @@ import { DoctorsView } from './components/DoctorsView';
 import { EmployeesView } from './components/EmployeesView';
 import { SettingsView } from './components/SettingsView';
 import { BackupView } from './components/BackupView';
-import { getSettings, type LabSetting } from './api/client';
+import { ReportsView } from './components/ReportsView';
+import { getSettings, getDashboardLiveStats, type LabSetting, type DashboardLiveStats } from './api/client';
 import axios from 'axios';
 
 const { Header, Sider, Content } = Layout;
@@ -72,9 +73,11 @@ const getMenuItems = (admin: boolean): MenuItem[] => {
       icon: <BarChartOutlined />,
       label: 'Reports & Analytics',
       children: [
-        { key: 'patient-report', label: 'Patient-Wise Report' },
-        { key: 'bill-summary', label: 'Lab Bill Summary' },
-        { key: 'routine-vs-special', label: 'Routine vs Special' },
+        { key: 'bill-summary', label: '1. Bill-Wise Summary' },
+        { key: 'bill-details', label: '2. Bill Details (Itemized)' },
+        { key: 'test-wise', label: '3. Test-Wise Volume & Revenue' },
+        { key: 'doctor-wise', label: '4. Doctor Referral Report' },
+        { key: 'patient-wise', label: '5. Patient-Wise History' },
       ],
     },
     { key: 'backup', icon: <CloudSyncOutlined />, label: 'Backup & Restore' },
@@ -96,12 +99,26 @@ export const App: React.FC = () => {
   const [isAdmin, setIsAdmin] = useState(true); // Toggle to simulate Staff vs Admin mode
   const [selectedBillIdForResult, setSelectedBillIdForResult] = useState<number | null>(null);
   const [companyProfile, setCompanyProfile] = useState<LabSetting | null>(null);
+  const [liveStats, setLiveStats] = useState<DashboardLiveStats | null>(null);
 
   // Load Laboratory Master Settings & Profile
   useEffect(() => {
     getSettings()
       .then((data) => setCompanyProfile(data))
       .catch((err) => console.error('Could not load company profile:', err));
+  }, []);
+
+  // Fetch Live Dashboard Stats
+  const loadDashboardStats = () => {
+    getDashboardLiveStats()
+      .then((stats) => setLiveStats(stats))
+      .catch((err) => console.error('Could not fetch live dashboard stats:', err));
+  };
+
+  useEffect(() => {
+    loadDashboardStats();
+    const interval = setInterval(loadDashboardStats, 15000);
+    return () => clearInterval(interval);
   }, []);
 
   // Clock
@@ -210,6 +227,21 @@ export const App: React.FC = () => {
         return <SettingsView isAdmin={isAdmin} onSettingsSaved={(s) => setCompanyProfile(s)} />;
       case 'backup':
         return <BackupView isAdmin={isAdmin} onNavigate={(key) => setSelectedKey(key)} />;
+      case 'reports':
+      case 'bill-summary':
+      case 'bill-details':
+      case 'test-wise':
+      case 'doctor-wise':
+      case 'patient-wise':
+      case 'patient-report':
+      case 'routine-vs-special': {
+        let tab = 'bill-summary';
+        if (selectedKey === 'patient-report' || selectedKey === 'patient-wise') tab = 'patient-wise';
+        else if (selectedKey === 'routine-vs-special' || selectedKey === 'test-wise') tab = 'test-wise';
+        else if (selectedKey === 'bill-details') tab = 'bill-details';
+        else if (selectedKey === 'doctor-wise') tab = 'doctor-wise';
+        return <ReportsView isAdmin={isAdmin} initialTab={tab} />;
+      }
       case 'dashboard':
       default:
         return (
@@ -220,8 +252,7 @@ export const App: React.FC = () => {
                 <Card bordered={false} style={{ boxShadow: '0 1px 3px 0 rgb(0 0 0 / 0.05)' }}>
                   <Statistic
                     title={<Text type="secondary" strong>Today's Patients Billed</Text>}
-                    value={28}
-                    suffix={<span style={{ fontSize: 14, color: '#10b981' }}>+4 vs yesterday</span>}
+                    value={liveStats?.today_billed ?? 0}
                     valueStyle={{ color: '#0284c7', fontWeight: 700 }}
                   />
                 </Card>
@@ -230,7 +261,7 @@ export const App: React.FC = () => {
                 <Card bordered={false} style={{ boxShadow: '0 1px 3px 0 rgb(0 0 0 / 0.05)' }}>
                   <Statistic
                     title={<Text type="secondary" strong>Today's Net Collection</Text>}
-                    value={isAdmin ? 7630 : 0}
+                    value={isAdmin ? (liveStats?.today_collection ?? 0) : 0}
                     precision={2}
                     prefix={isAdmin ? '₹' : ''}
                     valueStyle={{ color: '#10b981', fontWeight: 700 }}
@@ -242,7 +273,7 @@ export const App: React.FC = () => {
                 <Card bordered={false} style={{ boxShadow: '0 1px 3px 0 rgb(0 0 0 / 0.05)' }}>
                   <Statistic
                     title={<Text type="secondary" strong>Pending Test Results</Text>}
-                    value={6}
+                    value={liveStats?.pending_results ?? 0}
                     valueStyle={{ color: '#f59e0b', fontWeight: 700 }}
                     suffix={<Tag color="gold" style={{ marginLeft: 8 }}>In Progress</Tag>}
                   />
@@ -252,7 +283,7 @@ export const App: React.FC = () => {
                 <Card bordered={false} style={{ boxShadow: '0 1px 3px 0 rgb(0 0 0 / 0.05)' }}>
                   <Statistic
                     title={<Text type="secondary" strong>Outsourced (Special) Tests</Text>}
-                    value={2}
+                    value={liveStats?.outsourced_tests ?? 0}
                     valueStyle={{ color: '#6366f1', fontWeight: 700 }}
                     suffix={<Tag color="purple">External Lab</Tag>}
                   />
@@ -323,14 +354,21 @@ export const App: React.FC = () => {
                 <Space>
                   <FileTextOutlined style={{ color: '#0284c7' }} />
                   <span>Recent Laboratory Bills (Today)</span>
-                  <Badge count={recentBills.length} style={{ backgroundColor: '#0284c7' }} />
+                  <Badge
+                    count={liveStats?.recent_bills ? liveStats.recent_bills.length : recentBills.length}
+                    style={{ backgroundColor: '#0284c7' }}
+                  />
                 </Space>
               }
               bordered={false}
               style={{ boxShadow: '0 1px 3px 0 rgb(0 0 0 / 0.05)' }}
             >
               <Table
-                dataSource={recentBills}
+                dataSource={
+                  liveStats?.recent_bills && liveStats.recent_bills.length > 0
+                    ? liveStats.recent_bills
+                    : recentBills
+                }
                 columns={billColumns}
                 pagination={false}
                 size="middle"
