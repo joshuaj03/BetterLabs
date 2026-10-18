@@ -27,34 +27,48 @@
 - **Receipt Preview:** Gated preview matching official bill receipt specifications.
 - **RBAC Privacy:** Rates and revenue figures are restricted to Administrator view; staff operate in privacy mode (`₹ •••`).
 
-### 4. Lab Results Entry (In Progress 🚧)
-- Bill-to-result queue linking itemized bills to technician entry forms.
-- Dynamic parameter fields with reference range comparison and abnormal value flagging.
-- Conditional antibiotic sensitivity grid for positive Urine Culture tests.
-- Approval and verification status lifecycle (Draft ➔ Completed ➔ Approved).
+### 4. Lab Results Entry & Diagnostic Reports ✅
+- **Department Workflow:** Dynamic department extraction, segmented observations entry, and department-level locking with unlock reasons.
+- **Instance-level Customization:** Parameter values, units, and biological reference ranges are editable directly on result instances without altering master definitions.
+- **Abnormal Findings Flagging:** High-contrast bold styling with abnormal indicators.
+- **Urine Culture & Sensitivity:** Dynamic workflow activating antibiotic sensitivity matrix conditionally upon positive growth.
+- **Diagnostic A4 Reports:** High-quality letterhead report with dual logos, patient demographics banner, 4-column test table, and doctor/technician sign-off.
+- **Print Anytime:** Unrestricted re-printing of completed and locked diagnostic reports.
 
-### 5. Document Generation & Reports (Planned 📅)
-- Official A4 Diagnostic Test Report with lab letterhead, dual logos, and 3-column layout.
-- Date-range analytics: Bill Summary, Itemized Details, Routine vs Special tests, Doctor Referrals, and Patient Longitudinal History.
-- Export to PDF and Excel.
+### 5. Bill & Result Records Management ✅
+- **Server-Side Pagination:** Fast pagination across 160,000+ historical records with page sizes up to 100/page or full-page view.
+- **Date & Time Sorting:** Chronological ordering (newest first) with from-to date filtering.
+- **Comprehensive Search:** Full-text search by Bill #, Patient Name, Phone Number, Doctor, and Technician.
+
+### 6. Automated Backup, Retention & Cloud Mount Sync ✅
+- **Database Engine:** PostgreSQL 14 (`pg_dump` with `.sql.gz` gzip compression).
+- **Dual Destination Storage:** Primary local storage path + secondary mirrored path (e.g. external USB/hard drive).
+- **Automated Rolling Retention:** 30-day rolling daily backup window with automatic cleanup of intermediate snapshots.
+- **Quarterly Compliance Archives:** Permanent quarterly milestone archives (Q1, Q2, Q3, Q4) synced automatically and on-command to Google Drive for Desktop mount.
+- **Full Restoration Suite:** One-click restoration from BetterLab `.sql.gz` backups and legacy `.BAC` / `.bak` archives.
+
+### 7. Analytics & Business Reports (In Progress / Next Milestone 🚧)
+- Date-range analytics: Lab Bill Collection Summary, Itemized Details Report, Routine vs Special Tests, Doctor Referrals, and Longitudinal Patient History.
+- Live Dashboard KPI cards connected to real-time database queries.
+- Export to Excel and PDF / Print.
 
 ---
 
 ## 🛠️ Technology Stack
 
 - **Backend:** Python 3.14, FastAPI, SQLAlchemy 2.0 ORM, Pydantic v2, Uvicorn
-- **Database:** PostgreSQL 16 (port 5432, database `betterlabs`) with SQLite dev fallback
+- **Database:** PostgreSQL 14 (port 5432, database `betterlabs`) with SQLite dev fallback
 - **Frontend:** React 18, TypeScript, Vite, Ant Design (antd) 5.x, Dayjs
-- **Testing:** Pytest (18 automated tests passing)
+- **Testing:** Pytest (29 automated tests passing, 100% green)
 
 ---
 
 ## 🚀 Quickstart & Local Development
 
 ### 1. Prerequisites
-- Python 3.12+ (virtual environment located in `.venv`)
+- Python 3.14 (virtual environment located in `.venv`)
 - Node.js 18+ and npm
-- PostgreSQL 16 running on port 5432
+- PostgreSQL 14 running on port 5432
 
 ### 2. Backend Setup
 ```bash
@@ -87,12 +101,10 @@ Web application is accessible at `http://localhost:5173`.
 ---
 
 ## 🌿 Git Branching Workflow
-- `feature/v1`: Active feature development branch where new modules and refinements are implemented.
-- `develop`: Integration branch where feature branches are merged and tested.
+- Active development: Feature or milestone branch cut from `develop`.
+- `develop`: Integration branch where milestone branches are merged and verified.
 - `main`: Candidate testing and certification branch.
-- `master`: Production release branch (only merged after explicit certification and user approval).
-
-> **Note:** All active commits remain strictly on `feature/v1` until user approval is given to merge.
+- `master`: Production release branch (only merged after explicit user approval).
 
 ---
 

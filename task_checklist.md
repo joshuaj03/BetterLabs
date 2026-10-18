@@ -9,11 +9,11 @@ This checklist tracks all phases and milestones for building **BetterLab**.
 - [x] Analyze legacy backup (`TDC1.bak`) and extract database schema & metadata
 - [x] Document project context, specifications, and architecture in `memory.md`
 - [x] Initialize project repository structure (`frontend/`, `backend/`, `scripts/`, `docs/`)
-- [x] Setup backend foundation (**Python 3.12+** + FastAPI + SQLAlchemy + Alembic + Pydantic v2)
-- [x] Setup database configuration (PostgreSQL with auto-provisioning & resilient SQLite dev fallback)
+- [x] Setup backend foundation (**Python 3.14** + FastAPI + SQLAlchemy 2.0 + Pydantic v2)
+- [x] Setup database configuration (PostgreSQL 14 with auto-provisioning & resilient SQLite dev fallback)
 - [x] Setup frontend foundation (Vite + React + TypeScript + Ant Design with modern medical theme)
-- [x] Create modern, streamlined Lab Dashboard (pure diagnostic lab focus; eliminate legacy hospital clutter)
-- [ ] Setup 1-click desktop launcher script for staff (starts backend + frontend in app mode)
+- [x] Create modern, streamlined Lab Dashboard shell (KPI cards, quick actions, recent bills)
+- [ ] Setup 1-click desktop launcher script for staff (starts backend + frontend in desktop app mode)
 - [x] Create basic `.env`, `.gitignore`, and developer guide
 
 ---
@@ -25,130 +25,156 @@ This checklist tracks all phases and milestones for building **BetterLab**.
   - [x] Test Parameters (`LabTestParameter`: parameter, rate, unit, department_id, ref_range)
   - [x] Tests & Profiles (`LabTest`: test_code, test_name, department_id, test_class [Routine/Special], hide_test_name_in_result, total_amount)
   - [x] Test-Parameter Links (`LabTestParameterLink`: lab_test_id, parameter_id, display_order)
-  - [x] Doctors (`Doctor`: name, qualification, hospital_clinic, phone, email, commission_percentage, is_active)
-  - [ ] Patients (`Patient`: name, age, dob, gender, phone, address, created_at)
-  - [ ] Bills (`Bill`: bill_no, patient_id, doctor_id, total, discount, paid, due, payment_mode, created_at)
-  - [ ] Bill Items (`BillItem`: bill_id, lab_test_id, price)
-  - [ ] Test Results (`LabResult`: bill_id, test_id, parameter_id, value, is_abnormal, remarks)
-  - [ ] Antibiotic Sensitivity (`CultureAntibioticResult`: bill_id, test_id, organism, antibiotic_name, sensitivity_pattern, zone_diameter)
-  - [ ] Lab Settings (`LabSetting`: lab_name, address, phone, header_text, logo, license_nos)
+  - [x] Doctors (`Doctor`: name, qualification, hospital_clinic, phone, email, is_active)
+  - [x] Patients (`Patient`: name, age_years, age_months, age_days, dob, gender, phone, address, blood_group, created_at)
+  - [x] Bills (`Bill`: bill_no, patient_id, doctor_id, total, discount, syringe_amount, paid, due, payment_mode, created_at)
+  - [x] Bill Items (`BillItem`: bill_id, lab_test_id, price)
+  - [x] Test Results (`LabResult`: bill_id, technician_name, printed_departments, created_at, updated_at)
+  - [x] Result Items (`LabResultItem`: lab_result_id, lab_test_id, parameter_id, value, is_abnormal, unit, ref_range, remarks, is_locked)
+  - [x] Antibiotic Sensitivity (`LabCultureSensitivity`: bill_id, specimen, growth, organism, antibiotic_name, sensitivity_pattern, zone_diameter)
+  - [x] Lab Settings (`LabSetting`: lab_name, address, telephone, mobile, registration_no, email, website, header_text, logo, license_nos, backup_paths, retention_settings)
+  - [x] Employees (`Employee`: name, designation, phone, date_of_birth, date_of_joining, is_active, is_admin)
+  - [x] Audit Logs (`AuditLog`: event_type, entity_type, entity_id, description, staff_name, timestamp)
 - [x] **Seed & Clinical Defaults:**
   - [x] Standard clinical departments (Biochemistry, Hematology, Clinical Pathology, Microbiology, Serology, Hormones)
   - [x] Real-world test parameters with units and reference ranges
   - [x] Single and multi-parameter test panels (FBS, SUG, CBC, LIPID, ELEC, URINE, THYROID)
-- [ ] **Legacy Data Migration Utility:**
-  - [ ] Extract legacy parameters, test profiles, doctors, bills & results from `TDC1.bak`
+- [x] **Legacy Data Migration Utility:**
+  - [x] Extract legacy parameters, test profiles, doctors, bills & results from `TDC1.bak` / `.BAC` (160,973 bills & 543,827 results migrated)
+  - [x] Direct MTF 8KB page parsing, UTF-16LE decoding, NUL byte sanitization, batch commits & live progress bar
 - [x] **Master Data CRUD Screens (Frontend):**
   - [x] Test Parameters Master (Add/Edit modal with exact fields, delete, search, department filter)
   - [x] Lab Tests & Profiles Master (Add/Edit modal with test code, name, department, routine/special, hide-name checkbox, parameter row adder, auto-calculated total amount)
-  - [x] Admin vs Staff View (Role-based toggle hiding financial amounts for non-admins)
+  - [x] Admin vs Staff View (Role-based toggle hiding financial amounts `₹ •••` for non-admins)
   - [x] Doctor Master (manage referring doctors + default `"SELF"`, Add/Edit modal, search, delete protection)
-  - [ ] Lab Profile & Settings (customize letterhead, logo, print margins)
+  - [x] Employees & Staff Directory (Add/Edit employee, custom designation, DOB/DOJ date pickers, admin role)
+  - [x] Lab Profile & Settings (Company name, phone, address, registration no, dual logo, print margins, past date toggle)
 
 ---
 
 ## 🧾 Phase 2: Core Patient Registration & Billing Module
-- [ ] **Collaborative Bill Layout Review:** Confirm final bill slip fields and modifications with user
-- [ ] **Bill Number Generator Service:**
-  - [ ] Annual sequence reset logic (`yyyydddd`, e.g., `20260001`)
-  - [ ] Thread-safe, collision-free bill number generation
-- [ ] **Patient Management & Fast Registration:**
-  - [ ] Fast search by phone number or patient name (auto-fill returning patients via F12)
-  - [ ] Quick patient registration dialog
-- [ ] **New Bill Creation Workflow:**
-  - [ ] Keyboard-optimized interface (fast tab navigation)
-  - [ ] Searchable multi-select test/profile picker with live price summation
-  - [ ] Doctor selector with fast autocomplete (`SELF` as default)
-  - [ ] Discount and final amount calculation
-  - [ ] Payment processing: Cash, UPI, Card, Partial payments (tracking dues)
-- [ ] **Bill Slip Printing:**
-  - [ ] Half-A4 / slip print layout conforming to approved reference design
-  - [ ] 1-click print triggering system printer dialog
+- [x] **Collaborative Bill Layout Review:** Confirm final bill slip fields and modifications with user
+- [x] **Bill Number Generator Service:**
+  - [x] Annual sequence reset logic (`yyyydddd`, e.g., `20260001`)
+  - [x] Thread-safe, collision-free bill number generation
+- [x] **Patient Management & Fast Registration:**
+  - [x] Fast search by phone number or patient name (auto-fill returning patients via F12)
+  - [x] Quick patient registration dialog with full word Age stepper (`Years`, `Months`, `Days`)
+- [x] **New Bill Creation Workflow:**
+  - [x] Keyboard-optimized interface (Enter navigation, dropdown selection without premature interception)
+  - [x] Searchable multi-select test/profile picker with live price summation (F2 hotkey)
+  - [x] Doctor selector with fast autocomplete (`SELF` as default)
+  - [x] Discount, disposable syringe charge, and final net amount calculation
+  - [x] Payment processing: Cash, UPI, Card, Partial payments (tracking dues)
+  - [x] Prominent Change Return Alert banner (`Give Back Change: ₹XX.XX`)
+  - [x] Itemized panel breakdown with individual sub-item prices
+  - [x] Global shortcuts: `F5` / `Ctrl+S` (Save), `F6` (Save & Print), `F2` (Test Search), `F12` (Patient Name)
+- [x] **Bill Slip Printing:**
+  - [x] Half-A4 / slip print layout conforming to approved reference design (`BillingPreview.tsx`)
+  - [x] 1-click print triggering system printer dialog
 
 ---
 
 ## 🔬 Phase 3: Laboratory Result Entry & Report Generation
-- [ ] **Collaborative Result Layout Review:** Confirm final report template and modifications with user
-- [ ] **Result Entry Interface:**
-  - [ ] Pending results queue filtered by date and bill number
-  - [ ] Tabular parameter entry showing Unit and Reference Range
-  - [ ] Automatic Abnormal / Critical Value flagging (High / Low indicators)
-  - [ ] Routine vs. Special test indicator
-  - [ ] **Urine CA (Culture & Sensitivity) Workflow:**
-    - [ ] Growth toggle / organism input
-    - [ ] Conditionally activate Antibiotic Sensitivity grid ONLY if positive growth is observed
-    - [ ] Standard negative finding entry if sterile/no growth
-  - [ ] Status workflow: `Pending` ➔ `In Progress` ➔ `Completed` / `Verified`
-- [ ] **Laboratory Report PDF Generation & Printing:**
-  - [ ] High-quality A4 laboratory test report layout matching approved reference image
-  - [ ] Configurable lab header/letterhead with logo, contact, accreditation details
-  - [ ] Patient demographics header (Name, Age, Gender, Ref Doctor, Date, Bill No)
-  - [ ] Formatted parameter tables with clear abnormal highlights
-  - [ ] Technician and Lab In-charge sign-off section
-  - [ ] Direct print and PDF download support
+- [x] **Collaborative Result Layout Review:** Confirm final report template and modifications with user
+- [x] **Result Entry Interface:**
+  - [x] Pending results queue filtered by date and bill number
+  - [x] Department sidebar and segmented department observations entry
+  - [x] Tabular parameter entry showing Unit and Reference Range (editable per instance)
+  - [x] Automatic Abnormal / Critical Value flagging (bold black text, dark badge indicator)
+  - [x] Routine vs. Special test indicator
+  - [x] **Urine CA (Culture & Sensitivity) Workflow:**
+    - [x] Growth toggle / specimen / organism input
+    - [x] Conditionally activate Antibiotic Sensitivity matrix ONLY if positive growth is observed
+    - [x] Standard negative finding entry if sterile/no growth
+  - [x] Status workflow: `Pending` ➔ `In Progress` ➔ `Completed` ➔ `Locked / Approved`
+  - [x] Department-level locking and unlocking with reason
+  - [x] Technician selector linked to Employees directory
+- [x] **Laboratory Report PDF Generation & Printing:**
+  - [x] High-quality A4 laboratory test report layout matching TDC approved reference image
+  - [x] Configurable lab letterhead with dual logos, address, phone, registration no
+  - [x] Patient demographics header (Name, Age, Gender, Ref Doctor, Date, Bill No, Sample Received Time, Report Time)
+  - [x] 4-column parameter table (`Name of test`, `Result`, `Reference range`, `Unit`)
+  - [x] Technician and Lab In-charge sign-off section
+  - [x] Direct print and print anytime support (even if locked)
 
 ---
 
 ## 🔍 Phase 4: Bill & Result Records Management
-- [ ] **Bill Search & History:**
-  - [ ] Search by Bill No (`yyyydddd`), Patient Name, Phone, or Date range
-  - [ ] View bill details, payment history, outstanding balances
-  - [ ] Reprint bill slips
-  - [ ] Edit bill permissions (role-restricted) with audit log
-- [ ] **Result Archive & Lookup:**
-  - [ ] Instant search for past results by patient
-  - [ ] View chronological test history for a patient
-  - [ ] Reprint / regenerate past PDF reports
+- [x] **Bill Search & History (Bill Registry):**
+  - [x] Server-side pagination across 160k+ records (12, 25, 50, 100, 200, view all)
+  - [x] Sorted by date and time (newest first)
+  - [x] Date-wise from-to filtering
+  - [x] Full-text search by Bill No (`yyyydddd`), Patient Name, Phone, Doctor
+  - [x] View bill details, payment status, outstanding balances
+  - [x] Reprint bill slips
+  - [x] Edit bill workflow prior to result entry
+- [x] **Result Archive & Lookup (Results Registry):**
+  - [x] Instant search for past results by patient, bill #, doctor, technician
+  - [x] Sorted by date and time (newest first)
+  - [x] Date-wise from-to filtering
+  - [x] Result status filter (Pending/Draft, Completed, Printed & Locked)
+  - [x] Dedicated pending queue count badge
+  - [x] Reprint / regenerate past PDF reports anytime
 
 ---
 
-## 📊 Phase 5: Analytics & Business Reports
-- [ ] **Financial Privacy Guard:** Enforce that all amount/financial figures are strictly restricted to Admin users
+## 📊 Phase 5: Analytics & Business Reports (🚧 PENDING IMPLEMENTATION)
+- [ ] **Financial Privacy Guard:** Strict enforcement of amount masking for non-admin staff (`₹ •••`)
 - [ ] **Lab Bill Summary Report (Admin Only):**
   - [ ] Date-range filtered collection summary (Total Billed, Total Collected, Total Due)
-  - [ ] Payment mode breakdown (Cash vs UPI vs Card)
-  - [ ] Export to Excel and PDF
+  - [ ] Payment mode breakdown (Cash vs UPI vs Card vs Due)
+  - [ ] Export to Excel and PDF / Print
 - [ ] **Lab Bill Details Report (Admin Only):**
   - [ ] Itemized report with bill items, tests, and amounts
-  - [ ] Export to Excel and PDF
+  - [ ] Export to Excel and PDF / Print
 - [ ] **Lab Test-wise Report:**
   - [ ] Test frequency and volume summary
   - [ ] Revenue breakdown (Admin only)
   - [ ] Breakdown by Routine (In-house) vs Special (External)
   - [ ] Filter by specific test
-- [ ] **Doctor-wise Report:**
-  - [ ] Number of patients per doctor
+- [ ] **Doctor-wise Referral Report:**
+  - [ ] Number of patients referred per doctor
   - [ ] Referral revenue per doctor (split by Routine vs Special) (Admin only)
-  - [ ] Export to Excel and PDF
+  - [ ] Export to Excel and PDF / Print
 - [ ] **Patient-wise Filter & History Report (All Roles):**
   - [ ] Search and filter reports by Patient Name, Patient ID, or Phone
-  - [ ] Comprehensive patient visit and test history over time
-  - [ ] Export to Excel and PDF
+  - [ ] Comprehensive patient visit and longitudinal test history over time
+  - [ ] Export to Excel and PDF / Print
+- [ ] **Live Dashboard KPI & Charts:**
+  - [ ] Connect Dashboard KPI cards (Today's Billed, Net Collection, Pending Results) to live database queries
+  - [ ] Real-time recent bills table on dashboard
 
 ---
 
 ## 🛡️ Phase 6: System Administration & Hardening
-- [ ] User management with role-based access control (Admin, Receptionist, Technician)
-- [ ] Comprehensive audit log tracking all edits, deletions, and adjustments
-- [ ] **Automated Backup & Retention Manager:**
-  - [ ] Unified single local backup folder (`backups/`)
-  - [ ] Daily end-of-day cumulative full backup
-  - [ ] End-of-quarter consolidation: Archive latest full backup as quarterly milestone + sync to Google Drive
-  - [ ] Automated purge of intermediate daily backups for elapsed quarters (retaining 4 quarterly backups/year)
-- [ ] **Windows 7 Pentium Host Environment Validation:**
-  - [ ] Install and configure **PostgreSQL 14** (port 5432, `betterlabs`) as background Windows service
-  - [ ] Configure PyInstaller bundle with Windows 7 compatibility bridge (`api-ms-win-core-path-l1-1-0.dll` + UCRT)
-- [ ] Standalone 1-click desktop packaging (bundled executable / desktop shortcut launching in Chrome/Edge App Mode)
-- [ ] Multi-PC local network access validation (Host PC server + Client PCs over LAN at `http://<host-ip>:8000`)
+- [x] User management with role-based access control (Admin vs Staff rate masking)
+- [x] Comprehensive audit log tracking edits and deletions
+- [x] **Automated Backup & Retention Manager:**
+  - [x] Primary local backup folder with configurable storage path
+  - [x] Secondary mirrored backup path (External USB/drive)
+  - [x] Daily end-of-day cumulative backup with scheduled time picker
+  - [x] Change-watermark detection (notifies staff if already backed up before shutdown)
+  - [x] Rolling retention window (30 days daily retention with auto-pruning)
+  - [x] Permanent Quarterly Compliance Archives (Q1, Q2, Q3, Q4)
+  - [x] Google Drive Desktop local mount sync (strictly quarterly archives, both automated & on command)
+  - [x] Full database restore from BetterLab `.sql.gz` backups with safety verification
+  - [x] Native Windows Explorer folder picker (PowerShell STA)
+- [ ] **Windows 7 Pentium Host Environment Packaging & Deployment:**
+  - [ ] PyInstaller executable bundle with Windows 7 compatibility bridge (`api-ms-win-core-path-l1-1-0.dll` + UCRT)
+  - [ ] Standalone 1-click desktop batch launcher for host PC (launches PostgreSQL service, backend, frontend in app mode)
+  - [ ] Multi-PC local network access validation over LAN (`http://<host-ip>:8000`)
 
 ---
 
 ## 🚀 Phase 7: Advanced Features (Roadmap / Phase 2+)
+- [ ] **Quality Control (QC / EQAS) Alerts & Operational Reminders:**
+  - [ ] CMC EQAS monthly sample testing & deadline tracker (e.g. 20th of month deadline)
+  - [ ] Operational reminders (AMC contracts, equipment calibration, license renewals)
+  - [ ] Dashboard alert widget with days remaining & overdue banner
 - [ ] **In-App Self-Updater ("Check for Updates"):**
   - [ ] Backend endpoint `GET /api/system/check-update` (queries GitHub Releases API)
   - [ ] Settings UI modal/banner showing release notes and "Update Now" button
   - [ ] Background payload download and seamless application restart
-- [ ] Google Drive automatic database backup sync
 - [ ] WhatsApp integration for digital report sharing
 - [ ] Digital signatures for authorized signatories
-- [ ] Lab equipment direct interface (WiFi / Serial / ASTM protocol)
