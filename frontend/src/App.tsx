@@ -15,6 +15,7 @@ import {
   Tag,
   Tooltip,
   Switch,
+  message,
 } from 'antd';
 import type { MenuProps } from 'antd';
 import {
@@ -33,7 +34,9 @@ import {
   UnlockOutlined,
   SettingOutlined,
   TeamOutlined,
+  BellOutlined,
 } from '@ant-design/icons';
+import dayjs from 'dayjs';
 import { medicalTheme } from './theme/antdTheme';
 import { ParametersView } from './components/ParametersView';
 import { LabTestsView } from './components/LabTestsView';
@@ -44,7 +47,16 @@ import { EmployeesView } from './components/EmployeesView';
 import { SettingsView } from './components/SettingsView';
 import { BackupView } from './components/BackupView';
 import { ReportsView } from './components/ReportsView';
-import { getSettings, getDashboardLiveStats, type LabSetting, type DashboardLiveStats } from './api/client';
+import { RemindersView } from './components/RemindersView';
+import {
+  getSettings,
+  getDashboardLiveStats,
+  getDashboardAlerts,
+  updateReminderStatus,
+  type LabSetting,
+  type DashboardLiveStats,
+  type DashboardAlerts,
+} from './api/client';
 import axios from 'axios';
 
 const { Header, Sider, Content } = Layout;
@@ -52,7 +64,7 @@ const { Title, Text } = Typography;
 
 type MenuItem = Required<MenuProps>['items'][number];
 
-const getMenuItems = (admin: boolean): MenuItem[] => {
+const getMenuItems = (admin: boolean, alertCount: number = 0, hasOverdue: boolean = false): MenuItem[] => {
   const items: MenuItem[] = [
     { key: 'dashboard', icon: <DashboardOutlined />, label: 'Dashboard' },
     { key: 'billing', icon: <FileTextOutlined />, label: 'Lab Billing (F5)' },
@@ -80,6 +92,24 @@ const getMenuItems = (admin: boolean): MenuItem[] => {
         { key: 'patient-wise', label: '5. Patient-Wise History' },
       ],
     },
+    {
+      key: 'reminders',
+      icon: <BellOutlined />,
+      label: (
+        <span>
+          QC & Reminders
+          {alertCount > 0 && (
+            <Badge
+              count={alertCount}
+              style={{
+                backgroundColor: hasOverdue ? '#dc2626' : '#f59e0b',
+                marginLeft: 8,
+              }}
+            />
+          )}
+        </span>
+      ),
+    },
     { key: 'backup', icon: <CloudSyncOutlined />, label: 'Backup & Restore' },
   ];
 
@@ -100,6 +130,7 @@ export const App: React.FC = () => {
   const [selectedBillIdForResult, setSelectedBillIdForResult] = useState<number | null>(null);
   const [companyProfile, setCompanyProfile] = useState<LabSetting | null>(null);
   const [liveStats, setLiveStats] = useState<DashboardLiveStats | null>(null);
+  const [dashboardAlerts, setDashboardAlerts] = useState<DashboardAlerts | null>(null);
 
   // Load Laboratory Master Settings & Profile
   useEffect(() => {
@@ -108,11 +139,15 @@ export const App: React.FC = () => {
       .catch((err) => console.error('Could not load company profile:', err));
   }, []);
 
-  // Fetch Live Dashboard Stats
+  // Fetch Live Dashboard Stats & Reminders Alerts
   const loadDashboardStats = () => {
     getDashboardLiveStats()
       .then((stats) => setLiveStats(stats))
       .catch((err) => console.error('Could not fetch live dashboard stats:', err));
+
+    getDashboardAlerts()
+      .then((alerts) => setDashboardAlerts(alerts))
+      .catch((err) => console.error('Could not fetch dashboard reminders alerts:', err));
   };
 
   useEffect(() => {
@@ -242,10 +277,124 @@ export const App: React.FC = () => {
         else if (selectedKey === 'doctor-wise') tab = 'doctor-wise';
         return <ReportsView isAdmin={isAdmin} initialTab={tab} />;
       }
+      case 'reminders':
+        return <RemindersView isAdmin={isAdmin} />;
       case 'dashboard':
       default:
         return (
           <>
+            {/* Urgent QC & Task Reminders Alert Widget */}
+            {dashboardAlerts && dashboardAlerts.total_active_alerts > 0 && (
+              <Card
+                size="small"
+                bordered={false}
+                style={{
+                  marginBottom: 20,
+                  background:
+                    dashboardAlerts.overdue_count > 0
+                      ? 'linear-gradient(90deg, #fef2f2 0%, #fff1f2 100%)'
+                      : 'linear-gradient(90deg, #fffbeb 0%, #fef3c7 100%)',
+                  border: dashboardAlerts.overdue_count > 0 ? '1.5px solid #f87171' : '1.5px solid #fcd34d',
+                  boxShadow: '0 2px 4px rgba(0,0,0,0.04)',
+                }}
+              >
+                <Row align="middle" justify="space-between" style={{ marginBottom: 8 }}>
+                  <Col>
+                    <Space size="middle">
+                      <BellOutlined
+                        style={{
+                          fontSize: 18,
+                          color: dashboardAlerts.overdue_count > 0 ? '#dc2626' : '#d97706',
+                        }}
+                      />
+                      <Text
+                        strong
+                        style={{
+                          fontSize: 14,
+                          color: dashboardAlerts.overdue_count > 0 ? '#991b1b' : '#92400e',
+                        }}
+                      >
+                        Operational & Quality Control (QC/EQAS) Reminders
+                      </Text>
+                      {dashboardAlerts.overdue_count > 0 && (
+                        <Tag color="error" style={{ fontWeight: 700 }}>
+                          {dashboardAlerts.overdue_count} Overdue
+                        </Tag>
+                      )}
+                      {dashboardAlerts.due_today_count > 0 && (
+                        <Tag color="warning" style={{ fontWeight: 600 }}>
+                          {dashboardAlerts.due_today_count} Due Today
+                        </Tag>
+                      )}
+                      {dashboardAlerts.upcoming_count > 0 && (
+                        <Tag color="blue">
+                          {dashboardAlerts.upcoming_count} Upcoming
+                        </Tag>
+                      )}
+                    </Space>
+                  </Col>
+                  <Col>
+                    <Button
+                      size="small"
+                      type="link"
+                      onClick={() => setSelectedKey('reminders')}
+                      style={{ fontWeight: 600 }}
+                    >
+                      Manage All Tasks & QC →
+                    </Button>
+                  </Col>
+                </Row>
+
+                {/* Top Alert Items */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {dashboardAlerts.alerts.slice(0, 3).map((alert) => (
+                    <div
+                      key={alert.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        padding: '6px 12px',
+                        background: '#ffffff',
+                        borderRadius: 6,
+                        border: '1px solid #e2e8f0',
+                      }}
+                    >
+                      <Space size="middle">
+                        <Tag color={alert.category === 'QC / EQAS' ? 'purple' : alert.is_overdue ? 'error' : 'blue'}>
+                          {alert.category}
+                        </Tag>
+                        <Text strong style={{ fontSize: 13 }}>{alert.title}</Text>
+                        <span style={{ fontSize: 11, color: '#64748b' }}>
+                          Due: {dayjs(alert.due_date).format('DD-MMM-YYYY')}
+                          {alert.is_overdue
+                            ? ` (${Math.abs(alert.days_until_due)} days overdue!)`
+                            : alert.is_due_today
+                            ? ' (Due Today)'
+                            : ` (in ${alert.days_until_due} days)`}
+                        </span>
+                      </Space>
+                      <Space>
+                        <Button
+                          size="small"
+                          type="primary"
+                          icon={<CheckCircleOutlined />}
+                          style={{ background: '#059669', fontSize: 12, height: 26 }}
+                          onClick={async () => {
+                            await updateReminderStatus(alert.id, 'Completed', 'Duty Staff');
+                            message.success(`Completed "${alert.title}"`);
+                            loadDashboardStats();
+                          }}
+                        >
+                          Mark Done
+                        </Button>
+                      </Space>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            )}
+
             {/* Top KPI Metrics Row */}
             <Row gutter={[16, 16]} style={{ marginBottom: 24 }}>
               <Col xs={24} sm={12} lg={6}>
@@ -449,7 +598,11 @@ export const App: React.FC = () => {
             mode="inline"
             selectedKeys={[selectedKey]}
             defaultOpenKeys={['masters']}
-            items={getMenuItems(isAdmin)}
+            items={getMenuItems(
+              isAdmin,
+              dashboardAlerts?.total_active_alerts ?? 0,
+              (dashboardAlerts?.overdue_count ?? 0) > 0
+            )}
             onClick={({ key }) => setSelectedKey(key)}
             style={{ marginTop: 8 }}
           />

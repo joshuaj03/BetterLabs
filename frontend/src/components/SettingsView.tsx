@@ -18,6 +18,7 @@ import {
   message,
   Spin,
   TimePicker,
+  Modal,
 } from 'antd';
 import {
   SettingOutlined,
@@ -43,6 +44,9 @@ import {
   HddOutlined,
   HistoryOutlined,
   ClockCircleOutlined,
+  CloudDownloadOutlined,
+  DownloadOutlined,
+  SyncOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import {
@@ -51,7 +55,10 @@ import {
   verifyFolderPath,
   authenticateGoogleDrive,
   browseFolderNative,
+  checkSystemUpdate,
+  applySystemUpdate,
   type LabSetting,
+  type SystemVersionInfo,
 } from '../api/client';
 
 const { Title, Text, Paragraph } = Typography;
@@ -102,6 +109,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
 
   // Daily backup scheduled time state
   const [dailyBackupTime, setDailyBackupTime] = useState<string>('20:00');
+
+  // In-App Self-Updater state
+  const [updateChecking, setUpdateChecking] = useState<boolean>(false);
+  const [updateApplying, setUpdateApplying] = useState<boolean>(false);
+  const [updateInfo, setUpdateInfo] = useState<SystemVersionInfo | null>(null);
+  const [updateModalOpen, setUpdateModalOpen] = useState<boolean>(false);
 
   // Form instance for company & backup settings
   const [form] = Form.useForm();
@@ -270,6 +283,40 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
       message.error(err?.response?.data?.detail || 'Google Drive authentication error');
     } finally {
       setAuthGoogleLoading(false);
+    }
+  };
+
+  // In-App Self-Updater Handlers
+  const handleCheckForUpdates = async () => {
+    setUpdateChecking(true);
+    try {
+      const info = await checkSystemUpdate();
+      setUpdateInfo(info);
+      if (info.has_update) {
+        setUpdateModalOpen(true);
+        message.info(`New release available: v${info.latest_version}`);
+      } else if (info.status === 'offline-error') {
+        message.warning(info.message);
+      } else {
+        message.success(info.message || 'BetterLab is fully up to date.');
+      }
+    } catch {
+      message.error('Failed to contact update server.');
+    } finally {
+      setUpdateChecking(false);
+    }
+  };
+
+  const handleApplyUpdate = async () => {
+    setUpdateApplying(true);
+    try {
+      const res = await applySystemUpdate(updateInfo?.latest_version);
+      message.success(res.message);
+      setUpdateModalOpen(false);
+    } catch {
+      message.error('Failed to stage update.');
+    } finally {
+      setUpdateApplying(false);
     }
   };
 
@@ -1281,6 +1328,61 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
                     </Col>
 
                     <Col xs={24} lg={10}>
+                      {/* Software Updates & In-App Self-Updater Card */}
+                      <Card
+                        title={
+                          <Space>
+                            <CloudDownloadOutlined style={{ color: '#0284c7' }} />
+                            <span>Software Updates & Releases</span>
+                          </Space>
+                        }
+                        bordered={false}
+                        style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.05)', marginBottom: 20 }}
+                      >
+                        <div style={{ marginBottom: 14 }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                            <Text strong>Current Version:</Text>
+                            <Tag color="blue" style={{ fontWeight: 600 }}>v1.0.0</Tag>
+                          </div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                            <Text type="secondary" style={{ fontSize: 12 }}>Release Channel:</Text>
+                            <Text code style={{ fontSize: 11 }}>joshuaj03/BetterLabs</Text>
+                          </div>
+
+                          {updateInfo && (
+                            <Alert
+                              message={updateInfo.status === 'update-available' ? `Update Available: v${updateInfo.latest_version}` : updateInfo.message}
+                              description={updateInfo.checked_at ? `Checked on: ${updateInfo.checked_at}` : undefined}
+                              type={updateInfo.status === 'update-available' ? 'info' : updateInfo.status === 'offline-error' ? 'warning' : 'success'}
+                              showIcon
+                              style={{ marginBottom: 14, fontSize: 12 }}
+                            />
+                          )}
+
+                          <Space size="middle" style={{ width: '100%', justifyContent: 'flex-end' }}>
+                            {updateInfo?.has_update && (
+                              <Button
+                                type="primary"
+                                icon={<DownloadOutlined />}
+                                onClick={() => setUpdateModalOpen(true)}
+                                style={{ background: '#059669' }}
+                              >
+                                View Release Notes
+                              </Button>
+                            )}
+                            <Button
+                              type="primary"
+                              ghost
+                              icon={<SyncOutlined spin={updateChecking} />}
+                              onClick={handleCheckForUpdates}
+                              loading={updateChecking}
+                            >
+                              Check for Updates
+                            </Button>
+                          </Space>
+                        </div>
+                      </Card>
+
                       <Card
                         title={
                           <Space>
@@ -1307,6 +1409,60 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
           />
         </Spin>
       </Form>
+
+      {/* SOFTWARE UPDATE MODAL */}
+      <Modal
+        title={
+          <Space>
+            <CloudDownloadOutlined style={{ color: '#0284c7' }} />
+            <span>BetterLab Software Update Available</span>
+          </Space>
+        }
+        open={updateModalOpen}
+        onCancel={() => setUpdateModalOpen(false)}
+        footer={[
+          <Button key="close" onClick={() => setUpdateModalOpen(false)}>
+            Later
+          </Button>,
+          <Button
+            key="apply"
+            type="primary"
+            icon={<DownloadOutlined />}
+            loading={updateApplying}
+            style={{ background: '#059669' }}
+            onClick={handleApplyUpdate}
+          >
+            Download & Stage Update
+          </Button>,
+        ]}
+      >
+        <div style={{ padding: '8px 0' }}>
+          <Title level={5} style={{ margin: 0, color: '#0f172a' }}>
+            {updateInfo?.release_name || `Release v${updateInfo?.latest_version}`}
+          </Title>
+          <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 12 }}>
+            Published: {updateInfo?.published_at ? dayjs(updateInfo.published_at).format('DD-MMM-YYYY') : 'Recent'}
+          </Text>
+
+          <div
+            style={{
+              background: '#f8fafc',
+              border: '1px solid #e2e8f0',
+              borderRadius: 6,
+              padding: 12,
+              maxHeight: 200,
+              overflowY: 'auto',
+              fontSize: 13,
+              lineHeight: 1.6,
+            }}
+          >
+            <Text strong>Release Notes & Changes:</Text>
+            <Paragraph style={{ whiteSpace: 'pre-wrap', marginTop: 6, color: '#334155' }}>
+              {updateInfo?.release_notes || 'Performance enhancements, security updates, and bug fixes.'}
+            </Paragraph>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

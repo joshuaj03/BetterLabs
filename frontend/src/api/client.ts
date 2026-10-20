@@ -1089,4 +1089,124 @@ export const exportReportExcel = async (
   return res.data;
 };
 
+// ==============================================================================
+// REMINDERS, QC/EQAS ALERTS & TASKS API (PHASE 7)
+// ==============================================================================
+
+export interface LabReminder {
+  id: number;
+  title: string;
+  category: string;
+  description?: string;
+  due_date: string;
+  priority: 'Low' | 'Medium' | 'High' | 'Urgent';
+  status: 'Pending' | 'In Progress' | 'Completed' | 'Dismissed';
+  recurrence: 'None' | 'Daily' | 'Weekly' | 'Monthly' | 'Quarterly' | 'Yearly';
+  assigned_to?: string;
+  notify_days_before: number;
+  completed_at?: string;
+  completed_by?: string;
+  notes?: string;
+  days_until_due: number;
+  is_overdue: boolean;
+  is_due_today: boolean;
+  is_alert_active: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface DashboardAlerts {
+  overdue_count: number;
+  due_today_count: number;
+  upcoming_count: number;
+  total_active_alerts: number;
+  alerts: LabReminder[];
+}
+
+export const getReminders = async (params?: {
+  category?: string;
+  status?: string;
+  priority?: string;
+  search?: string;
+}): Promise<LabReminder[]> => {
+  const res = await apiClient.get<LabReminder[]>('/reminders', { params });
+  return res.data;
+};
+
+export const getDashboardAlerts = async (): Promise<DashboardAlerts> => {
+  const res = await apiClient.get<DashboardAlerts>('/reminders/alerts');
+  return res.data;
+};
+
+export const createReminder = async (data: {
+  title: string;
+  category?: string;
+  description?: string;
+  due_date: string;
+  priority?: string;
+  recurrence?: string;
+  assigned_to?: string;
+  notify_days_before?: number;
+  notes?: string;
+}): Promise<LabReminder> => {
+  const res = await apiClient.post<LabReminder>('/reminders', data);
+  return res.data;
+};
+
+export const updateReminder = async (id: number, data: Partial<LabReminder>): Promise<LabReminder> => {
+  const res = await apiClient.put<LabReminder>(`/reminders/${id}`, data);
+  return res.data;
+};
+
+export const updateReminderStatus = async (
+  id: number,
+  status: string,
+  completed_by?: string,
+  notes?: string
+): Promise<LabReminder> => {
+  const res = await apiClient.patch<LabReminder>(`/reminders/${id}/status`, {
+    status,
+    completed_by,
+    notes,
+  });
+  return res.data;
+};
+
+export const deleteReminder = async (id: number): Promise<void> => {
+  await apiClient.delete(`/reminders/${id}`);
+};
+
+// ==============================================================================
+// IN-APP SELF-UPDATER API (PHASE 7)
+// ==============================================================================
+
+export interface SystemVersionInfo {
+  current_version: string;
+  latest_version: string;
+  has_update: boolean;
+  release_name?: string;
+  release_notes?: string;
+  published_at?: string;
+  download_url?: string;
+  html_url?: string;
+  checked_at: string;
+  status: 'up-to-date' | 'update-available' | 'offline-error';
+  message: string;
+}
+
+export const checkSystemUpdate = async (): Promise<SystemVersionInfo> => {
+  const res = await apiClient.get<SystemVersionInfo>('/system/check-update');
+  return res.data;
+};
+
+export const applySystemUpdate = async (target_version?: string): Promise<{
+  success: boolean;
+  message: string;
+  restart_required: boolean;
+  downloaded_path?: string;
+}> => {
+  const res = await apiClient.post('/system/apply-update', { target_version });
+  return res.data;
+};
+
 

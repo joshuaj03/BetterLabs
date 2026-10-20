@@ -13,6 +13,7 @@ from app.models.result import LabResult, LabResultItem
 from app.models.employee import Employee
 from app.models.audit_log import AuditLog
 from app.models.lab_setting import LabSetting
+from app.models.reminder import LabReminder
 
 __all__ = [
     "Department",
@@ -28,4 +29,5 @@ __all__ = [
     "Employee",
     "AuditLog",
     "LabSetting",
+    "LabReminder",
 ]

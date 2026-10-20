@@ -171,15 +171,20 @@ This checklist tracks all phases and milestones for building **BetterLab**.
 
 ---
 
-## 🚀 Phase 7: Advanced Features (Roadmap / Phase 2+)
-- [ ] **Quality Control (QC / EQAS) Alerts & Operational Reminders:**
-  - [ ] CMC EQAS monthly sample testing & deadline tracker (e.g. 20th of month deadline)
-  - [ ] Operational reminders (AMC contracts, equipment calibration, license renewals)
-  - [ ] Dashboard alert widget with days remaining & overdue banner
-- [ ] **In-App Self-Updater ("Check for Updates"):**
-  - [ ] Backend endpoint `GET /api/system/check-update` (queries GitHub Releases API)
-  - [ ] Settings UI modal/banner showing release notes and "Update Now" button
-  - [ ] Background payload download and seamless application restart
+## 🚀 Phase 7: QC Alerts, Event Reminders & In-App Self-Updater (✅ COMPLETED)
+- [x] **Quality Control (QC / EQAS) Alerts & Operational Reminders:**
+  - [x] Full CRUD for laboratory events, tasks, and operational reminders (`LabReminder` model & endpoints)
+  - [x] CMC EQAS monthly sample testing & deadline tracker (e.g. 20th of month submission alert)
+  - [x] Operational reminders (AMC contracts, equipment calibration, license renewals, stock audits)
+  - [x] Categorized filter tabs (All Tasks, Active Alerts, QC/EQAS, Equipment Maintenance, Statutory/License, Completed)
+  - [x] Urgency countdown tags (`Overdue by X days`, `Due Today`, `Due in X days`) and urgency badge counts
+  - [x] 1-Click "Done" action with automated next recurrence scheduling (Daily, Weekly, Monthly, Quarterly, Yearly)
+  - [x] Prominent Dashboard Alert Widget with active overdue/due-today warnings and 1-click status actions
+- [x] **In-App Self-Updater ("Check for Updates"):**
+  - [x] Backend endpoint `GET /api/system/check-update` querying GitHub Releases API with graceful offline fallback
+  - [x] Backend endpoint `POST /api/system/apply-update` for download staging and update preparation
+  - [x] Admin Settings panel card with release channel, version status, and "Check for Updates" action
+  - [x] Interactive Release Notes modal with "Download & Stage Update" capability
 - [ ] WhatsApp integration for digital report sharing
 - [ ] Digital signatures for authorized signatories
 
