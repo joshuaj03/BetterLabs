@@ -1209,4 +1209,121 @@ export const applySystemUpdate = async (target_version?: string): Promise<{
   return res.data;
 };
 
+// ==============================================================================
+// PRINT TEMPLATE DESIGNER APIS (PHASE 8)
+// ==============================================================================
+
+export interface PrintTemplateElement {
+  id: string;
+  type: 'text' | 'dynamic_token' | 'table' | 'logo' | 'line' | 'box';
+  field_key?: string;
+  static_text?: string;
+  label?: string;
+  x_mm: number;
+  y_mm: number;
+  width_mm: number;
+  height_mm: number;
+  style?: {
+    fontSize?: number;
+    fontWeight?: 'normal' | 'bold' | string;
+    fontStyle?: 'normal' | 'italic' | string;
+    textDecoration?: 'none' | 'underline' | string;
+    textAlign?: 'left' | 'center' | 'right' | string;
+    color?: string;
+    backgroundColor?: string;
+    background?: string;
+    border?: string;
+    borderTop?: string;
+    borderBottom?: string;
+    borderLeft?: string;
+    borderRight?: string;
+    borderColor?: string;
+    borderWidth?: number | string;
+    borderRadius?: number;
+    padding?: number | string;
+    rowHeight?: number;
+  };
+  visibility?: boolean;
+}
+
+export interface PrintTableColumn {
+  key: string;
+  title: string;
+  width_pct: number;
+  align?: 'left' | 'center' | 'right';
+}
+
+export interface PrintTableConfig {
+  columns?: PrintTableColumn[];
+  font_size_pt?: number;
+  row_height_mm?: number;
+  border_style?: 'grid' | 'horizontal_lines' | 'none';
+  header_background?: string;
+  show_header?: boolean;
+}
+
+export interface PrintTemplate {
+  id: number;
+  template_type: 'bill' | 'result';
+  name: string;
+  description?: string;
+  is_default: boolean;
+  paper_size: 'A4' | 'A5' | 'Letter' | 'Custom';
+  width_mm: number;
+  height_mm: number;
+  orientation: 'portrait' | 'landscape';
+  margin_top_mm: number;
+  margin_bottom_mm: number;
+  margin_left_mm: number;
+  margin_right_mm: number;
+  is_preprinted: boolean;
+  preprinted_header_height_mm: number;
+  preprinted_footer_height_mm: number;
+  max_rows_per_page: number;
+  elements: PrintTemplateElement[];
+  table_config: PrintTableConfig;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export const getPrintTemplates = async (templateType?: 'bill' | 'result'): Promise<PrintTemplate[]> => {
+  const params = templateType ? { template_type: templateType } : undefined;
+  const res = await apiClient.get<PrintTemplate[]>('/print-templates', { params });
+  return res.data;
+};
+
+export const getActivePrintTemplate = async (templateType: 'bill' | 'result'): Promise<PrintTemplate> => {
+  const res = await apiClient.get<PrintTemplate>(`/print-templates/active/${templateType}`);
+  return res.data;
+};
+
+export const getPrintTemplateById = async (id: number): Promise<PrintTemplate> => {
+  const res = await apiClient.get<PrintTemplate>(`/print-templates/${id}`);
+  return res.data;
+};
+
+export const createPrintTemplate = async (data: Partial<PrintTemplate>): Promise<PrintTemplate> => {
+  const res = await apiClient.post<PrintTemplate>('/print-templates', data);
+  return res.data;
+};
+
+export const updatePrintTemplate = async (id: number, data: Partial<PrintTemplate>): Promise<PrintTemplate> => {
+  const res = await apiClient.put<PrintTemplate>(`/print-templates/${id}`, data);
+  return res.data;
+};
+
+export const setDefaultPrintTemplate = async (id: number): Promise<PrintTemplate> => {
+  const res = await apiClient.patch<PrintTemplate>(`/print-templates/${id}/set-default`);
+  return res.data;
+};
+
+export const resetFactoryPrintTemplates = async (): Promise<PrintTemplate[]> => {
+  const res = await apiClient.post<PrintTemplate[]>('/print-templates/reset-defaults');
+  return res.data;
+};
+
+export const deletePrintTemplate = async (id: number): Promise<void> => {
+  await apiClient.delete(`/print-templates/${id}`);
+};
+
 

@@ -47,8 +47,10 @@ import {
   CloudDownloadOutlined,
   DownloadOutlined,
   SyncOutlined,
+  PrinterOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
+import { PrintTemplateDesigner } from './PrintTemplateDesigner';
 import {
   getSettings,
   updateSettings,
@@ -1403,6 +1405,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
                       </Card>
                     </Col>
                   </Row>
+                ),
+              },
+              // ==========================================
+              // TAB 5: PRINT LAYOUTS & TEMPLATES (PHASE 8)
+              // ==========================================
+              {
+                key: 'print_layouts',
+                label: (
+                  <Space>
+                    <PrinterOutlined style={{ color: '#0284c7' }} />
+                    <span>Print Layouts & Templates</span>
+                  </Space>
+                ),
+                children: (
+                  <div style={{ marginTop: 8 }}>
+                    <PrintTemplateDesigner />
+                  </div>
                 ),
               },
             ]}

@@ -56,7 +56,7 @@ import {
   MenuUnfoldOutlined,
   AppstoreOutlined,
 } from '@ant-design/icons';
-import type { Bill, LabResult, Employee, LabCultureSensitivityItem } from '../api/client';
+import type { Bill, LabResult, Employee, LabCultureSensitivityItem, PrintTemplate } from '../api/client';
 import {
   getBills,
   getResults,
@@ -66,7 +66,9 @@ import {
   printResult,
   deleteResult,
   getEmployees,
+  getPrintTemplates,
 } from '../api/client';
+import { PrintDocumentRenderer } from './PrintDocumentRenderer';
 
 const { Title, Text } = Typography;
 const { TextArea } = Input;
@@ -256,7 +258,24 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
   // ==========================================
   const [printModalVisible, setPrintModalVisible] = useState(false);
   const [printDepartment, setPrintDepartment] = useState<string>('All');
-  const printAreaRef = useRef<HTMLDivElement>(null);
+  const [resultTemplates, setResultTemplates] = useState<PrintTemplate[]>([]);
+  const [selectedResultTemplate, setSelectedResultTemplate] = useState<PrintTemplate | null>(null);
+  const [stationeryOverride, setStationeryOverride] = useState<boolean | undefined>(undefined);
+
+  const loadResultTemplates = async () => {
+    try {
+      const list = await getPrintTemplates('result');
+      setResultTemplates(list);
+      const active = list.find((t) => t.is_default) || list[0] || null;
+      setSelectedResultTemplate(active);
+    } catch (err) {
+      console.error('Failed to load result print templates', err);
+    }
+  };
+
+  useEffect(() => {
+    loadResultTemplates();
+  }, []);
 
   // Delete Result Modal
   const [deleteModalVisible, setDeleteModalVisible] = useState(false);
@@ -869,8 +888,10 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
   // ==========================================
   // Preview Report (Without saving / locking)
   // ==========================================
-  const handlePreviewReport = () => {
+  const handlePreviewReport = async () => {
     setPrintDepartment(selectedDept);
+    setStationeryOverride(undefined);
+    await loadResultTemplates();
     setPrintModalVisible(true);
   };
 
@@ -894,6 +915,8 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
 
     // If already locked, do NOT attempt re-saving; simply open print preview directly!
     if (isAlreadyLocked && !isUnlockedForAmendment) {
+      setStationeryOverride(undefined);
+      await loadResultTemplates();
       setPrintModalVisible(true);
       message.info(`Opening official report print preview for locked ${dept === 'All' ? 'report' : dept}.`);
       return;
@@ -945,6 +968,8 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
       }
 
       // Open print preview modal
+      setStationeryOverride(undefined);
+      await loadResultTemplates();
       setPrintModalVisible(true);
       if (printed.is_locked) {
         message.success(
@@ -1015,6 +1040,8 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
     setSelectedBillId(record.bill_id);
     await loadResultForBill(record.bill_id);
     setPrintDepartment('All');
+    setStationeryOverride(undefined);
+    await loadResultTemplates();
     setPrintModalVisible(true);
   };
 
@@ -3196,33 +3223,29 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
         <p>All recorded parameter values for this report will be deleted. Are you sure?</p>
       </Modal>
 
-      {/* Official TDC Lab Test Report Print Modal */}
+      {/* Official TDC Lab Test Report Print Modal (Powered by Dynamic Print Template Designer) */}
       <Modal
         title={
-          <Space>
-            <span>Official Laboratory Test Report Preview</span>
-            {printDepartment !== 'All' && (
-              <Tag color="cyan">Department: {printDepartment}</Tag>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <PrinterOutlined style={{ color: '#0284c7', fontSize: 18 }} />
+            <span style={{ fontWeight: 700 }}>Official Diagnostic Test Report Print Preview</span>
+            {selectedResultTemplate && (
+              <Tag color={selectedResultTemplate.is_preprinted ? 'gold' : 'blue'}>
+                {selectedResultTemplate.is_preprinted ? 'Stationery Letterhead Mode' : 'Plain Paper Mode'}
+              </Tag>
             )}
-          </Space>
+            {printDepartment !== 'All' && (
+              <Tag color="cyan">Dept: {printDepartment}</Tag>
+            )}
+          </div>
         }
         open={printModalVisible}
         onCancel={() => setPrintModalVisible(false)}
-        width={850}
+        width={920}
         footer={[
           <Button key="close" onClick={() => setPrintModalVisible(false)}>
             Close
           </Button>,
-          <Select
-            key="dept-select"
-            value={printDepartment}
-            onChange={(val) => setPrintDepartment(val)}
-            style={{ width: 170, marginRight: 8 }}
-            options={[
-              { label: 'All Departments', value: 'All' },
-              ...departments.map((d) => ({ label: d, value: d })),
-            ]}
-          />,
           <Button
             key="print"
             type="primary"
@@ -3234,272 +3257,149 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
           </Button>,
         ]}
       >
+        {/* Template Selector & Pre-printed Switch Toolbar */}
         <div
-          ref={printAreaRef}
+          className="no-print"
           style={{
-            background: '#ffffff',
-            padding: 32,
+            marginBottom: 16,
+            padding: '10px 14px',
+            background: '#f8fafc',
+            borderRadius: 8,
             border: '1px solid #e2e8f0',
-            fontFamily: "'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
-            color: '#0f172a',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 10,
           }}
         >
-          {/* Header matching TDC layout */}
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              borderBottom: '2px solid #0284c7',
-              paddingBottom: 12,
-              marginBottom: 16,
-            }}
-          >
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span
-                  style={{
-                    fontSize: 28,
-                    fontWeight: 900,
-                    color: '#dc2626',
-                    letterSpacing: 1,
-                  }}
-                >
-                  TDC
-                </span>
-                <span
-                  style={{
-                    fontSize: 24,
-                    fontWeight: 700,
-                    color: '#0369a1',
-                  }}
-                >
-                  Laboratory
-                </span>
-              </div>
-              <div
-                style={{
-                  display: 'inline-block',
-                  border: '1px solid #dc2626',
-                  color: '#dc2626',
-                  fontSize: 10,
-                  fontWeight: 600,
-                  padding: '1px 6px',
-                  marginBottom: 4,
-                }}
-              >
-                Sincere and Accurate
-              </div>
-              <div style={{ fontSize: 12, color: '#334155' }}>
-                Near Thoniyakavu Temple, Krishna Building, N. Paravur - 683 513
-              </div>
-              <div style={{ fontSize: 12, color: '#334155' }}>
-                Phone : 0484-2449405, Mob : 9447209405
-              </div>
-            </div>
-
-            {/* TDC Logo Graphic */}
-            <div
-              style={{
-                width: 90,
-                height: 54,
-                border: '3px solid #dc2626',
-                background: '#0284c7',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#ffffff',
-                fontWeight: 900,
-                fontSize: 22,
-                letterSpacing: 2,
+          <Space wrap align="center">
+            <Text strong style={{ fontSize: 12 }}>
+              Template Preset:
+            </Text>
+            <Select
+              size="small"
+              style={{ width: 270 }}
+              value={selectedResultTemplate?.id}
+              onChange={(id) => {
+                const found = resultTemplates.find((t) => t.id === id);
+                if (found) {
+                  setSelectedResultTemplate(found);
+                  setStationeryOverride(undefined);
+                }
               }}
-            >
-              tdc
-            </div>
-          </div>
-
-          {/* Report Title */}
-          <div
-            style={{
-              textAlign: 'center',
-              fontWeight: 800,
-              fontSize: 16,
-              letterSpacing: 1.5,
-              textDecoration: 'underline',
-              marginBottom: 16,
-            }}
-          >
-            LABORATORY TEST REPORT
-          </div>
-
-          {/* Patient Details Banner matching image format */}
-          <div
-            style={{
-              border: '1px solid #cbd5e1',
-              padding: '8px 12px',
-              fontSize: 13,
-              marginBottom: 16,
-              lineHeight: 1.7,
-            }}
-          >
-            <Row>
-              <Col span={8}>
-                <strong>Patient :</strong> {activePatient?.name || 'Walk-in'}
-              </Col>
-              <Col span={8}>
-                <strong>Age / Gender :</strong> {activePatient?.age_display || '-'} /{' '}
-                {activePatient?.gender || '-'}
-              </Col>
-              <Col span={8}>
-                <strong>Reg No :</strong> #{activeBillNo}
-              </Col>
-            </Row>
-            <Row>
-              <Col span={8}>
-                <strong>Doctor :</strong> {activeDoctorName}
-              </Col>
-              <Col span={8}>
-                <strong>Received :</strong> {formatDateTime(activeCreatedAt)}
-              </Col>
-              <Col span={8}>
-                <strong>Report :</strong>{' '}
-                {formatDateTime(
-                  currentResult?.updated_at || currentResult?.created_at || new Date()
-                )}
-              </Col>
-            </Row>
-          </div>
-
-          {/* Department Header */}
-          <div
-            style={{
-              textAlign: 'center',
-              fontWeight: 700,
-              fontSize: 13,
-              letterSpacing: 1,
-              textDecoration: 'underline',
-              marginBottom: 12,
-            }}
-          >
-            DEPARTMENT OF{' '}
-            {printDepartment === 'All'
-              ? departments.length === 1
-                ? departments[0].toUpperCase()
-                : 'BIOCHEMISTRY & CLINICAL PATHOLOGY'
-              : printDepartment.toUpperCase()}
-          </div>
-
-          {/* Report Observations Table */}
-          <table
-            style={{
-              width: '100%',
-              borderCollapse: 'collapse',
-              fontSize: 13,
-              marginBottom: 24,
-            }}
-          >
-            <thead>
-              <tr style={{ borderBottom: '2px solid #0f172a', textAlign: 'left' }}>
-                <th style={{ padding: '6px 4px', width: '40%' }}>Name of Test</th>
-                <th style={{ padding: '6px 4px', width: '24%' }}>Result</th>
-                <th style={{ padding: '6px 4px', width: '24%' }}>Referance Range</th>
-                <th style={{ padding: '6px 4px', width: '12%' }}>Unit</th>
-              </tr>
-            </thead>
-            <tbody>
-              {printedObservations.map((item, idx) => (
-                <tr
-                  key={idx}
-                  style={{
-                    borderBottom: '1px dotted #e2e8f0',
-                    background: 'transparent',
-                  }}
-                >
-                  <td style={{ padding: '8px 4px', fontWeight: 600 }}>
-                    {item.parameter_name}
-                  </td>
-                  <td
+              options={resultTemplates.map((t) => ({
+                label: (
+                  <div
                     style={{
-                      padding: '8px 4px',
-                      fontWeight: item.is_abnormal ? 800 : 500,
-                      color: '#000000',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
                     }}
                   >
-                    : {item.result_value || 'Pending'}
-                  </td>
-                  <td style={{ padding: '8px 4px', color: '#334155', fontSize: 12 }}>
-                    {item.ref_range || '-'}
-                  </td>
-                  <td style={{ padding: '8px 4px', color: '#64748b', fontSize: 12, fontFamily: 'monospace' }}>
-                    {item.unit || '-'}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                    <span>{t.name}</span>
+                    {t.is_default && (
+                      <Tag color="blue" style={{ fontSize: 10, margin: 0 }}>
+                        Active
+                      </Tag>
+                    )}
+                  </div>
+                ),
+                value: t.id,
+              }))}
+            />
+            <Select
+              size="small"
+              value={printDepartment}
+              onChange={(val) => setPrintDepartment(val)}
+              style={{ width: 170 }}
+              options={[
+                { label: 'All Departments', value: 'All' },
+                ...departments.map((d) => ({ label: d, value: d })),
+              ]}
+            />
+            {selectedResultTemplate && (
+              <Tag color="cyan">
+                {selectedResultTemplate.paper_size} {selectedResultTemplate.orientation} (
+                {selectedResultTemplate.width_mm}×{selectedResultTemplate.height_mm}mm)
+              </Tag>
+            )}
+          </Space>
 
-          {notes && (
-            <div style={{ fontSize: 12, fontStyle: 'italic', marginBottom: 20 }}>
-              <strong>Remarks:</strong> {notes}
-            </div>
-          )}
-
-          {/* End of report & Signature line */}
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'flex-end',
-              marginTop: 40,
-              paddingTop: 20,
-            }}
-          >
-            <div style={{ fontSize: 11, color: '#64748b' }}>
-              --- End of Diagnostic Report ---
-            </div>
-            <div style={{ textAlign: 'center' }}>
-              <div
-                style={{
-                  fontWeight: 700,
-                  fontStyle: 'italic',
-                  color: '#0369a1',
-                  minHeight: 20,
-                  fontSize: 14,
-                }}
-              >
-                {technicianName || currentResult?.technician_name || ''}
-              </div>
-              <div
-                style={{
-                  borderTop: '1px solid #94a3b8',
-                  width: 140,
-                  paddingTop: 4,
-                  fontSize: 12,
-                }}
-              >
-                Technician
-              </div>
-            </div>
-          </div>
-
-          {/* Footer strip */}
-          <div
-            style={{
-              borderTop: '2px solid #0284c7',
-              marginTop: 30,
-              paddingTop: 8,
-              fontSize: 11,
-              display: 'flex',
-              justifyContent: 'space-between',
-              color: '#334155',
-            }}
-          >
-            <div>
-              Working Hours : 6.00 AM to 6.00 PM, Sunday 6.30 AM to 12.00 noon
-            </div>
-            <div>Email : tdc.nparavur@gmail.com</div>
-          </div>
+          <Space wrap align="center">
+            <Text style={{ fontSize: 12 }}>Print Mode:</Text>
+            <Radio.Group
+              size="small"
+              value={
+                stationeryOverride !== undefined
+                  ? stationeryOverride
+                  : selectedResultTemplate?.is_preprinted
+              }
+              onChange={(e: any) => setStationeryOverride(e.target.value)}
+              optionType="button"
+              buttonStyle="solid"
+            >
+              <Radio.Button value={true}>Pre-printed Letterhead</Radio.Button>
+              <Radio.Button value={false}>Plain White Paper</Radio.Button>
+            </Radio.Group>
+          </Space>
         </div>
+
+        {selectedResultTemplate ? (
+          <div
+            style={{
+              maxHeight: '68vh',
+              overflowY: 'auto',
+              overflowX: 'auto',
+              background: '#f1f5f9',
+              padding: '20px 10px',
+              borderRadius: 8,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+            }}
+          >
+            <PrintDocumentRenderer
+              template={selectedResultTemplate}
+              isPreprintedOverride={stationeryOverride}
+              isAdmin={isAdmin}
+              resultData={{
+                bill_no: activeBillNo || '',
+                reg_no: `#${activeBillNo || ''}`,
+                patient_name: activePatient?.name || 'Walk-in',
+                age_gender: `${activePatient?.age_display || '-'} / ${activePatient?.gender || '-'}`,
+                doctor_name: activeDoctorName,
+                received_time: formatDateTime(activeCreatedAt),
+                report_time: formatDateTime(
+                  currentResult?.updated_at || currentResult?.created_at || new Date()
+                ),
+                department_name:
+                  printDepartment === 'All'
+                    ? departments.length === 1
+                      ? departments[0].toUpperCase()
+                      : 'BIOCHEMISTRY & CLINICAL PATHOLOGY'
+                    : printDepartment.toUpperCase(),
+                technician_name: technicianName || currentResult?.technician_name || '',
+                notes: notes,
+                lab_name: 'TDC MEDICAL LABORATORY',
+                lab_address: 'Near Thoniyakavu Temple, Krishna Building, N. Paravur - 683 513',
+                lab_phone: 'Phone : 0484-2449405, Mob : 9447209405',
+              }}
+              resultObservations={printedObservations.map((o, idx) => ({
+                sr: idx + 1,
+                parameter_name: o.parameter_name,
+                result_value: o.result_value,
+                ref_range: o.ref_range,
+                unit: o.unit,
+                is_abnormal: o.is_abnormal,
+              }))}
+            />
+          </div>
+        ) : (
+          <div style={{ textAlign: 'center', padding: 40 }}>
+            <Spin tip="Loading Diagnostic Report Print Preview..." />
+          </div>
+        )}
       </Modal>
 
       {/* ======================================================== */}
