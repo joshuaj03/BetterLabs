@@ -14,6 +14,7 @@ from app.models.employee import Employee
 from app.models.audit_log import AuditLog
 from app.models.lab_setting import LabSetting
 from app.models.reminder import LabReminder
+from app.models.print_template import PrintTemplate
 
 __all__ = [
     "Department",
@@ -30,4 +31,5 @@ __all__ = [
     "AuditLog",
     "LabSetting",
     "LabReminder",
+    "PrintTemplate",
 ]

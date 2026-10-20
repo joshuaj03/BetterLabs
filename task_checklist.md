@@ -190,13 +190,22 @@ This checklist tracks all phases and milestones for building **BetterLab**.
 
 ---
 
-## 🎨 Phase 8: Dynamic Visual Print Template Designer & Layout Customizer
-- [ ] **Print Layout Configuration Engine:**
-  - [ ] Database model and schema for customizable print templates (`print_templates`: bill_slip, result_report)
-  - [ ] Define position, font size, label, visibility, and data binding for each printable text box/field
-  - [ ] Support custom static text boxes, lab branding, patient banner fields, table columns, and signature blocks
-- [ ] **Visual Template Customizer UI (Admin Only):**
-  - [ ] Bill Slip Print Layout Editor (interactive field visibility, order, labels, and font sizing)
-  - [ ] Diagnostic Result A4 Report Layout Editor (configurable margins, column headers, reference range styling, and doctor/technician sign-off boxes)
-  - [ ] Real-time interactive print preview reflecting template adjustments on sample bills and results
+## 🎨 Phase 8: Dynamic Visual Print Template Designer & Layout Customizer (✅ COMPLETED)
+- [x] **Print Layout Configuration Engine (Backend):**
+  - [x] Database model & schema for customizable print templates (`PrintTemplate`: `template_type`, `paper_size`, `width_mm`, `height_mm`, `orientation`, `margins`, `is_preprinted`, `preprinted_header_height_mm`, `preprinted_footer_height_mm`, `max_rows_per_page`, `elements`, `table_config`)
+  - [x] Factory seeder with 4 TDC standard presets matching physical reference stationery (`TDC Pre-printed Bill Slip`, `TDC Pre-printed Result Letterhead`, `TDC Plain Paper A4 Result`, `TDC Plain Paper Bill Slip`)
+  - [x] RESTful API endpoints for CRUD, active default toggling, custom preset creation, and factory reset (`/api/print-templates`)
+  - [x] Automated test suite in `tests/test_print_templates.py` with 100% pass rate
+- [x] **Visual Template Customizer & Designer UI (Admin Settings):**
+  - [x] WYSIWYG Drag-and-Drop canvas with true millimeter-to-pixel scaling, zoom slider, millimeter grid overlay, and pre-printed stationery shaded blank zones
+  - [x] Paper geometry selector: standard presets (A4, A5, Letter) and custom paper dimensions (manual width/height in mm)
+  - [x] Insert Palette for dynamic clinical tokens (`{{patient_name}}`, `{{bill_no}}`, `{{doctor_name}}`, `{{age_gender}}`, `{{total_amount}}`, etc.) and static text / shapes
+  - [x] Interactive Property Inspector: millimeter positioning (X, Y, W, H), typography (font size, bold, italic, underline, alignment), borders, background, and delete
+  - [x] Table configuration: column layout, row height, font size, border styles (`grid`, `horizontal_lines`, `none`)
+  - [x] Multi-page continuation simulation (`max_rows_per_page`) with page navigation and test sample printing
+- [x] **Runtime Printing Integration (Lab Billing & Results):**
+  - [x] Reusable physical print renderer (`PrintDocumentRenderer.tsx`) with `@page` media rules and page-break support
+  - [x] Integrated in `BillingView.tsx`: loads active bill template, template selector dropdown, 1-click toggle between "Stationery Mode" and "Plain White Paper", and clean multi-item pagination
+  - [x] Integrated in `ResultsView.tsx`: loads active result template, department filter, stationery letterhead blank margin support, and continuation page support
+  - [x] Full browser subagent verification of live bill slip and result report print previews with captured screenshots
 

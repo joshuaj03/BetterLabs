@@ -19,6 +19,8 @@ import {
   DatePicker,
   AutoComplete,
   Alert,
+  Radio,
+  Spin,
 } from 'antd';
 import {
   FileTextOutlined,
@@ -40,7 +42,7 @@ import {
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
-import type { LabTest, LabTestParameter, Doctor, Patient, Bill } from '../api/client';
+import type { LabTest, LabTestParameter, Doctor, Patient, Bill, PrintTemplate } from '../api/client';
 import {
   getLabTests,
   getDoctors,
@@ -51,8 +53,10 @@ import {
   getBills,
   cancelBill,
   deleteBill,
+  getPrintTemplates,
 } from '../api/client';
 import { AgeInputPopover, formatAge } from './AgeInputPopover';
+import { PrintDocumentRenderer } from './PrintDocumentRenderer';
 
 const { Text } = Typography;
 
@@ -163,6 +167,24 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
   // Bill Slip Print / Preview Modal
   const [previewModalVisible, setPreviewModalVisible] = useState(false);
   const [billToPreview, setBillToPreview] = useState<any | null>(null);
+  const [billTemplates, setBillTemplates] = useState<PrintTemplate[]>([]);
+  const [selectedBillTemplate, setSelectedBillTemplate] = useState<PrintTemplate | null>(null);
+  const [stationeryOverride, setStationeryOverride] = useState<boolean | undefined>(undefined);
+
+  const loadBillTemplates = async () => {
+    try {
+      const list = await getPrintTemplates('bill');
+      setBillTemplates(list);
+      const active = list.find((t) => t.is_default) || list[0] || null;
+      setSelectedBillTemplate(active);
+    } catch (err) {
+      console.error('Failed to load bill print templates', err);
+    }
+  };
+
+  useEffect(() => {
+    loadBillTemplates();
+  }, []);
 
   // Keyboard navigation refs
   const patientNameRef = useRef<any>(null);
@@ -425,8 +447,10 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
       setBillToPreview(resultBill);
 
       if (andPrintDirect) {
+        setStationeryOverride(undefined);
+        await loadBillTemplates();
         setPreviewModalVisible(true);
-        setTimeout(() => window.print(), 300);
+        setTimeout(() => window.print(), 350);
       }
 
       loadBills();
@@ -440,12 +464,14 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
   };
 
   // Preview Bill (Enabled only once save is done!)
-  const handleOpenPreviewModal = () => {
+  const handleOpenPreviewModal = async () => {
     if (!savedBill) {
       message.warning('Please save the bill first before previewing.');
       return;
     }
     setBillToPreview(savedBill);
+    setStationeryOverride(undefined);
+    await loadBillTemplates();
     setPreviewModalVisible(true);
   };
 
@@ -798,8 +824,10 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
               type="text"
               size="small"
               icon={<PrinterOutlined />}
-              onClick={() => {
+              onClick={async () => {
                 setBillToPreview(record);
+                setStationeryOverride(undefined);
+                await loadBillTemplates();
                 setPreviewModalVisible(true);
               }}
             />
@@ -1624,12 +1652,22 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
         />
       </Modal>
 
-      {/* Official Bill Receipt Print Preview Modal (Matching bill.jpeg) */}
+      {/* Official Bill Receipt Print Preview Modal (Powered by Dynamic Print Template Designer) */}
       <Modal
-        title="Official Bill Receipt Preview"
+        title={
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <PrinterOutlined style={{ color: '#0284c7', fontSize: 18 }} />
+            <span style={{ fontWeight: 700 }}>Official Bill Receipt Print Preview</span>
+            {selectedBillTemplate && (
+              <Tag color={selectedBillTemplate.is_preprinted ? 'gold' : 'blue'}>
+                {selectedBillTemplate.is_preprinted ? 'Stationery Mode' : 'Plain Paper Mode'}
+              </Tag>
+            )}
+          </div>
+        }
         open={previewModalVisible}
         onCancel={() => setPreviewModalVisible(false)}
-        width={680}
+        width={880}
         footer={[
           <Button key="close" onClick={() => setPreviewModalVisible(false)}>
             Close
@@ -1645,171 +1683,150 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
           </Button>,
         ]}
       >
-        {billToPreview && (
+        {/* Template Selector & Pre-printed Switch Toolbar */}
+        <div
+          className="no-print"
+          style={{
+            marginBottom: 16,
+            padding: '10px 14px',
+            background: '#f8fafc',
+            borderRadius: 8,
+            border: '1px solid #e2e8f0',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 10,
+          }}
+        >
+          <Space wrap align="center">
+            <Text strong style={{ fontSize: 12 }}>
+              Template Preset:
+            </Text>
+            <Select
+              size="small"
+              style={{ width: 260 }}
+              value={selectedBillTemplate?.id}
+              onChange={(id) => {
+                const found = billTemplates.find((t) => t.id === id);
+                if (found) {
+                  setSelectedBillTemplate(found);
+                  setStationeryOverride(undefined);
+                }
+              }}
+              options={billTemplates.map((t) => ({
+                label: (
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <span>{t.name}</span>
+                    {t.is_default && (
+                      <Tag color="blue" style={{ fontSize: 10, margin: 0 }}>
+                        Active
+                      </Tag>
+                    )}
+                  </div>
+                ),
+                value: t.id,
+              }))}
+            />
+            {selectedBillTemplate && (
+              <Tag color="cyan">
+                {selectedBillTemplate.paper_size} {selectedBillTemplate.orientation} (
+                {selectedBillTemplate.width_mm}×{selectedBillTemplate.height_mm}mm)
+              </Tag>
+            )}
+          </Space>
+
+          <Space wrap align="center">
+            <Text style={{ fontSize: 12 }}>Print Mode:</Text>
+            <Radio.Group
+              size="small"
+              value={
+                stationeryOverride !== undefined
+                  ? stationeryOverride
+                  : selectedBillTemplate?.is_preprinted
+              }
+              onChange={(e: any) => setStationeryOverride(e.target.value)}
+              optionType="button"
+              buttonStyle="solid"
+            >
+              <Radio.Button value={true}>Pre-printed Stationery</Radio.Button>
+              <Radio.Button value={false}>Plain White Paper</Radio.Button>
+            </Radio.Group>
+          </Space>
+        </div>
+
+        {billToPreview && selectedBillTemplate ? (
           <div
             style={{
-              background: '#ffffff',
-              padding: 24,
-              border: '1px solid #cbd5e1',
-              fontFamily: "'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
-              color: '#0f172a',
+              maxHeight: '65vh',
+              overflowY: 'auto',
+              overflowX: 'auto',
+              background: '#f1f5f9',
+              padding: '20px 10px',
+              borderRadius: 8,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
             }}
           >
-            {/* Header matching bill.jpeg */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 16,
-                borderBottom: '2px solid #0284c7',
-                paddingBottom: 10,
-                marginBottom: 12,
+            <PrintDocumentRenderer
+              template={selectedBillTemplate}
+              isPreprintedOverride={stationeryOverride}
+              isAdmin={isAdmin}
+              billData={{
+                bill_no: billToPreview.bill_no,
+                date: `${new Date(
+                  billToPreview.created_at || new Date()
+                ).toLocaleDateString([], {
+                  day: '2-digit',
+                  month: 'short',
+                  year: 'numeric',
+                })} ${new Date(
+                  billToPreview.created_at || new Date()
+                ).toLocaleTimeString([], {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}`,
+                patient_name: billToPreview.patient?.name || 'Walk-in',
+                age_gender: `${
+                  billToPreview.patient?.age_display ||
+                  formatAge(
+                    billToPreview.patient?.age_years,
+                    billToPreview.patient?.age_months,
+                    billToPreview.patient?.age_days
+                  )
+                } • ${billToPreview.patient?.gender || '-'}`,
+                doctor_name: billToPreview.doctor_name || 'SELF',
+                hospital_name: billToPreview.hospital || 'TDC Paravur',
+                total_amount: billToPreview.total_amount ?? 0,
+                paid_amount: billToPreview.paid_amount ?? 0,
+                due_amount: billToPreview.due_amount ?? 0,
+                payment_mode: billToPreview.payment_mode || 'Cash',
+                syringe_amount: billToPreview.syringe_amount ?? 0,
+                discount: billToPreview.discount ?? 0,
+                lab_name: 'TDC Laboratory',
+                lab_address: 'Krishna Building, Thonniyakavu, N.Paravur - 683513',
+                lab_phone: 'Ph: 0484-2449405, 9447209405',
               }}
-            >
-              <div
-                style={{
-                  width: 50,
-                  height: 38,
-                  background: '#0284c7',
-                  border: '2px solid #dc2626',
-                  color: '#ffffff',
-                  fontWeight: 900,
-                  fontSize: 16,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  letterSpacing: 1,
-                }}
-              >
-                tdc
-              </div>
-              <div>
-                <div style={{ fontSize: 20, fontWeight: 800, color: '#0369a1' }}>
-                  TDC Laboratory
-                </div>
-                <div style={{ fontSize: 11, color: '#334155' }}>
-                  Krishna Building, Thonniyakavu, N.Paravur - 683513, Ph: 0484-2449405, 9447209405
-                </div>
-              </div>
-            </div>
-
-            {/* Patient & Doctor Demographics */}
-            <div style={{ fontSize: 12, lineHeight: 1.6, marginBottom: 14 }}>
-              <Row>
-                <Col span={14}>
-                  <strong>Patient :</strong> {billToPreview.patient?.name || 'Walk-in'}
-                </Col>
-                <Col span={10}>
-                  <strong>Bill # :</strong> {billToPreview.bill_no}
-                </Col>
-              </Row>
-              <Row>
-                <Col span={14}>
-                  <strong>Doctor :</strong> {billToPreview.doctor_name || 'SELF'}
-                </Col>
-                <Col span={10}>
-                  <strong>Date :</strong>{' '}
-                  {new Date(billToPreview.created_at || new Date()).toLocaleDateString([], {
-                    day: '2-digit',
-                    month: 'short',
-                    year: 'numeric',
-                  })}{' '}
-                  {new Date(billToPreview.created_at || new Date()).toLocaleTimeString([], {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
-                </Col>
-              </Row>
-              <Row>
-                <Col span={14}>
-                  <strong>Hospital :</strong> {billToPreview.hospital || 'TDC Paravur'}
-                </Col>
-                <Col span={10}>
-                  <strong>Age / Gender :</strong> {billToPreview.patient?.age_display || formatAge(billToPreview.patient?.age_years, billToPreview.patient?.age_months, billToPreview.patient?.age_days)} • {billToPreview.patient?.gender}
-                </Col>
-              </Row>
-            </div>
-
-            {/* Items Table */}
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, marginBottom: 14 }}>
-              <thead>
-                <tr style={{ borderTop: '2px solid #0f172a', borderBottom: '2px solid #0f172a', background: '#f8fafc' }}>
-                  <th style={{ padding: '6px 4px', textAlign: 'left', width: '10%' }}>Sl #</th>
-                  <th style={{ padding: '6px 4px', textAlign: 'left', width: '65%' }}>Description</th>
-                  <th style={{ padding: '6px 4px', textAlign: 'right', width: '25%' }}>Amount</th>
-                </tr>
-              </thead>
-              <tbody>
-                {billToPreview.items?.map((it: any, idx: number) => (
-                  <tr key={idx} style={{ borderBottom: '1px solid #cbd5e1' }}>
-                    <td style={{ padding: '6px 4px' }}>{idx + 1}</td>
-                    <td style={{ padding: '6px 4px' }}>
-                      <div style={{ fontWeight: 600 }}>{it.test_name}</div>
-                    </td>
-                    <td style={{ padding: '5px 4px', textAlign: 'right' }}>{it.rate?.toFixed(2)}</td>
-                  </tr>
-                ))}
-                {billToPreview.syringe_amount > 0 && (
-                  <tr style={{ borderBottom: '1px dotted #e2e8f0' }}>
-                    <td style={{ padding: '5px 4px' }}>-</td>
-                    <td style={{ padding: '5px 4px', fontWeight: 600 }}>Disposable Syringe</td>
-                    <td style={{ padding: '5px 4px', textAlign: 'right' }}>
-                      {billToPreview.syringe_amount?.toFixed(2)}
-                    </td>
-                  </tr>
-                )}
-                {billToPreview.discount > 0 && (
-                  <tr style={{ borderBottom: '1px dotted #e2e8f0', color: '#059669' }}>
-                    <td style={{ padding: '5px 4px' }}>-</td>
-                    <td style={{ padding: '5px 4px' }}>Discount Concession</td>
-                    <td style={{ padding: '5px 4px', textAlign: 'right' }}>
-                      - {billToPreview.discount?.toFixed(2)}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-
-            {/* Financial Totals */}
-            <div
-              style={{
-                borderTop: '2px solid #0284c7',
-                borderBottom: '1px solid #cbd5e1',
-                padding: '8px 0',
-                fontSize: 12,
-              }}
-            >
-              <Row justify="space-between">
-                <Col span={8}>
-                  <strong>Received Amount :</strong> ₹{(billToPreview.paid_amount ?? 0).toFixed(2)}
-                </Col>
-                <Col span={8} style={{ textAlign: 'center' }}>
-                  <strong>Balance Due :</strong> ₹{(billToPreview.due_amount ?? 0).toFixed(2)}
-                </Col>
-                <Col span={8} style={{ textAlign: 'right' }}>
-                  <strong>Net Amount :</strong> ₹{(billToPreview.total_amount ?? 0).toFixed(2)}
-                </Col>
-              </Row>
-            </div>
-
-            {/* Sign off */}
-            <div
-              style={{
-                marginTop: 24,
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'flex-end',
-                fontSize: 11,
-              }}
-            >
-              <div style={{ color: '#64748b' }}>
-                Payment Mode: <strong>{billToPreview.payment_mode || 'Cash'}</strong>
-              </div>
-              <div style={{ textAlign: 'center' }}>
-                <div style={{ fontWeight: 600 }}>For TDC</div>
-                <div style={{ color: '#64748b' }}>Cashier / Accountant</div>
-              </div>
-            </div>
+              billItems={
+                billToPreview.items?.map((it: any, idx: number) => ({
+                  sr: idx + 1,
+                  test_name: it.test_name,
+                  rate: it.rate,
+                  amount: it.rate,
+                })) || []
+              }
+            />
+          </div>
+        ) : (
+          <div style={{ textAlign: 'center', padding: 40 }}>
+            <Spin tip="Loading Bill Print Preview..." />
           </div>
         )}
       </Modal>
