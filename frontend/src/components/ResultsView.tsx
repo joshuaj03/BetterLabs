@@ -1420,7 +1420,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
       : observations.filter((o) => (o.department_name || 'General') === printDepartment);
 
   return (
-    <div style={{ maxWidth: 1400, margin: '0 auto' }}>
+    <div className="betterlab-fluid-container">
       {/* ======================================================== */}
       {/* 1. Top Header Card with Rich Clinical Styling            */}
       {/* ======================================================== */}
@@ -2508,6 +2508,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                           pagination={false}
                           size="middle"
                           className="betterlab-table-bordered"
+                          scroll={{ x: 'max-content' }}
                           locale={{ emptyText: 'No parameters found for the selected test / department.' }}
                         />
 
@@ -3139,6 +3140,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
               dataSource={registryResults}
               columns={registryColumns}
               loading={registryLoading}
+              scroll={{ x: 'max-content' }}
               pagination={{
                 current: registryPage,
                 pageSize: registryPageSize,

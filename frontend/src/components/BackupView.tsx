@@ -1017,6 +1017,8 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNaviga
                     loading={loading || actionLoading}
                     pagination={{ pageSize: 8 }}
                     size="middle"
+                    className="betterlab-table-bordered"
+                    scroll={{ x: 'max-content' }}
                   />
                 </div>
               ),
@@ -1033,7 +1035,7 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNaviga
                 </span>
               ),
               children: (
-                <div style={{ maxWidth: 960, padding: '8px 0' }}>
+                <div className="betterlab-fluid-container" style={{ padding: '8px 0' }}>
                   <div style={{ marginBottom: 20 }}>
                     <Title level={4} style={{ margin: 0, color: '#0369a1' }}>
                       <HistoryOutlined /> Restore Legacy Data from Lab Biz V3.6 (.BAC / .ZIP)
@@ -1293,7 +1295,7 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNaviga
                 </span>
               ),
               children: (
-                <div style={{ maxWidth: 880, padding: '8px 0' }}>
+                <div className="betterlab-fluid-container" style={{ padding: '8px 0' }}>
                   <div style={{ marginBottom: 20 }}>
                     <Title level={4} style={{ margin: 0, color: '#0369a1' }}>
                       <CloudUploadOutlined /> Restore BetterLab Backup (.sql.gz / .sql)
@@ -1374,6 +1376,8 @@ export const BackupView: React.FC<BackupViewProps> = ({ isAdmin = true, onNaviga
                         dataSource={backups.slice(0, 5)}
                         rowKey="filename"
                         pagination={false}
+                        className="betterlab-table-bordered"
+                        scroll={{ x: 'max-content' }}
                         columns={[
                           {
                             title: 'Backup Name',

@@ -1,10 +1,10 @@
 # 🧠 BetterLab — Project Memory & Context Knowledge Base
 
-**Last Updated:** October 18, 2026  
+**Last Updated:** October 21, 2026  
 **Project Name:** BetterLab (Replacing legacy *Lab Biz V3.6* for TDC Medical Laboratory)  
 **Repository Path:** `c:\Coding\LabBiz`  
 **GitHub Remote:** `https://github.com/joshuaj03/BetterLabs.git` (Private)  
-**Active Development Branch:** `develop` (Milestone `v2` completed & merged)
+**Active Development Branch:** `feature/responsive-ui-overhaul` (Created from `develop`)
 
 ---
 
@@ -326,3 +326,40 @@
   - Patient Phone number substring search.
   - Referring Doctor substring search.
   - Debounced input (300ms) with automatic reset to Page 1 upon searching.
+
+---
+
+## 10. Reports & Operational Analytics (Phase 5)
+- **5 Comprehensive Analytical Modes:**
+  1. **Bill-Wise Summary:** High-level bills registry with net collection, received amount, and balance due.
+  2. **Bill Details (Itemized):** Expandable constituent test items breakdown with nested sub-tables.
+  3. **Test-Wise Volume & Revenue:** Breakdown by test, category (Routine/in-house vs Special/external), and clinical department.
+  4. **Doctor Referral Report:** Referral patient volume, gross billed revenue, and doctor performance.
+  5. **Patient-Wise History & Summary:** Longitudinal multi-visit historical testing and trend timeline for individual patients.
+- **Filtering & Export:** Date range picker, quick presets (Today, Yesterday, Last 7 Days, Month to Date), department filter, test category filter. Direct print, print to PDF, and simulated email report dispatch.
+
+---
+
+## 11. Operational Reminders & Quality Control (QC/EQAS) (Phase 6)
+- **Alert Widget:** Interactive top-of-dashboard alert banner notifying staff of upcoming or overdue QC benchmarks and operational reminders.
+- **Dedicated Management View:** [`RemindersView.tsx`](file:///c:/Coding/LabBiz/frontend/src/components/RemindersView.tsx) for tracking calibration schedules, equipment maintenance, EQAS sample submissions, reagent expiration, and staff tasks.
+- **One-Click Action:** Quick status progression (`Pending` ➔ `In Progress` ➔ `Completed` / `Dismissed`).
+
+---
+
+## 12. Visual Print Template & Document Designer (Phase 8)
+- **Customizable Printed Documents:** Visual template editor in Admin Settings ([`SettingsView.tsx`](file:///c:/Coding/LabBiz/frontend/src/components/SettingsView.tsx)) allowing staff to configure printed layouts for both Lab Bill Receipts and Diagnostic Result Reports.
+- **Dynamic Element System:** Add, reposition, and customize individual text boxes, dynamic data tokens (e.g. `{{bill_no}}`, `{{patient_name}}`, `{{doctor_name}}`, `{{net_amount}}`), static labels, and separators.
+- **Styling Controls:** Font size, font weight (bold/normal), text alignment, borders, padding, and background color per element.
+- **Flexible Paper Formats:** Predefined A4, A5, and custom paper sizes with manual width/height inputs (mm).
+- **Persistence & Fallback:** Stored in database table `print_templates` with automatic fallback to standard clinical letterheads when no custom template is active.
+
+---
+
+## 13. Responsive Adaptive Layout Architecture
+- **Target Display Specifications:**
+  - **720p ($1280 \times 720$ / $1366 \times 768$):** 13–14" compact laptops. Auto-collapsing sidebar ($72\text{px}$ icon mode), one-click burger toggle button in top header, compact table cell padding ($6\text{px}\times 8\text{px}$), hidden secondary subtitles, smooth horizontal scroll containers for dense data tables (`scroll={{ x: 'max-content' }}`).
+  - **1080p ($1920 \times 1080$):** 15.6" laptops and 21.5–24" desktop monitors. Balanced standard spacing, full fluid container stretching with zero wasted margins.
+  - **1440p ($2560 \times 1440$):** 24–27" high-resolution displays. Complete canvas utilization via `.betterlab-fluid-container` (`max-width: 100%`), enlarged table typography ($13.5\text{px}$), generous card padding ($20\text{px}-24\text{px}$).
+- **Eliminated Wasted Space:** Removed artificial fixed clamps (`maxWidth: 1400`, `maxWidth: 1200`, `maxWidth: 1180`) across Billing, Results, Reports, Reminders, Employees, and Settings views.
+

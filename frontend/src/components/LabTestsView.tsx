@@ -328,7 +328,7 @@ export const LabTestsView: React.FC<LabTestsViewProps> = ({ isAdmin }) => {
   ];
 
   return (
-    <div>
+    <div className="betterlab-fluid-container">
       {/* Top Controls Bar */}
       <Card
         bordered={false}
@@ -404,6 +404,8 @@ export const LabTestsView: React.FC<LabTestsViewProps> = ({ isAdmin }) => {
           loading={loading}
           pagination={{ pageSize: 12, showSizeChanger: true }}
           size="middle"
+          className="betterlab-table-bordered"
+          scroll={{ x: 'max-content' }}
         />
       </Card>
 
@@ -539,6 +541,7 @@ export const LabTestsView: React.FC<LabTestsViewProps> = ({ isAdmin }) => {
             rowKey="id"
             pagination={false}
             size="small"
+            scroll={{ x: 'max-content' }}
             style={{ marginBottom: 16, border: '1px solid #f1f5f9', borderRadius: 8 }}
             locale={{ emptyText: 'No parameters added yet. Select a parameter above to build a test panel.' }}
             columns={[

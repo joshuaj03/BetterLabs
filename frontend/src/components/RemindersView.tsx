@@ -410,7 +410,7 @@ export const RemindersView: React.FC<RemindersViewProps> = ({ isAdmin = true }) 
   ];
 
   return (
-    <div style={{ maxWidth: 1400, margin: '0 auto', paddingBottom: 40 }}>
+    <div className="betterlab-fluid-container" style={{ paddingBottom: 40 }}>
       {/* Page Title & Action Bar */}
       <div
         style={{
@@ -568,6 +568,7 @@ export const RemindersView: React.FC<RemindersViewProps> = ({ isAdmin = true }) 
         rowKey="id"
         loading={loading}
         size="small"
+        scroll={{ x: 'max-content' }}
         pagination={{ pageSize: 20, showSizeChanger: true }}
       />
 

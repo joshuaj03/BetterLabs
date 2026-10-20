@@ -224,7 +224,7 @@ export const DoctorsView: React.FC = () => {
   ];
 
   return (
-    <div>
+    <div className="betterlab-fluid-container">
       {/* Top Controls Bar */}
       <Card
         bordered={false}
@@ -281,6 +281,8 @@ export const DoctorsView: React.FC = () => {
           loading={loading}
           pagination={{ pageSize: 12, showSizeChanger: true }}
           size="middle"
+          className="betterlab-table-bordered"
+          scroll={{ x: 'max-content' }}
         />
       </Card>
 

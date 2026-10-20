@@ -548,6 +548,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           rowKey={(r) => `${r.test_code}_${r.test_name}`}
           pagination={false}
           size="small"
+          scroll={{ x: 'max-content' }}
         />
       </div>
     );
@@ -784,7 +785,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   };
 
   return (
-    <div style={{ maxWidth: 1400, margin: '0 auto', paddingBottom: 40 }}>
+    <div className="betterlab-fluid-container" style={{ paddingBottom: 40 }}>
       {/* Page Header & Global Actions */}
       <div
         className="no-print"
@@ -1225,6 +1226,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   columns={billSummaryColumns}
                   rowKey="id"
                   size="small"
+                  scroll={{ x: 'max-content' }}
                   pagination={{ pageSize: 50, showSizeChanger: true, pageSizeOptions: ['25', '50', '100', '250'] }}
                 />
               </div>
@@ -1288,6 +1290,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   columns={billDetailsColumns}
                   rowKey="id"
                   size="small"
+                  scroll={{ x: 'max-content' }}
                   expandable={{
                     expandedRowRender: renderItemizedTestsSubTable,
                     defaultExpandAllRows: false,
@@ -1376,6 +1379,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   columns={testWiseColumns}
                   rowKey="test_id"
                   size="small"
+                  scroll={{ x: 'max-content' }}
                   pagination={{ pageSize: 50, showSizeChanger: true }}
                 />
               </div>
@@ -1427,6 +1431,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   columns={doctorWiseColumns}
                   rowKey="doctor_name"
                   size="small"
+                  scroll={{ x: 'max-content' }}
                   pagination={{ pageSize: 50, showSizeChanger: true }}
                 />
               </div>
@@ -1605,6 +1610,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                               rowKey="parameter_name"
                               size="small"
                               pagination={false}
+                              scroll={{ x: 'max-content' }}
                               columns={[
                                 {
                                   title: 'Parameter / Analyte',
@@ -1692,6 +1698,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       columns={patientSummaryColumns}
                       rowKey="patient_id"
                       size="small"
+                      scroll={{ x: 'max-content' }}
                       pagination={{ pageSize: 50, showSizeChanger: true }}
                     />
                   </div>

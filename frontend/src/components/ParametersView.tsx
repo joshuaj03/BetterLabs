@@ -231,7 +231,7 @@ export const ParametersView: React.FC<ParametersViewProps> = ({ isAdmin }) => {
   ];
 
   return (
-    <div>
+    <div className="betterlab-fluid-container">
       {/* Top Controls Bar */}
       <Card
         bordered={false}
@@ -298,6 +298,8 @@ export const ParametersView: React.FC<ParametersViewProps> = ({ isAdmin }) => {
           loading={loading}
           pagination={{ pageSize: 12, showSizeChanger: true }}
           size="middle"
+          className="betterlab-table-bordered"
+          scroll={{ x: 'max-content' }}
         />
       </Card>
 

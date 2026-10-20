@@ -47,10 +47,31 @@
 - **Quarterly Compliance Archives:** Permanent quarterly milestone archives (Q1, Q2, Q3, Q4) synced automatically and on-command to Google Drive for Desktop mount.
 - **Full Restoration Suite:** One-click restoration from BetterLab `.sql.gz` backups and legacy `.BAC` / `.bak` archives.
 
-### 7. Analytics & Business Reports (In Progress / Next Milestone 🚧)
-- Date-range analytics: Lab Bill Collection Summary, Itemized Details Report, Routine vs Special Tests, Doctor Referrals, and Longitudinal Patient History.
-- Live Dashboard KPI cards connected to real-time database queries.
-- Export to Excel and PDF / Print.
+### 7. Reports & Operational Analytics ✅
+- **5 Comprehensive Analytical Modes:**
+  1. **Bill-Wise Summary:** High-level bills registry with net collection, received amount, and balance due.
+  2. **Bill Details (Itemized):** Expandable constituent test items breakdown with nested sub-tables.
+  3. **Test-Wise Volume & Revenue:** Breakdown by test, category (Routine/in-house vs Special/external), and clinical department.
+  4. **Doctor Referral Report:** Referral patient volume, gross billed revenue, and doctor performance.
+  5. **Patient-Wise History & Summary:** Longitudinal multi-visit historical testing and trend timeline for individual patients.
+- **Filtering & Export:** Date range picker, quick presets (Today, Yesterday, Last 7 Days, Month to Date), department filter, test category filter. Direct print, print to PDF, and email report dispatch.
+
+### 8. Operational Reminders & Quality Control (QC/EQAS) ✅
+- **Dashboard Alert Widget:** Real-time alert notifications on dashboard for overdue and upcoming calibrations, QC submissions, and operational tasks.
+- **Dedicated Management View:** Track calibration schedules, equipment maintenance, EQAS sample submissions, reagent expiration, and staff tasks.
+- **Quick Status Progression:** Seamless status updates (`Pending` ➔ `In Progress` ➔ `Completed` / `Dismissed`).
+
+### 9. Visual Print Template & Document Designer ✅
+- **Configurable Printed Documents:** Visual template editor in Admin Settings allowing staff to configure printed layouts for both Lab Bill Receipts and Diagnostic Result Reports.
+- **Dynamic Elements & Tokens:** Add, reposition, and customize individual text boxes, dynamic data tokens (e.g. `{{bill_no}}`, `{{patient_name}}`, `{{doctor_name}}`), static labels, and separators.
+- **Paper Sizing:** Predefined A4, A5, and custom paper sizes with manual width/height inputs (mm).
+- **Database Presets:** DB-backed persistence with automatic fallback to standard clinical letterheads when no custom template is active.
+
+### 10. Responsive Adaptive UI (720p, 1080p, 1440p) ✅
+- **Cross-Display Scalability:** Tailored for 13–14" laptops (720p), 15.6" laptops and 21.5–24" desktop monitors (1080p), and 24–27" large screens (1440p).
+- **Zero Wasted Space:** Removed artificial max-width clamps, using `.betterlab-fluid-container` to take full advantage of wide displays.
+- **Auto-Collapsible Sidebar & Burger Toggle:** Sider collapses automatically to icon-mode on compact displays, toggled anytime via header burger button.
+- **Table Overflow Protection:** All primary registries and report tables feature `scroll={{ x: 'max-content' }}` ensuring smooth horizontal scrolling on small screens without overlapping columns.
 
 ---
 
@@ -59,7 +80,7 @@
 - **Backend:** Python 3.14, FastAPI, SQLAlchemy 2.0 ORM, Pydantic v2, Uvicorn
 - **Database:** PostgreSQL 14 (port 5432, database `betterlabs`) with SQLite dev fallback
 - **Frontend:** React 18, TypeScript, Vite, Ant Design (antd) 5.x, Dayjs
-- **Testing:** Pytest (29 automated tests passing, 100% green)
+- **Testing:** Pytest (49 automated tests passing, 100% green)
 
 ---
 

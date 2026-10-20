@@ -419,7 +419,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
   const sampleBackupFilename = `${shortNameWatch.toLowerCase().replace(/[^a-z0-9_]/g, '_')}_backup_20261017_004500.sql.gz`;
 
   return (
-    <div style={{ maxWidth: 1180, margin: '0 auto', paddingBottom: 50 }}>
+    <div className="betterlab-fluid-container" style={{ paddingBottom: 50 }}>
       {/* Header Banner */}
       <div
         style={{

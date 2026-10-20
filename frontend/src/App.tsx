@@ -35,6 +35,8 @@ import {
   SettingOutlined,
   TeamOutlined,
   BellOutlined,
+  MenuFoldOutlined,
+  MenuUnfoldOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { medicalTheme } from './theme/antdTheme';
@@ -121,7 +123,7 @@ const getMenuItems = (admin: boolean, alertCount: number = 0, hasOverdue: boolea
 };
 
 export const App: React.FC = () => {
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => (typeof window !== 'undefined' ? window.innerWidth <= 1280 : false));
   const [selectedKey, setSelectedKey] = useState('parameters'); // Default to parameters for immediate review
   const [currentTime, setCurrentTime] = useState(new Date());
   const [backendStatus, setBackendStatus] = useState<'checking' | 'connected' | 'disconnected'>('checking');
@@ -282,7 +284,7 @@ export const App: React.FC = () => {
       case 'dashboard':
       default:
         return (
-          <>
+          <div className="betterlab-fluid-container">
             {/* Urgent QC & Task Reminders Alert Widget */}
             {dashboardAlerts && dashboardAlerts.total_active_alerts > 0 && (
               <Card
@@ -521,9 +523,11 @@ export const App: React.FC = () => {
                 columns={billColumns}
                 pagination={false}
                 size="middle"
+                className="betterlab-table-bordered"
+                scroll={{ x: 'max-content' }}
               />
             </Card>
-          </>
+          </div>
         );
     }
   };
@@ -531,11 +535,13 @@ export const App: React.FC = () => {
   return (
     <ConfigProvider theme={medicalTheme}>
       <Layout style={{ minHeight: '100vh' }}>
-        {/* Modern Sidebar with auto-collapse capability on outside click */}
+        {/* Modern Sidebar with responsive auto-collapse */}
         <Sider
           collapsible
           collapsed={collapsed}
           onCollapse={(value) => setCollapsed(value)}
+          breakpoint="lg"
+          collapsedWidth={72}
           width={250}
           style={{
             boxShadow: '2px 0 8px 0 rgba(29,35,41,.05)',
@@ -608,16 +614,10 @@ export const App: React.FC = () => {
           />
         </Sider>
 
-        <Layout
-          onClick={(e) => {
-            // Clicking content area when sidebar is expanded on small screens or by preference collapses it
-            if (!collapsed && (e.clientX > 250)) {
-              // optional collapse on background click
-            }
-          }}
-        >
+        <Layout>
           {/* Top Header */}
           <Header
+            className="betterlab-header-bar"
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -626,14 +626,21 @@ export const App: React.FC = () => {
               position: 'sticky',
               top: 0,
               zIndex: 9,
-              padding: '0 24px',
+              background: '#ffffff',
             }}
           >
-            <Space size="middle">
-              <Title level={4} style={{ margin: 0, color: '#0f172a' }}>
+            <Space size="middle" align="center">
+              <Button
+                type="text"
+                icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
+                onClick={() => setCollapsed(!collapsed)}
+                title={collapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
+                style={{ fontSize: 18, color: '#0f172a', width: 36, height: 36 }}
+              />
+              <Title level={4} style={{ margin: 0, color: '#0f172a', whiteSpace: 'nowrap' }}>
                 {companyProfile?.company_name || 'TDC Medical Laboratory'}
               </Title>
-              <Text type="secondary" style={{ fontSize: 13 }}>
+              <Text type="secondary" className="betterlab-header-subtitle" style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
                 • {companyProfile?.address ? companyProfile.address.split(',')[0] : 'Thonniyakavu, N. Paravur'}
               </Text>
             </Space>
@@ -689,7 +696,7 @@ export const App: React.FC = () => {
           </Header>
 
           {/* Main Content Area */}
-          <Content style={{ margin: '24px', overflow: 'initial' }}>
+          <Content className="betterlab-main-content">
             {renderContent()}
           </Content>
         </Layout>

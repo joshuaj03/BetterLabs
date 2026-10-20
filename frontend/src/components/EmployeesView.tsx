@@ -273,7 +273,7 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({ isAdmin = true }) 
   ];
 
   return (
-    <div style={{ maxWidth: 1200, margin: '0 auto' }}>
+    <div className="betterlab-fluid-container">
       {/* Top Banner */}
       <Card
         bordered={false}
@@ -354,6 +354,8 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({ isAdmin = true }) 
           loading={loading}
           pagination={{ pageSize: 10 }}
           size="middle"
+          className="betterlab-table-bordered"
+          scroll={{ x: 'max-content' }}
         />
       </Card>
 

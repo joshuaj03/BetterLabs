@@ -878,7 +878,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
   ];
 
   return (
-    <div style={{ maxWidth: 1400, margin: '0 auto' }}>
+    <div className="betterlab-fluid-container">
       <Tabs
         activeKey={activeTab}
         onChange={(k) => setActiveTab(k)}
@@ -1174,6 +1174,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
                         columns={itemColumns}
                         pagination={false}
                         size="middle"
+                        scroll={{ x: 'max-content' }}
                         style={{ borderRadius: 6, overflow: 'hidden' }}
                         locale={{ emptyText: 'No investigations added yet. Search and select tests above.' }}
                       />
@@ -1568,6 +1569,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
                     dataSource={bills}
                     columns={registryColumns}
                     loading={billsLoading}
+                    scroll={{ x: 'max-content' }}
                     pagination={{
                       current: registryPage,
                       pageSize: registryPageSize,
