@@ -1314,7 +1314,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
                         <div style={{ marginBottom: 18 }}>
                           <Text strong style={{ color: '#0f172a' }}>Financial Privacy Rule (RBAC)</Text>
                           <Paragraph style={{ fontSize: 12, color: '#64748b', marginTop: 4, marginBottom: 0 }}>
-                            Sensitive financial figures (test rates, discounts, collection totals) are visible <strong>strictly to Administrators</strong>. Non-admin staff operate in privacy mode with masked financial fields (<Text code>₹ •••</Text>).
+                            Aggregate clinic financial totals (daily income, monthly/yearly revenue, Bill-Wise Summary report) are visible <strong>strictly to Administrators</strong>. All staff members can view individual test prices, itemized rates, and patient bill totals to communicate with patients and collect cash.
                           </Paragraph>
                         </div>
 

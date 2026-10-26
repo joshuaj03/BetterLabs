@@ -377,8 +377,7 @@ export const App: React.FC = () => {
       title: 'Amount',
       dataIndex: 'amount',
       key: 'amount',
-      render: (val: number) =>
-        isAdmin ? `₹${Number(val || 0).toFixed(2)}` : <Tag color="default">₹ •••</Tag>,
+      render: (val: number) => `₹${Number(val || 0).toFixed(2)}`,
     },
     {
       title: 'Status',
@@ -444,7 +443,24 @@ export const App: React.FC = () => {
         else if (selectedKey === 'routine-vs-special' || selectedKey === 'test-wise') tab = 'test-wise';
         else if (selectedKey === 'bill-details') tab = 'bill-details';
         else if (selectedKey === 'doctor-wise') tab = 'doctor-wise';
-        return <ReportsView isAdmin={isAdmin} initialTab={tab} />;
+        else if (!isAdmin && (selectedKey === 'reports' || selectedKey === 'bill-summary')) {
+          tab = 'bill-details';
+        }
+        return (
+          <ReportsView
+            isAdmin={isAdmin}
+            initialTab={tab}
+            onRequestAdminAuth={() => {
+              setPendingAdminKey('bill-summary');
+              const adminRole = roles.find((r) => r.code === 'ADMIN') || roles[0];
+              if (adminRole) {
+                setTargetRoleToSwitch(adminRole);
+                passcodeForm.resetFields();
+                setSwitchModalOpen(true);
+              }
+            }}
+          />
+        );
       }
       case 'reminders':
         return <RemindersView isAdmin={isAdmin} />;
@@ -800,8 +816,8 @@ export const App: React.FC = () => {
               (dashboardAlerts?.overdue_count ?? 0) > 0
             )}
             onClick={({ key }) => {
-              if (key === 'settings' && !isAdmin) {
-                setPendingAdminKey('settings');
+              if ((key === 'settings' || key === 'bill-summary') && !isAdmin) {
+                setPendingAdminKey(key);
                 const adminRole = roles.find((r) => r.code === 'ADMIN') || roles[0];
                 if (adminRole) {
                   setTargetRoleToSwitch(adminRole);

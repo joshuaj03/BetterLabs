@@ -32,6 +32,7 @@ DEFAULT_ROLES = [
         "name": "Administrator",
         "description": "Full laboratory control, master settings, database backups, and unmasked financials.",
         "requires_password": True,
+        "password_hash": hash_password(settings.ADMIN_PASSCODE),
         "can_view_financials": True,
         "can_modify_settings": True,
         "can_manage_backups": True,
@@ -86,6 +87,12 @@ def ensure_default_roles(db: Session) -> List[RoleProfile]:
     """Ensure standard system roles exist in the database."""
     existing = db.query(RoleProfile).all()
     if existing:
+        # Ensure ADMIN role has valid password_hash set
+        for r in existing:
+            if r.code == "ADMIN" and not r.password_hash:
+                r.password_hash = hash_password(settings.ADMIN_PASSCODE)
+                db.commit()
+                db.refresh(r)
         return existing
 
     created = []
@@ -105,6 +112,13 @@ def list_roles(db: Session = Depends(get_db)) -> List[RoleProfile]:
     roles = db.query(RoleProfile).order_by(RoleProfile.id.asc()).all()
     if not roles:
         roles = ensure_default_roles(db)
+    else:
+        # Verify ADMIN role has default password hash
+        admin_role = next((r for r in roles if r.code == "ADMIN"), None)
+        if admin_role and not admin_role.password_hash:
+            admin_role.password_hash = hash_password(settings.ADMIN_PASSCODE)
+            db.commit()
+            db.refresh(admin_role)
     return roles
 
 
@@ -113,11 +127,15 @@ def switch_profile(payload: RoleSwitchRequest, db: Session = Depends(get_db)) ->
     """Switch active profile from top-right avatar menu.
     
     If the target profile requires a password, verifies provided passcode against
-    the role password or master admin passcode.
+    master admin passcode or role password.
     """
     role = db.query(RoleProfile).filter(RoleProfile.id == payload.role_id).first()
     if not role:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Role not found.")
+        # Fallback: check if defaults need to be seeded or match by code
+        roles = ensure_default_roles(db)
+        role = next((r for r in roles if r.id == payload.role_id or r.code == "ADMIN"), None)
+        if not role:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Role not found.")
 
     token = None
     is_admin = role.can_view_financials or role.code == "ADMIN"
@@ -130,15 +148,18 @@ def switch_profile(payload: RoleSwitchRequest, db: Session = Depends(get_db)) ->
                 detail=f"Password authentication required to switch to '{role.name}'.",
             )
 
-        # Check against role password_hash if configured
         matched = False
-        if role.password_hash and verify_password(passcode, role.password_hash):
+        # 1. Master admin passcode (e.g. settings.ADMIN_PASSCODE = 'tdcadmin2026')
+        if passcode == settings.ADMIN_PASSCODE:
             matched = True
+        # 2. Check against role password_hash if configured
+        elif role.password_hash and verify_password(passcode, role.password_hash):
+            matched = True
+        # 3. Check against custom passcode in lab_setting if attribute exists
         else:
-            # Check against master admin passcode in settings or env
             lab_setting = db.query(LabSetting).first()
-            configured_passcode = lab_setting.admin_passcode if lab_setting and lab_setting.admin_passcode else settings.ADMIN_PASSCODE
-            if passcode == configured_passcode:
+            custom_code = getattr(lab_setting, "admin_passcode", None) if lab_setting else None
+            if custom_code and passcode == custom_code:
                 matched = True
 
         if not matched:

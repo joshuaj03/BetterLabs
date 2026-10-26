@@ -44,7 +44,7 @@ interface ParametersViewProps {
   isAdmin: boolean;
 }
 
-export const ParametersView: React.FC<ParametersViewProps> = ({ isAdmin }) => {
+export const ParametersView: React.FC<ParametersViewProps> = ({ isAdmin: _isAdmin }) => {
   const [parameters, setParameters] = useState<LabTestParameter[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [loading, setLoading] = useState(false);
@@ -184,20 +184,11 @@ export const ParametersView: React.FC<ParametersViewProps> = ({ isAdmin }) => {
       dataIndex: 'rate',
       key: 'rate',
       width: 120,
-      render: (rate: number) => {
-        if (!isAdmin) {
-          return (
-            <Tooltip title="Rate hidden in Staff View">
-              <Tag color="default">₹ •••</Tag>
-            </Tooltip>
-          );
-        }
-        return (
-          <Text strong style={{ color: '#059669', fontSize: 14 }}>
-            ₹{rate.toFixed(2)}
-          </Text>
-        );
-      },
+      render: (rate: number) => (
+        <Text strong style={{ color: '#059669', fontSize: 14 }}>
+          ₹{rate.toFixed(2)}
+        </Text>
+      ),
     },
     {
       title: 'Actions',

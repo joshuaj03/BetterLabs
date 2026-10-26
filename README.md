@@ -85,9 +85,14 @@
 
 ### 12. Multi-Profile Roles, Gmail-Style Profile Switcher & SQL Injection Safety ✅
 - **Gmail-Style Account / Profile Switcher:** Replaced the unresponsive top-header switch with an elegant, responsive circular DP avatar in the top-right corner. Clicking opens a rich popover card to switch profiles (Administrator, Duty Staff, Lab Technician, Pathologist).
-- **Frictionless vs. Protected Switching:** Open staff profiles switch immediately with zero friction; switching to protected profiles (like Administrator) prompts for password authentication.
+- **Frictionless vs. Protected Switching:** Open staff profiles switch immediately with zero friction; switching to protected profiles (like Administrator with passcode `tdcadmin2026`) prompts for password authentication.
 - **Settings: Roles & Permissions:** Dedicated management tab in Settings allowing administrators to create custom profiles, set role codes, choose avatar accent colors, configure password requirements, and toggle granular capabilities (`can_view_financials`, `can_modify_settings`, `can_manage_backups`, `can_delete_bills`).
 - **Comprehensive SQL Injection Immunity:** All database calls utilize SQLAlchemy 2.0 ORM query filtering with automatic bound parameter escaping (`:param`). Immunity tested and validated against malicious SQL payloads (`' OR '1'='1`, `'; DROP TABLE bills; --`, etc.) via automated test suite.
+
+### 13. Clinical Pricing vs. Aggregate Revenue Visibility Policy ✅
+- **Staff Workflow Transparency:** Non-admin staff and receptionists can always see the prices and rates of every individual test, constituent parameter rates, and individual bill amounts (subtotals, discounts, syringe fees, net payable, received cash, change to return, and printed patient bill receipts) to converse with patients and collect billing cash.
+- **Business Intelligence Privacy:** Aggregate clinic financial summaries (clinic daily collection, monthly/yearly revenue, and the Bill-Wise Summary report) are strictly restricted to Administrators.
+- **Bill-Wise Summary Restricted State:** Navigating to the Bill-Wise Summary report displays an Administrator Clearance Required lock card explaining the restriction, complete with an "Unlock with Administrator Password" button that opens the admin profile switch modal.
 
 ---
 

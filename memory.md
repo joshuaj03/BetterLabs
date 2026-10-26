@@ -440,4 +440,55 @@
 - **Automated Security Verification:** Created automated test suite [`backend/tests/test_sql_injection_safety.py`](file:///c:/Coding/LabBiz/backend/tests/test_sql_injection_safety.py) testing endpoints with malicious SQL injection payloads (`' OR '1'='1`, `'; DROP TABLE bills; --`, `admin' --`, `UNION SELECT...`), verifying 100% parameterization and zero data corruption.
 - **Total Test Suite:** 64 automated tests in `backend/tests/` passing 100%.
 
+---
+
+## 16. Authentication Bugfix & Clinical Pricing vs. Aggregate Revenue Visibility Policy
+
+### 16.1 Admin Password Verification Fix
+- **Root Cause of "Password is incorrect":** In `backend/app/api/endpoints/roles.py`, `switch_profile` attempted to access `lab_setting.admin_passcode`. Because `LabSetting` had no `admin_passcode` attribute, this raised an unhandled `AttributeError`, returning a 500 server error that the frontend presented as `"Incorrect password or verification failed"`.
+- **Resolution:**
+  - Evaluates provided passcode against `settings.ADMIN_PASSCODE` (`tdcadmin2026`).
+  - Evaluates `role.password_hash` using PBKDF2/SHA256 comparison.
+  - Safely falls back via `getattr(lab_setting, "admin_passcode", None)`.
+  - Automatically seeds default `ADMIN` role with `hash_password(settings.ADMIN_PASSCODE)`.
+  - Verified with 100% passing test coverage in `tests/test_roles_and_profiles.py`.
+
+### 16.2 Clinical Pricing vs. Aggregate Revenue Policy (RBAC)
+- **Domain Clarification:** Receptionists and clerks must see individual test prices, itemized constituent rates, individual bill amounts, received cash tender, and calculated change to converse with patients and collect cash.
+- **Rules Enforced:**
+  1. **Individual Rates & Line-Item Prices:** Visible to **all roles and staff members** across Lab Billing (F5), Test Masters, Result Entry, Itemized Bill Details, and Printed Patient Receipts.
+  2. **Individual Bill Amounts:** Visible to **all roles and staff members** (Subtotal, Syringe fee, Discount, Net Amount, Tendered Cash, Change to Return, Bill Receipts, and Dashboard Recent Bills table).
+  3. **Aggregate Clinic Revenue Figures:** Visible **strictly to Administrators**. This includes:
+     - Dashboard `Today's Net Collection` KPI card (displays `₹ ••• (Admin only)`).
+     - Test-Wise Report `Total Revenue (₹)` column across all patients.
+     - Doctor Referral Report `Total Billed Revenue (₹)` column across all patients.
+     - The entire **Bill-Wise Summary Report** (aggregating total daily, monthly, and yearly laboratory income).
+  4. **Bill-Wise Summary Restricted State:** When a non-admin user navigates to the Bill-Wise Summary report, the UI displays an **Administrator Clearance Required** lock card explaining that total revenue reports are restricted, with an "Unlock with Administrator Password" action button that opens the admin profile switch modal.
+
+---
+
+## 17. Current Status & Task Checklist
+
+### Completed Milestones
+- [x] High-contrast single-border table styling (`.betterlab-table-bordered`).
+- [x] Age notation in full words (`Years`, `Months`, `Days`) with quick popover.
+- [x] Urine Culture & Sensitivity matrix conditional display.
+- [x] Print template designer for Bills & Diagnostic reports.
+- [x] Fluid adaptive responsive layout (720p, 1080p, 1440p).
+- [x] Code-splitting with `React.lazy` and `<Suspense>`.
+- [x] Pure-Python cryptographic token authentication & LAN CORS boundaries.
+- [x] Concurrency-safe atomic bill counter with row locks.
+- [x] Real cash tender accounting with change return calculation.
+- [x] SQL injection hardening across all search and report queries.
+- [x] Gmail-style top-right profile switcher with custom roles management.
+- [x] Fixed Admin password verification (`tdcadmin2026`).
+- [x] Refined Pricing vs. Bill Summary visibility policy across all views.
+
+### Pending Tasks & Live Review Items
+- [ ] User and lab administration live interface walkthrough and approval.
+- [ ] User review of test masters, pricing, and report templates with lab staff.
+- [ ] Explicit approval from user before triggering legacy `.BAC` / `.mdf` extraction or restoration.
+- [ ] Windows 7 target packaging test with PyInstaller bridge.
+
+
 

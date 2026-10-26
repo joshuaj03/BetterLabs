@@ -50,7 +50,7 @@ interface LabTestsViewProps {
   isAdmin: boolean;
 }
 
-export const LabTestsView: React.FC<LabTestsViewProps> = ({ isAdmin }) => {
+export const LabTestsView: React.FC<LabTestsViewProps> = ({ isAdmin: _isAdmin }) => {
   const [tests, setTests] = useState<LabTest[]>([]);
   const [allParameters, setAllParameters] = useState<LabTestParameter[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -261,7 +261,7 @@ export const LabTestsView: React.FC<LabTestsViewProps> = ({ isAdmin }) => {
             {record.parameters.map((p, idx) => (
               <div key={p.id} style={{ padding: '4px 0', borderBottom: '1px solid #f1f5f9', fontSize: 12 }}>
                 <Text strong>{idx + 1}. {p.parameter}</Text>
-                {isAdmin && <span style={{ float: 'right', color: '#059669' }}>₹{p.rate}</span>}
+                <span style={{ float: 'right', color: '#059669' }}>₹{p.rate}</span>
                 <div style={{ color: '#64748b' }}>{p.ref_range ? `Ref: ${p.ref_range}` : 'No ref range'}</div>
               </div>
             ))}
@@ -281,20 +281,11 @@ export const LabTestsView: React.FC<LabTestsViewProps> = ({ isAdmin }) => {
       dataIndex: 'total_amount',
       key: 'total_amount',
       width: 130,
-      render: (amt: number) => {
-        if (!isAdmin) {
-          return (
-            <Tooltip title="Rate hidden in Staff View">
-              <Tag color="default">₹ •••</Tag>
-            </Tooltip>
-          );
-        }
-        return (
-          <Text strong style={{ color: '#059669', fontSize: 14 }}>
-            ₹{amt.toFixed(2)}
-          </Text>
-        );
-      },
+      render: (amt: number) => (
+        <Text strong style={{ color: '#059669', fontSize: 14 }}>
+          ₹{amt.toFixed(2)}
+        </Text>
+      ),
     },
     {
       title: 'Actions',

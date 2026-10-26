@@ -42,7 +42,7 @@ interface BillingPreviewProps {
   isAdmin: boolean;
 }
 
-export const BillingPreview: React.FC<BillingPreviewProps> = ({ isAdmin }) => {
+export const BillingPreview: React.FC<BillingPreviewProps> = ({ isAdmin: _isAdmin }) => {
   const [labTests, setLabTests] = useState<LabTest[]>([]);
   const [doctorsList, setDoctorsList] = useState<Doctor[]>([]);
   const [billItems, setBillItems] = useState<BillItem[]>([]);
@@ -140,9 +140,6 @@ export const BillingPreview: React.FC<BillingPreviewProps> = ({ isAdmin }) => {
       key: 'rate',
       width: 120,
       render: (val: number) => {
-        if (!isAdmin) {
-          return <Tag color="default">₹ •••</Tag>;
-        }
         return <Text strong style={{ color: '#059669' }}>₹{val.toFixed(2)}</Text>;
       },
     },
@@ -313,11 +310,11 @@ export const BillingPreview: React.FC<BillingPreviewProps> = ({ isAdmin }) => {
             <div style={{ marginBottom: 12 }}>
               <Row justify="space-between">
                 <Text>Sub Total ({billItems.length} tests):</Text>
-                <Text strong>{isAdmin ? `₹${totalAmount.toFixed(2)}` : '₹ •••'}</Text>
+                <Text strong>₹{totalAmount.toFixed(2)}</Text>
               </Row>
               <Row justify="space-between" style={{ marginTop: 6 }}>
                 <Text>Discount:</Text>
-                <Text strong style={{ color: '#10b981' }}>{isAdmin ? '₹0.00' : '₹ •••'}</Text>
+                <Text strong style={{ color: '#10b981' }}>₹0.00</Text>
               </Row>
             </div>
 
@@ -326,12 +323,12 @@ export const BillingPreview: React.FC<BillingPreviewProps> = ({ isAdmin }) => {
             <div style={{ background: '#f8fafc', padding: 16, borderRadius: 8, marginBottom: 20 }}>
               <Statistic
                 title={<Text strong style={{ fontSize: 13, color: '#475569' }}>TOTAL PAYABLE AMOUNT</Text>}
-                value={isAdmin ? totalAmount : 0}
+                value={totalAmount}
                 precision={2}
-                prefix={isAdmin ? '₹' : ''}
+                prefix="₹"
                 valueRender={(node) => (
                   <span style={{ color: '#0284c7', fontWeight: 800, fontSize: 28 }}>
-                    {isAdmin ? node : '₹ •••'}
+                    {node}
                   </span>
                 )}
               />

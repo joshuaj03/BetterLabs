@@ -72,7 +72,7 @@ export const PrintDocumentRenderer: React.FC<PrintDocumentRendererProps> = ({
   isPreprintedOverride,
   scale = 1.0,
   className = '',
-  isAdmin = true,
+  isAdmin: _isAdmin = true,
 }) => {
   const isPreprinted =
     isPreprintedOverride !== undefined ? isPreprintedOverride : template.is_preprinted;
@@ -104,24 +104,20 @@ export const PrintDocumentRenderer: React.FC<PrintDocumentRendererProps> = ({
         case 'hospital_name':
           return billData.hospital_name || 'TDC Paravur';
         case 'total_amount':
-          return isAdmin ? `₹${(billData.total_amount ?? 0).toFixed(2)}` : '₹ •••';
+          return `₹${(billData.total_amount ?? 0).toFixed(2)}`;
         case 'paid_amount':
-          return isAdmin ? `₹${(billData.paid_amount ?? 0).toFixed(2)}` : '₹ •••';
+          return `₹${(billData.paid_amount ?? 0).toFixed(2)}`;
         case 'due_amount':
-          return isAdmin ? `₹${(billData.due_amount ?? 0).toFixed(2)}` : '₹ •••';
+          return `₹${(billData.due_amount ?? 0).toFixed(2)}`;
         case 'payment_mode':
           return billData.payment_mode || 'Cash';
         case 'syringe_amount':
           return billData.syringe_amount && billData.syringe_amount > 0
-            ? isAdmin
-              ? `₹${billData.syringe_amount.toFixed(2)}`
-              : '₹ •••'
+            ? `₹${billData.syringe_amount.toFixed(2)}`
             : '';
         case 'discount':
           return billData.discount && billData.discount > 0
-            ? isAdmin
-              ? `₹${billData.discount.toFixed(2)}`
-              : '₹ •••'
+            ? `₹${billData.discount.toFixed(2)}`
             : '';
         case 'lab_name':
           return billData.lab_name || 'TDC Laboratory';
@@ -403,12 +399,10 @@ export const PrintDocumentRenderer: React.FC<PrintDocumentRendererProps> = ({
                                     textAlign: 'right',
                                   }}
                                 >
-                                  {isAdmin
-                                    ? typeof item.amount === 'number'
-                                      ? item.amount.toFixed(2)
-                                      : item.amount ||
-                                        (item.rate ? item.rate.toFixed(2) : '')
-                                    : '•••'}
+                                  {typeof item.amount === 'number'
+                                    ? item.amount.toFixed(2)
+                                    : item.amount ||
+                                      (item.rate ? item.rate.toFixed(2) : '')}
                                 </td>
                               </>
                             ) : (
@@ -480,7 +474,7 @@ export const PrintDocumentRenderer: React.FC<PrintDocumentRendererProps> = ({
                               Disposable Syringe
                             </td>
                             <td style={{ padding: '3px 6px', textAlign: 'right' }}>
-                              {isAdmin ? billData.syringe_amount.toFixed(2) : '•••'}
+                              {billData.syringe_amount.toFixed(2)}
                             </td>
                           </tr>
                         ) : null}
@@ -497,7 +491,7 @@ export const PrintDocumentRenderer: React.FC<PrintDocumentRendererProps> = ({
                             <td style={{ padding: '3px 6px' }}>-</td>
                             <td style={{ padding: '3px 6px' }}>Discount Concession</td>
                             <td style={{ padding: '3px 6px', textAlign: 'right' }}>
-                              - {isAdmin ? billData.discount.toFixed(2) : '•••'}
+                              - {billData.discount.toFixed(2)}
                             </td>
                           </tr>
                         ) : null}

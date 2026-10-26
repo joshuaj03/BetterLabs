@@ -672,11 +672,9 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
                   }}
                 >
                   <span>- {p.parameter || (p as any).parameter_name}</span>
-                  {isAdmin && (
-                    <span style={{ color: '#0284c7', fontSize: 11, fontWeight: 600 }}>
-                      (₹{(p.rate ?? 0).toFixed(2)})
-                    </span>
-                  )}
+                  <span style={{ color: '#0284c7', fontSize: 11, fontWeight: 600 }}>
+                    (₹{(p.rate ?? 0).toFixed(2)})
+                  </span>
                 </div>
               ))}
             </div>
@@ -693,13 +691,13 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
       render: (rate: number, record: BillLineItem) => (
         <div style={{ padding: '2px 0' }}>
           <div style={{ fontWeight: 700, fontSize: 13, color: '#0f172a' }}>
-            {isAdmin ? `₹${rate.toFixed(2)}` : '₹ •••'}
+            ₹{rate.toFixed(2)}
           </div>
           {record.parameters && record.parameters.length > 0 && (
             <div style={{ marginTop: 2, fontSize: 12, color: '#64748b' }}>
               {record.parameters.map((p, idx) => (
                 <div key={p.id || idx} style={{ padding: '1px 0', lineHeight: '20px' }}>
-                  {isAdmin ? `₹${(p.rate ?? 0).toFixed(2)}` : '•••'}
+                  ₹{(p.rate ?? 0).toFixed(2)}
                 </div>
               ))}
             </div>
@@ -782,7 +780,6 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
       key: 'total_amount',
       width: 100,
       render: (amt: number, record: Bill) => {
-        if (!isAdmin) return <Tag color="default">₹ •••</Tag>;
         return (
           <Text strong style={{ color: record.is_cancelled ? '#94a3b8' : '#059669' }}>
             ₹{amt.toFixed(2)}
@@ -1198,7 +1195,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
                         <Row justify="space-between" align="middle" style={{ marginBottom: 8 }}>
                           <Text strong>Rate Total (Tests Alone):</Text>
                           <Text strong style={{ fontSize: 16 }}>
-                            {isAdmin ? `₹${subTotal.toFixed(2)}` : '₹ •••'}
+                            ₹{subTotal.toFixed(2)}
                           </Text>
                         </Row>
 
@@ -1206,57 +1203,49 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
                         {enableSyringeCharge && (
                           <Row justify="space-between" align="middle" style={{ marginBottom: 8 }}>
                             <Text>Disposable Syringe (₹):</Text>
-                            {isAdmin ? (
-                              <Input
-                                ref={syringeRef}
-                                type="number"
-                                min={0}
-                                value={syringeAmount === 0 ? '' : syringeAmount}
-                                placeholder="0"
-                                onChange={(e) => {
-                                  setSyringeAmount(Math.max(0, Number(e.target.value) || 0));
-                                  setSavedBill(null);
-                                }}
-                                style={{ width: 110, textAlign: 'right' }}
-                                prefix="₹"
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') {
-                                    discountRef.current?.focus();
-                                  }
-                                }}
-                              />
-                            ) : (
-                              <Text strong>₹ •••</Text>
-                            )}
-                          </Row>
-                        )}
-
-                        {/* 8. Discount Box */}
-                        <Row justify="space-between" align="middle" style={{ marginBottom: 8 }}>
-                          <Text>Discount (₹):</Text>
-                          {isAdmin ? (
                             <Input
-                              ref={discountRef}
+                              ref={syringeRef}
                               type="number"
                               min={0}
-                              max={subTotal + activeSyringeAmount}
-                              value={discount === 0 ? '' : discount}
+                              value={syringeAmount === 0 ? '' : syringeAmount}
                               placeholder="0"
                               onChange={(e) => {
-                                setDiscount(Math.max(0, Number(e.target.value) || 0));
+                                setSyringeAmount(Math.max(0, Number(e.target.value) || 0));
                                 setSavedBill(null);
                               }}
                               style={{ width: 110, textAlign: 'right' }}
                               prefix="₹"
                               onKeyDown={(e) => {
                                 if (e.key === 'Enter') {
-                                  paymentModeRef.current?.focus();
+                                  discountRef.current?.focus();
                                 }
                               }}
                             />
-                          ) : (
-                            <Text strong>₹ •••</Text>
-                          )}
+                          </Row>
+                        )}
+
+                        {/* 8. Discount Box */}
+                        <Row justify="space-between" align="middle" style={{ marginBottom: 8 }}>
+                          <Text>Discount (₹):</Text>
+                          <Input
+                            ref={discountRef}
+                            type="number"
+                            min={0}
+                            max={subTotal + activeSyringeAmount}
+                            value={discount === 0 ? '' : discount}
+                            placeholder="0"
+                            onChange={(e) => {
+                              setDiscount(Math.max(0, Number(e.target.value) || 0));
+                              setSavedBill(null);
+                            }}
+                            style={{ width: 110, textAlign: 'right' }}
+                            prefix="₹"
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                paymentModeRef.current?.focus();
+                              }
+                            }}
+                          />
                         </Row>
                       </div>
 
@@ -1274,12 +1263,12 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
                       >
                         <Statistic
                           title={<Text strong style={{ fontSize: 13, color: '#065f46', letterSpacing: 0.5 }}>NET AMOUNT</Text>}
-                          value={isAdmin ? totalPayable : 0}
+                          value={totalPayable}
                           precision={2}
-                          prefix={isAdmin ? '₹' : ''}
+                          prefix="₹"
                           valueRender={(node) => (
                             <span style={{ color: '#0284c7', fontWeight: 800, fontSize: 26 }}>
-                              {isAdmin ? node : '₹ •••'}
+                              {node}
                             </span>
                           )}
                         />
@@ -1323,28 +1312,24 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
                           <div style={{ marginBottom: 4 }}>
                             <Text strong>Received Cash (₹): *</Text>
                           </div>
-                          {isAdmin ? (
-                            <Input
-                              ref={paidAmountRef}
-                              type="number"
-                              min={0}
-                              placeholder="0.00"
-                              value={paidAmount === null ? '' : paidAmount}
-                              onChange={(e) => {
-                                const val = e.target.value === '' ? null : Math.max(0, Number(e.target.value) || 0);
-                                setPaidAmount(val);
-                                setSavedBill(null);
-                              }}
-                              prefix="₹"
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                  saveBtnRef.current?.focus();
-                                }
-                              }}
-                            />
-                          ) : (
-                            <Input value="•••" disabled />
-                          )}
+                          <Input
+                            ref={paidAmountRef}
+                            type="number"
+                            min={0}
+                            placeholder="0.00"
+                            value={paidAmount === null ? '' : paidAmount}
+                            onChange={(e) => {
+                              const val = e.target.value === '' ? null : Math.max(0, Number(e.target.value) || 0);
+                              setPaidAmount(val);
+                              setSavedBill(null);
+                            }}
+                            prefix="₹"
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                saveBtnRef.current?.focus();
+                              }
+                            }}
+                          />
                         </Col>
 
                         {/* Requirement 1: If more amount is given, show Change to Return in Green/Yellow */}
@@ -1388,9 +1373,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
                                 fontSize: 15,
                               }}
                             >
-                              {isAdmin
-                                ? `₹${(changeToReturn > 0 ? changeToReturn : dueAmount).toFixed(2)}`
-                                : '₹ •••'}
+                              ₹{(changeToReturn > 0 ? changeToReturn : dueAmount).toFixed(2)}
                             </Text>
                           </div>
                         </Col>
@@ -1398,7 +1381,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
                       </div>
 
                       {/* Requirement 1 Visual Alert for Return Change */}
-                      {changeToReturn > 0 && isAdmin && (
+                      {changeToReturn > 0 && (
                         <div
                           style={{
                             background: '#fef9c3',

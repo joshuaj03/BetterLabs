@@ -38,6 +38,7 @@ import {
   TeamOutlined,
   EyeOutlined,
   ClearOutlined,
+  LockOutlined,
 } from '@ant-design/icons';
 import dayjs, { Dayjs } from 'dayjs';
 import {
@@ -72,11 +73,13 @@ interface ReportsViewProps {
   isAdmin?: boolean;
   initialTab?: string;
   onNavigateToBill?: (billId: number) => void;
+  onRequestAdminAuth?: () => void;
 }
 
 export const ReportsView: React.FC<ReportsViewProps> = ({
   isAdmin = true,
   initialTab = 'bill-summary',
+  onRequestAdminAuth,
 }) => {
   const [activeTab, setActiveTab] = useState<string>(initialTab);
 
@@ -153,6 +156,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
   // Fetch Report Data based on active tab and filters
   const fetchActiveReport = async () => {
+    if (activeTab === 'bill-summary' && !isAdmin) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       if (activeTab === 'bill-summary') {
@@ -276,8 +283,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     }
   };
 
-  // Amount Masking Helper (RBAC)
-  const formatAmount = (val: number | undefined | null) => {
+  // Standard Currency Formatter (for individual rates, itemized tests, individual bill amounts)
+  const formatCurrency = (val: number | undefined | null) => {
+    const num = Number(val || 0);
+    return `₹${num.toFixed(2)}`;
+  };
+
+  // Masked Helper for Aggregate Clinic Financial Totals (e.g., total test revenue, total doctor referral billing)
+  const formatSummaryRevenue = (val: number | undefined | null) => {
     if (!isAdmin) {
       return <Tag color="default">₹ •••</Tag>;
     }
@@ -350,7 +363,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       key: 'sub_total',
       align: 'right',
       width: 105,
-      render: (val: number) => formatAmount(val),
+      render: (val: number) => formatCurrency(val),
     },
     {
       title: 'Discount',
@@ -358,7 +371,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       key: 'discount',
       align: 'right',
       width: 95,
-      render: (val: number) => (val > 0 ? (isAdmin ? `₹${val.toFixed(2)}` : '₹ •••') : '—'),
+      render: (val: number) => (val > 0 ? `₹${val.toFixed(2)}` : '—'),
     },
     {
       title: 'Net Amount',
@@ -366,7 +379,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       key: 'total_amount',
       align: 'right',
       width: 115,
-      render: (val: number) => <Text strong style={{ color: '#0f172a' }}>{formatAmount(val)}</Text>,
+      render: (val: number) => <Text strong style={{ color: '#0f172a' }}>{formatCurrency(val)}</Text>,
     },
     {
       title: 'Paid',
@@ -374,7 +387,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       key: 'paid_amount',
       align: 'right',
       width: 105,
-      render: (val: number) => <span style={{ color: '#059669', fontWeight: 600 }}>{formatAmount(val)}</span>,
+      render: (val: number) => <span style={{ color: '#059669', fontWeight: 600 }}>{formatCurrency(val)}</span>,
     },
     {
       title: 'Due',
@@ -385,7 +398,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       render: (val: number) =>
         val > 0 ? (
           <Tag color="error" style={{ fontWeight: 600 }}>
-            {formatAmount(val)}
+            {formatCurrency(val)}
           </Tag>
         ) : (
           <Tag color="success">Paid</Tag>
@@ -461,7 +474,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       key: 'total_amount',
       align: 'right',
       width: 115,
-      render: (val: number) => <Text strong>{formatAmount(val)}</Text>,
+      render: (val: number) => <Text strong>{formatCurrency(val)}</Text>,
     },
     {
       title: 'Paid',
@@ -469,7 +482,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       key: 'paid_amount',
       align: 'right',
       width: 105,
-      render: (val: number) => <span style={{ color: '#059669', fontWeight: 600 }}>{formatAmount(val)}</span>,
+      render: (val: number) => <span style={{ color: '#059669', fontWeight: 600 }}>{formatCurrency(val)}</span>,
     },
     {
       title: 'Due',
@@ -479,7 +492,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       width: 100,
       render: (val: number) =>
         val > 0 ? (
-          <Tag color="error">{formatAmount(val)}</Tag>
+          <Tag color="error">{formatCurrency(val)}</Tag>
         ) : (
           <Tag color="success">Nil</Tag>
         ),
@@ -533,7 +546,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         key: 'rate',
         align: 'right' as const,
         width: 110,
-        render: (r: number) => formatAmount(r),
+        render: (r: number) => formatCurrency(r),
       },
     ];
 
@@ -595,7 +608,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       key: 'unit_rate',
       align: 'right',
       width: 140,
-      render: (rate: number) => formatAmount(rate),
+      render: (rate: number) => formatCurrency(rate),
     },
     {
       title: 'Conducted Volume (Count)',
@@ -619,7 +632,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       align: 'right',
       width: 170,
       sorter: (a, b) => a.total_revenue - b.total_revenue,
-      render: (rev: number) => <Text strong style={{ color: '#0f172a' }}>{formatAmount(rev)}</Text>,
+      render: (rev: number) => <Text strong style={{ color: '#0f172a' }}>{formatSummaryRevenue(rev)}</Text>,
     },
   ];
 
@@ -666,7 +679,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       align: 'right',
       width: 200,
       sorter: (a, b) => a.total_billed_amount - b.total_billed_amount,
-      render: (val: number) => <Text strong style={{ color: '#0f172a' }}>{formatAmount(val)}</Text>,
+      render: (val: number) => <Text strong style={{ color: '#0f172a' }}>{formatSummaryRevenue(val)}</Text>,
     },
     {
       title: 'Action',
@@ -743,7 +756,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       align: 'right',
       width: 150,
       sorter: (a, b) => a.total_billed - b.total_billed,
-      render: (val: number) => <Text strong>{formatAmount(val)}</Text>,
+      render: (val: number) => <Text strong>{formatCurrency(val)}</Text>,
     },
     {
       title: 'Clinical Timeline',
@@ -1144,92 +1157,123 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             {/* ================================================================== */}
             {/* TAB 1: BILL-WISE SUMMARY VIEW */}
             {/* ================================================================== */}
-            {activeTab === 'bill-summary' && billSummaryData && (
-              <div>
-                {/* KPI Metrics Summary Cards */}
-                <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
-                  <Col xs={12} sm={8} lg={4}>
-                    <Card size="small" bordered={false} style={{ background: '#f8fafc', border: '1px solid #e2e8f0' }}>
-                      <Statistic
-                        title={<Text type="secondary" strong>Total Bills</Text>}
-                        value={billSummaryData.total_bills}
-                        valueStyle={{ color: '#0284c7', fontWeight: 700 }}
-                      />
-                    </Card>
-                  </Col>
-                  <Col xs={12} sm={8} lg={4}>
-                    <Card size="small" bordered={false} style={{ background: '#f8fafc', border: '1px solid #e2e8f0' }}>
-                      <Statistic
-                        title={<Text type="secondary" strong>Gross Amount</Text>}
-                        value={isAdmin ? billSummaryData.total_gross : 0}
-                        precision={2}
-                        prefix={isAdmin ? '₹' : ''}
-                        valueRender={(node) => (isAdmin ? node : '₹ •••')}
-                        valueStyle={{ color: '#0f172a', fontWeight: 700 }}
-                      />
-                    </Card>
-                  </Col>
-                  <Col xs={12} sm={8} lg={4}>
-                    <Card size="small" bordered={false} style={{ background: '#f8fafc', border: '1px solid #e2e8f0' }}>
-                      <Statistic
-                        title={<Text type="secondary" strong>Total Discount</Text>}
-                        value={isAdmin ? billSummaryData.total_discount : 0}
-                        precision={2}
-                        prefix={isAdmin ? '₹' : ''}
-                        valueRender={(node) => (isAdmin ? node : '₹ •••')}
-                        valueStyle={{ color: '#64748b', fontWeight: 600 }}
-                      />
-                    </Card>
-                  </Col>
-                  <Col xs={12} sm={8} lg={4}>
-                    <Card size="small" bordered={false} style={{ background: '#f0fdf4', border: '1px solid #bbf7d0' }}>
-                      <Statistic
-                        title={<Text type="secondary" strong>Net Billed</Text>}
-                        value={isAdmin ? billSummaryData.total_net : 0}
-                        precision={2}
-                        prefix={isAdmin ? '₹' : ''}
-                        valueRender={(node) => (isAdmin ? node : '₹ •••')}
-                        valueStyle={{ color: '#059669', fontWeight: 700 }}
-                      />
-                    </Card>
-                  </Col>
-                  <Col xs={12} sm={8} lg={4}>
-                    <Card size="small" bordered={false} style={{ background: '#eff6ff', border: '1px solid #bfdbfe' }}>
-                      <Statistic
-                        title={<Text type="secondary" strong>Cash / Collection</Text>}
-                        value={isAdmin ? billSummaryData.total_paid : 0}
-                        precision={2}
-                        prefix={isAdmin ? '₹' : ''}
-                        valueRender={(node) => (isAdmin ? node : '₹ •••')}
-                        valueStyle={{ color: '#2563eb', fontWeight: 700 }}
-                      />
-                    </Card>
-                  </Col>
-                  <Col xs={12} sm={8} lg={4}>
-                    <Card size="small" bordered={false} style={{ background: '#fef2f2', border: '1px solid #fecaca' }}>
-                      <Statistic
-                        title={<Text type="secondary" strong>Total Due</Text>}
-                        value={isAdmin ? billSummaryData.total_due : 0}
-                        precision={2}
-                        prefix={isAdmin ? '₹' : ''}
-                        valueRender={(node) => (isAdmin ? node : '₹ •••')}
-                        valueStyle={{ color: '#dc2626', fontWeight: 700 }}
-                      />
-                    </Card>
-                  </Col>
-                </Row>
+            {activeTab === 'bill-summary' && (
+              !isAdmin ? (
+                <Card
+                  bordered={false}
+                  style={{
+                    margin: '24px 0',
+                    textAlign: 'center',
+                    padding: '48px 24px',
+                    borderRadius: 12,
+                    background: '#f8fafc',
+                    border: '1.5px dashed #cbd5e1',
+                  }}
+                >
+                  <LockOutlined style={{ fontSize: 48, color: '#f59e0b', marginBottom: 16 }} />
+                  <Title level={4} style={{ color: '#0f172a', marginBottom: 8 }}>
+                    Administrator Clearance Required
+                  </Title>
+                  <Text type="secondary" style={{ maxWidth: 540, display: 'block', margin: '0 auto 16px', fontSize: 14 }}>
+                    The Bill-Wise Summary report consolidates aggregate laboratory gross revenue, total cash collections, discounts, and balances across time periods. This financial summary is accessible strictly to Administrators.
+                  </Text>
+                  <Text type="secondary" style={{ maxWidth: 540, display: 'block', margin: '0 auto 24px', fontSize: 13, color: '#64748b' }}>
+                    Staff can view itemized test rates, individual bills, and patient diagnostic records under <strong>Bill Details</strong> and <strong>Patient-Wise History</strong>.
+                  </Text>
+                  {onRequestAdminAuth && (
+                    <Button
+                      type="primary"
+                      size="large"
+                      icon={<UserOutlined />}
+                      onClick={onRequestAdminAuth}
+                      style={{ background: '#0284c7', borderRadius: 8, fontWeight: 600 }}
+                    >
+                      Unlock with Administrator Password
+                    </Button>
+                  )}
+                </Card>
+              ) : billSummaryData ? (
+                <div>
+                  {/* KPI Metrics Summary Cards */}
+                  <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
+                    <Col xs={12} sm={8} lg={4}>
+                      <Card size="small" bordered={false} style={{ background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                        <Statistic
+                          title={<Text type="secondary" strong>Total Bills</Text>}
+                          value={billSummaryData.total_bills}
+                          valueStyle={{ color: '#0284c7', fontWeight: 700 }}
+                        />
+                      </Card>
+                    </Col>
+                    <Col xs={12} sm={8} lg={4}>
+                      <Card size="small" bordered={false} style={{ background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                        <Statistic
+                          title={<Text type="secondary" strong>Gross Amount</Text>}
+                          value={billSummaryData.total_gross}
+                          precision={2}
+                          prefix="₹"
+                          valueStyle={{ color: '#0f172a', fontWeight: 700 }}
+                        />
+                      </Card>
+                    </Col>
+                    <Col xs={12} sm={8} lg={4}>
+                      <Card size="small" bordered={false} style={{ background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                        <Statistic
+                          title={<Text type="secondary" strong>Total Discount</Text>}
+                          value={billSummaryData.total_discount}
+                          precision={2}
+                          prefix="₹"
+                          valueStyle={{ color: '#64748b', fontWeight: 600 }}
+                        />
+                      </Card>
+                    </Col>
+                    <Col xs={12} sm={8} lg={4}>
+                      <Card size="small" bordered={false} style={{ background: '#f0fdf4', border: '1px solid #bbf7d0' }}>
+                        <Statistic
+                          title={<Text type="secondary" strong>Net Billed</Text>}
+                          value={billSummaryData.total_net}
+                          precision={2}
+                          prefix="₹"
+                          valueStyle={{ color: '#059669', fontWeight: 700 }}
+                        />
+                      </Card>
+                    </Col>
+                    <Col xs={12} sm={8} lg={4}>
+                      <Card size="small" bordered={false} style={{ background: '#eff6ff', border: '1px solid #bfdbfe' }}>
+                        <Statistic
+                          title={<Text type="secondary" strong>Cash / Collection</Text>}
+                          value={billSummaryData.total_paid}
+                          precision={2}
+                          prefix="₹"
+                          valueStyle={{ color: '#2563eb', fontWeight: 700 }}
+                        />
+                      </Card>
+                    </Col>
+                    <Col xs={12} sm={8} lg={4}>
+                      <Card size="small" bordered={false} style={{ background: '#fef2f2', border: '1px solid #fecaca' }}>
+                        <Statistic
+                          title={<Text type="secondary" strong>Total Due</Text>}
+                          value={billSummaryData.total_due}
+                          precision={2}
+                          prefix="₹"
+                          valueStyle={{ color: '#dc2626', fontWeight: 700 }}
+                        />
+                      </Card>
+                    </Col>
+                  </Row>
 
-                {/* Single Border High-Contrast Table */}
-                <Table
-                  className="betterlab-table-bordered"
-                  dataSource={billSummaryData.items}
-                  columns={billSummaryColumns}
-                  rowKey="id"
-                  size="small"
-                  scroll={{ x: 'max-content' }}
-                  pagination={{ pageSize: 50, showSizeChanger: true, pageSizeOptions: ['25', '50', '100', '250'] }}
-                />
-              </div>
+                  {/* Single Border High-Contrast Table */}
+                  <Table
+                    className="betterlab-table-bordered"
+                    dataSource={billSummaryData.items}
+                    columns={billSummaryColumns}
+                    rowKey="id"
+                    size="small"
+                    scroll={{ x: 'max-content' }}
+                    pagination={{ pageSize: 50, showSizeChanger: true, pageSizeOptions: ['25', '50', '100', '250'] }}
+                  />
+                </div>
+              ) : null
             )}
 
             {/* ================================================================== */}
@@ -1590,7 +1634,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                                     {v.payment_mode || 'Cash'}
                                   </Tag>
                                   <Text strong style={{ color: '#059669' }}>
-                                    {formatAmount(v.total_amount)}
+                                    {formatCurrency(v.total_amount)}
                                   </Text>
                                 </Space>
                               </Col>
