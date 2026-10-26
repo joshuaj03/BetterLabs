@@ -4,7 +4,7 @@
 **Project Name:** BetterLab (Replacing legacy *Lab Biz V3.6* for TDC Medical Laboratory)  
 **Repository Path:** `c:\Coding\LabBiz`  
 **GitHub Remote:** `https://github.com/joshuaj03/BetterLabs.git` (Private)  
-**Active Development Branch:** `feature/security-reliability-hardening` (Created from `feature/responsive-ui-overhaul`)
+**Active Development Branch:** `feature/responsive-ui-overhaul`
 
 ---
 
@@ -405,5 +405,39 @@
 ### 14.8 Isolated In-Memory Test Harness
 - **Disposable SQLite Test Fixture:** Replaced real-database mutation in `backend/tests/conftest.py` with an isolated in-memory SQLite database (`sqlite:///:memory:`) using `StaticPool`.
 - **Zero Pollution:** Test runs never mutate development or production databases.
-- **100% Passing Backend Suite:** 54 passing automated tests with zero Pydantic v2 deprecation warnings.
+- **100% Passing Backend Suite:** 64 passing automated tests with zero Pydantic v2 deprecation warnings.
+
+---
+
+## 15. Multi-Profile Roles, Gmail-Style Profile Switching & SQL Safety
+
+### 15.1 Header Bug Fix: Elimination of Unresponsive Admin Switch
+- **Issue Resolved:** The old switch pill in the top header was squishing into a vertical letter-by-letter column (`m \n M \n o \n d \n e`) on compact screens ($1280 \times 720$ and $1366 \times 768$) and was unresponsive.
+- **Permanent Solution:** Removed the toggle switch button completely. Replaced with an elegant, responsive circular DP avatar and popover menu in the top-right corner inspired by Google / Gmail account switching.
+
+### 15.2 Gmail-Style Top-Right Account & Profile Switcher
+- **Circular Display Picture (DP) Avatar:** Styled circular badge with initials (`AD`, `ST`, `LT`, `PT`), role-specific accent colors (Sky Blue `#0284c7`, Emerald `#059669`, Violet `#7c3aed`, Slate `#64748b`), and access indicators.
+- **Rich Popover Menu:**
+  - Active profile header card with enlarged avatar ($56\text{px}$), role title, system badge, and permissions scope.
+  - Interactive profile list showing configured staff roles, password protection indicators, and "Active" status badges.
+  - Frictionless instant switching to open access profiles (e.g. Duty Staff, Lab Technician).
+  - Password authentication modal for protected profiles (e.g. Administrator), issuing HMAC-SHA256 bearer tokens.
+  - Quick action footer with "Manage Roles" shortcut directly to Settings and one-click "Lock & Return to Staff".
+
+### 15.3 Dynamic Role & Profile Management (Admin Settings)
+- **Settings Tab: "Roles & Permissions":** Built [`RolesManagementView.tsx`](file:///c:/Coding/LabBiz/frontend/src/components/RolesManagementView.tsx) in Admin Settings.
+- **Configurable Attributes:**
+  - Profile Name and Code (e.g. `TECH_JR`, `PATHOLOGIST`).
+  - Responsibilities and description.
+  - Visual customization: Avatar initials and 8-color palette selector.
+  - Password protection toggle with dedicated password hashing using Python stdlib salt + SHA-256 with timing-safe comparison (`hmac.compare_digest`).
+  - Granular capability switches: `can_view_financials`, `can_modify_settings`, `can_manage_backups`, `can_delete_bills`.
+- **System Safeguards:** System core profiles (`ADMIN`, `STAFF`) are protected against accidental deletion.
+
+### 15.4 Strict SQL Injection Safety
+- **Parameterized Queries Across All Endpoints:** All database queries throughout the application use SQLAlchemy 2.0 ORM query filtering with automatic bound parameter escaping (`:name_1`).
+- **Zero Raw String Concatenations:** Even complex ILIKE filters (e.g. patient search, doctor search, parameter lookups) bind user inputs strictly as literal values rather than executable SQL statements.
+- **Automated Security Verification:** Created automated test suite [`backend/tests/test_sql_injection_safety.py`](file:///c:/Coding/LabBiz/backend/tests/test_sql_injection_safety.py) testing endpoints with malicious SQL injection payloads (`' OR '1'='1`, `'; DROP TABLE bills; --`, `admin' --`, `UNION SELECT...`), verifying 100% parameterization and zero data corruption.
+- **Total Test Suite:** 64 automated tests in `backend/tests/` passing 100%.
+
 

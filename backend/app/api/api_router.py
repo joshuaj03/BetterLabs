@@ -1,9 +1,10 @@
 from fastapi import APIRouter
-from app.api.endpoints import departments, parameters, tests, doctors, patients, bills, results, employees, audit, seed, backups, settings, reports, reminders, system, print_templates, auth
+from app.api.endpoints import departments, parameters, tests, doctors, patients, bills, results, employees, audit, seed, backups, settings, reports, reminders, system, print_templates, auth, roles
 
 api_router = APIRouter()
 
 api_router.include_router(auth.router, prefix="/auth", tags=["Authentication & RBAC"])
+api_router.include_router(roles.router, prefix="/roles", tags=["Roles & Profiles"])
 api_router.include_router(departments.router, prefix="/departments", tags=["Departments"])
 api_router.include_router(parameters.router, prefix="/parameters", tags=["Test Parameters"])
 api_router.include_router(tests.router, prefix="/tests", tags=["Lab Tests"])

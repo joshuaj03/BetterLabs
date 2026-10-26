@@ -83,6 +83,12 @@
 - **Frontend Code-Splitting:** Dynamic imports with `React.lazy` and `Suspense` reduced the initial JavaScript bundle by >60% (entry chunk down to 317 kB / 99 kB gzip).
 - **Isolated In-Memory Test Harness:** Disposable in-memory SQLite database prevents test runs from modifying development or production data.
 
+### 12. Multi-Profile Roles, Gmail-Style Profile Switcher & SQL Injection Safety ✅
+- **Gmail-Style Account / Profile Switcher:** Replaced the unresponsive top-header switch with an elegant, responsive circular DP avatar in the top-right corner. Clicking opens a rich popover card to switch profiles (Administrator, Duty Staff, Lab Technician, Pathologist).
+- **Frictionless vs. Protected Switching:** Open staff profiles switch immediately with zero friction; switching to protected profiles (like Administrator) prompts for password authentication.
+- **Settings: Roles & Permissions:** Dedicated management tab in Settings allowing administrators to create custom profiles, set role codes, choose avatar accent colors, configure password requirements, and toggle granular capabilities (`can_view_financials`, `can_modify_settings`, `can_manage_backups`, `can_delete_bills`).
+- **Comprehensive SQL Injection Immunity:** All database calls utilize SQLAlchemy 2.0 ORM query filtering with automatic bound parameter escaping (`:param`). Immunity tested and validated against malicious SQL payloads (`' OR '1'='1`, `'; DROP TABLE bills; --`, etc.) via automated test suite.
+
 ---
 
 ## 🛠️ Technology Stack
@@ -90,7 +96,7 @@
 - **Backend:** Python 3.14, FastAPI, SQLAlchemy 2.0 ORM, Pydantic v2, Uvicorn
 - **Database:** PostgreSQL 14 (port 5432, database `betterlabs`) with SQLite dev fallback
 - **Frontend:** React 18, TypeScript, Vite, Ant Design (antd) 5.x, Dayjs
-- **Testing:** Pytest (54 automated tests passing, 100% green)
+- **Testing:** Pytest (64 automated tests passing, 100% green)
 
 ---
 

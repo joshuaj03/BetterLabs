@@ -48,9 +48,11 @@ import {
   DownloadOutlined,
   SyncOutlined,
   PrinterOutlined,
+  TeamOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { PrintTemplateDesigner } from './PrintTemplateDesigner';
+import { RolesManagementView } from './RolesManagementView';
 import {
   getSettings,
   updateSettings,
@@ -69,6 +71,7 @@ const { TextArea } = Input;
 interface SettingsViewProps {
   isAdmin: boolean;
   onSettingsSaved?: (settings: LabSetting) => void;
+  initialTab?: string;
 }
 
 const DEFAULT_TDC_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 60" width="200" height="60">
@@ -85,8 +88,14 @@ const DEFAULT_TDC_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20
   <text x="56" y="46" font-family="'Segoe UI', Roboto, sans-serif" font-weight="600" font-size="10.5" fill="#0284c7" letter-spacing="1.2">MEDICAL LABORATORY</text>
 </svg>`;
 
-export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsSaved }) => {
-  const [activeTab, setActiveTab] = useState<string>('company');
+export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsSaved, initialTab }) => {
+  const [activeTab, setActiveTab] = useState<string>(initialTab || 'company');
+
+  useEffect(() => {
+    if (initialTab) {
+      setActiveTab(initialTab);
+    }
+  }, [initialTab]);
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
 
@@ -1421,6 +1430,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isAdmin, onSettingsS
                 children: (
                   <div style={{ marginTop: 8 }}>
                     <PrintTemplateDesigner />
+                  </div>
+                ),
+              },
+              // ==========================================
+              // TAB 6: MULTI-PROFILE ROLES & PERMISSIONS
+              // ==========================================
+              {
+                key: 'roles',
+                label: (
+                  <Space>
+                    <TeamOutlined style={{ color: '#0284c7' }} />
+                    <span>Roles & Permissions</span>
+                  </Space>
+                ),
+                children: (
+                  <div style={{ marginTop: 8 }}>
+                    <RolesManagementView isAdmin={isAdmin} />
                   </div>
                 ),
               },

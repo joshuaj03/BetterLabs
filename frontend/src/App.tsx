@@ -14,10 +14,14 @@ import {
   Table,
   Tag,
   Tooltip,
-  Switch,
   Empty,
   Spin,
   message,
+  Avatar,
+  Popover,
+  Form,
+  Input,
+  Modal,
 } from 'antd';
 import type { MenuProps } from 'antd';
 import {
@@ -39,6 +43,9 @@ import {
   BellOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
+  KeyOutlined,
+  DownOutlined,
+  SafetyCertificateOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { medicalTheme } from './theme/antdTheme';
@@ -50,11 +57,13 @@ import {
   checkAdminSession,
   clearAdminSession,
   getSystemHealth,
+  getRoles,
+  switchProfile,
+  type RoleProfile,
   type LabSetting,
   type DashboardLiveStats,
   type DashboardAlerts,
 } from './api/client';
-import { AdminPasscodeModal } from './components/AdminPasscodeModal';
 import { sanitizeSvg } from './utils/sanitizeSvg';
 
 // Code-split large screens to optimize initial JS bundle size
@@ -170,18 +179,61 @@ export const App: React.FC = () => {
   const [backendStatus, setBackendStatus] = useState<'checking' | 'connected' | 'disconnected'>('checking');
   const [dbEngine, setDbEngine] = useState<string>('checking...');
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
-  const [adminModalOpen, setAdminModalOpen] = useState<boolean>(false);
   const [pendingAdminKey, setPendingAdminKey] = useState<string | null>(null);
   const [selectedBillIdForResult, setSelectedBillIdForResult] = useState<number | null>(null);
   const [companyProfile, setCompanyProfile] = useState<LabSetting | null>(null);
   const [liveStats, setLiveStats] = useState<DashboardLiveStats | null>(null);
   const [dashboardAlerts, setDashboardAlerts] = useState<DashboardAlerts | null>(null);
 
-  // Check existing authenticated admin session on initial mount
+  const [roles, setRoles] = useState<RoleProfile[]>([]);
+  const [activeRole, setActiveRole] = useState<RoleProfile | null>(null);
+  const [profilePopoverOpen, setProfilePopoverOpen] = useState<boolean>(false);
+  const [switchModalOpen, setSwitchModalOpen] = useState<boolean>(false);
+  const [targetRoleToSwitch, setTargetRoleToSwitch] = useState<RoleProfile | null>(null);
+  const [switchLoading, setSwitchLoading] = useState<boolean>(false);
+  const [passcodeForm] = Form.useForm();
+  const [settingsTab, setSettingsTab] = useState<string>('company');
+
+  // Load available roles and sync active profile session
+  const loadRolesAndAuth = async () => {
+    try {
+      const roleList = await getRoles();
+      setRoles(roleList);
+      const isAuthAdmin = await checkAdminSession();
+      setIsAdmin(isAuthAdmin);
+
+      const savedRoleId = localStorage.getItem('betterlab_active_role_id');
+      if (savedRoleId) {
+        const found = roleList.find((r) => r.id === Number(savedRoleId));
+        if (found) {
+          if (found.requires_password && found.can_view_financials && !isAuthAdmin) {
+            const staff = roleList.find((r) => r.code === 'STAFF') || roleList[0];
+            setActiveRole(staff);
+            localStorage.setItem('betterlab_active_role_id', String(staff.id));
+          } else {
+            setActiveRole(found);
+            setIsAdmin(found.can_view_financials || found.code === 'ADMIN');
+          }
+          return;
+        }
+      }
+
+      if (isAuthAdmin) {
+        const adminRole = roleList.find((r) => r.code === 'ADMIN') || roleList[0];
+        setActiveRole(adminRole);
+        localStorage.setItem('betterlab_active_role_id', String(adminRole.id));
+      } else {
+        const staffRole = roleList.find((r) => r.code === 'STAFF') || roleList[0];
+        setActiveRole(staffRole);
+        localStorage.setItem('betterlab_active_role_id', String(staffRole.id));
+      }
+    } catch (err) {
+      console.error('Failed to load roles in App:', err);
+    }
+  };
+
   useEffect(() => {
-    checkAdminSession().then((admin) => {
-      setIsAdmin(admin);
-    });
+    loadRolesAndAuth();
   }, []);
 
   // Load Laboratory Master Settings & Profile
@@ -253,25 +305,55 @@ export const App: React.FC = () => {
     return sanitizeSvg(companyProfile?.logo_svg);
   }, [companyProfile?.logo_svg]);
 
-  const handleAdminToggle = (checked: boolean) => {
-    if (checked) {
-      setAdminModalOpen(true);
+  const handleRoleSelect = async (role: RoleProfile) => {
+    setProfilePopoverOpen(false);
+    if (activeRole && activeRole.id === role.id) return;
+
+    if (role.requires_password) {
+      setTargetRoleToSwitch(role);
+      passcodeForm.resetFields();
+      setSwitchModalOpen(true);
     } else {
-      clearAdminSession();
-      setIsAdmin(false);
-      message.info('Switched to Staff Mode (Financial values masked)');
-      if (selectedKey === 'settings') {
-        setSelectedKey('dashboard');
+      try {
+        const res = await switchProfile(role.id);
+        setActiveRole(res.role);
+        setIsAdmin(res.is_admin);
+        localStorage.setItem('betterlab_active_role_id', String(res.role.id));
+        message.success(`Switched active profile to ${res.role.name}`);
+        if (!res.is_admin && selectedKey === 'settings') {
+          setSelectedKey('dashboard');
+        }
+      } catch (err: any) {
+        message.error(err?.response?.data?.detail || 'Failed to switch profile.');
       }
     }
   };
 
-  const handleAdminSuccess = () => {
-    setIsAdmin(true);
-    setAdminModalOpen(false);
-    if (pendingAdminKey) {
-      setSelectedKey(pendingAdminKey);
-      setPendingAdminKey(null);
+  const handlePasscodeSwitchSubmit = async () => {
+    if (!targetRoleToSwitch) return;
+    try {
+      const values = await passcodeForm.validateFields();
+      setSwitchLoading(true);
+      const res = await switchProfile(targetRoleToSwitch.id, values.passcode);
+      setActiveRole(res.role);
+      setIsAdmin(res.is_admin);
+      localStorage.setItem('betterlab_active_role_id', String(res.role.id));
+      setSwitchModalOpen(false);
+      passcodeForm.resetFields();
+      message.success(`Authenticated and switched to ${res.role.name}`);
+
+      if (pendingAdminKey) {
+        setSelectedKey(pendingAdminKey);
+        setPendingAdminKey(null);
+      }
+    } catch (err: any) {
+      if (err?.response?.data?.detail) {
+        message.error(err.response.data.detail);
+      } else {
+        message.error('Incorrect password or verification failed');
+      }
+    } finally {
+      setSwitchLoading(false);
     }
   };
 
@@ -340,7 +422,13 @@ export const App: React.FC = () => {
       case 'employees':
         return <EmployeesView isAdmin={isAdmin} />;
       case 'settings':
-        return <SettingsView isAdmin={isAdmin} onSettingsSaved={(s) => setCompanyProfile(s)} />;
+        return (
+          <SettingsView
+            isAdmin={isAdmin}
+            initialTab={settingsTab}
+            onSettingsSaved={(s) => setCompanyProfile(s)}
+          />
+        );
       case 'backup':
         return <BackupView isAdmin={isAdmin} onNavigate={(key) => setSelectedKey(key)} />;
       case 'reports':
@@ -714,7 +802,12 @@ export const App: React.FC = () => {
             onClick={({ key }) => {
               if (key === 'settings' && !isAdmin) {
                 setPendingAdminKey('settings');
-                setAdminModalOpen(true);
+                const adminRole = roles.find((r) => r.code === 'ADMIN') || roles[0];
+                if (adminRole) {
+                  setTargetRoleToSwitch(adminRole);
+                  passcodeForm.resetFields();
+                  setSwitchModalOpen(true);
+                }
                 return;
               }
               setSelectedKey(key);
@@ -736,40 +829,27 @@ export const App: React.FC = () => {
               top: 0,
               zIndex: 9,
               background: '#ffffff',
+              padding: '0 20px',
+              height: 64,
             }}
           >
-            <Space size="middle" align="center">
+            <Space size="middle" align="center" style={{ flexShrink: 1, minWidth: 0, overflow: 'hidden' }}>
               <Button
                 type="text"
                 icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
                 onClick={() => setCollapsed(!collapsed)}
                 title={collapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
-                style={{ fontSize: 18, color: '#0f172a', width: 36, height: 36 }}
+                style={{ fontSize: 18, color: '#0f172a', width: 36, height: 36, flexShrink: 0 }}
               />
-              <Title level={4} style={{ margin: 0, color: '#0f172a', whiteSpace: 'nowrap' }}>
+              <Title level={4} style={{ margin: 0, color: '#0f172a', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>
                 {companyProfile?.company_name || 'TDC Medical Laboratory'}
               </Title>
-              <Text type="secondary" className="betterlab-header-subtitle" style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
+              <Text type="secondary" className="betterlab-header-subtitle" style={{ fontSize: 13, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>
                 • {companyProfile?.address ? companyProfile.address.split(',')[0] : 'Thonniyakavu, N. Paravur'}
               </Text>
             </Space>
 
-            <Space size="large">
-              {/* Role Switcher: Staff vs Admin (Passcode protected) */}
-              <Tooltip title={isAdmin ? 'Admin View: All financial rates and totals visible' : 'Staff View: Financial amounts masked. Click to authenticate as Admin.'}>
-                <Space size="small" style={{ background: '#f1f5f9', padding: '4px 12px', borderRadius: 20 }}>
-                  {isAdmin ? <UnlockOutlined style={{ color: '#059669' }} /> : <LockOutlined style={{ color: '#f59e0b' }} />}
-                  <Text strong style={{ fontSize: 12 }}>
-                    {isAdmin ? 'Admin Mode' : 'Staff Mode'}
-                  </Text>
-                  <Switch
-                    size="small"
-                    checked={isAdmin}
-                    onChange={handleAdminToggle}
-                  />
-                </Space>
-              </Tooltip>
-
+            <Space size="middle" align="center" style={{ flexShrink: 0 }}>
               {/* Database Indicator */}
               <Tooltip title={`Database: ${dbEngine}`}>
                 <Tag
@@ -794,13 +874,239 @@ export const App: React.FC = () => {
 
               {/* Live Clock */}
               <div style={{ textAlign: 'right', lineHeight: 1.2 }}>
-                <div style={{ fontWeight: 600, color: '#1e293b' }}>
+                <div style={{ fontWeight: 600, color: '#1e293b', fontSize: 13, whiteSpace: 'nowrap' }}>
                   {currentTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
                 </div>
-                <div style={{ fontSize: 12, color: '#64748b' }}>
+                <div style={{ fontSize: 11, color: '#64748b', whiteSpace: 'nowrap' }}>
                   {currentTime.toLocaleDateString([], { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' })}
                 </div>
               </div>
+
+              {/* Gmail-Style Account & Profile Switcher */}
+              <Popover
+                open={profilePopoverOpen}
+                onOpenChange={(visible) => setProfilePopoverOpen(visible)}
+                trigger="click"
+                placement="bottomRight"
+                arrow={false}
+                overlayInnerStyle={{
+                  padding: 0,
+                  borderRadius: 16,
+                  overflow: 'hidden',
+                  width: 320,
+                  boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
+                  border: '1px solid #e2e8f0',
+                }}
+                content={
+                  <div style={{ background: '#ffffff' }}>
+                    {/* Active Profile Banner */}
+                    <div
+                      style={{
+                        padding: '20px 20px 16px 20px',
+                        background: 'linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%)',
+                        borderBottom: '1px solid #e2e8f0',
+                        textAlign: 'center',
+                      }}
+                    >
+                      <Avatar
+                        size={56}
+                        style={{
+                          backgroundColor: activeRole?.avatar_color || (isAdmin ? '#0284c7' : '#64748b'),
+                          fontWeight: 700,
+                          fontSize: 20,
+                          border: '3px solid #ffffff',
+                          boxShadow: '0 4px 10px rgba(0,0,0,0.15)',
+                          marginBottom: 10,
+                        }}
+                      >
+                        {activeRole?.avatar_initials || (isAdmin ? 'AD' : 'ST')}
+                      </Avatar>
+                      <div style={{ fontWeight: 700, fontSize: 16, color: '#0f172a' }}>
+                        {activeRole?.name || (isAdmin ? 'Administrator' : 'Duty Staff')}
+                      </div>
+                      <div style={{ marginTop: 4, display: 'flex', justifyContent: 'center', gap: 6 }}>
+                        <Tag color="geekblue" style={{ fontSize: 11, fontWeight: 600 }}>
+                          {activeRole?.code || (isAdmin ? 'ADMIN' : 'STAFF')}
+                        </Tag>
+                        {isAdmin ? (
+                          <Tag color="success" icon={<UnlockOutlined />}>
+                            Admin Privileges
+                          </Tag>
+                        ) : (
+                          <Tag color="default">
+                            Masked Financials
+                          </Tag>
+                        )}
+                      </div>
+                      <div style={{ fontSize: 12, color: '#64748b', marginTop: 8, lineHeight: 1.3 }}>
+                        {activeRole?.description || 'Active laboratory duty profile'}
+                      </div>
+                    </div>
+
+                    {/* Switch Profile List */}
+                    <div style={{ padding: '12px 16px' }}>
+                      <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 8 }}>
+                        Switch Account / Profile
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 220, overflowY: 'auto' }}>
+                        {roles.map((r) => {
+                          const isActive = activeRole?.id === r.id;
+                          return (
+                            <div
+                              key={r.id}
+                              onClick={() => handleRoleSelect(r)}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                padding: '8px 10px',
+                                borderRadius: 10,
+                                cursor: 'pointer',
+                                background: isActive ? '#eff6ff' : 'transparent',
+                                border: isActive ? '1px solid #bfdbfe' : '1px solid transparent',
+                                transition: 'all 0.15s ease',
+                              }}
+                              onMouseEnter={(e) => {
+                                if (!isActive) e.currentTarget.style.background = '#f8fafc';
+                              }}
+                              onMouseLeave={(e) => {
+                                if (!isActive) e.currentTarget.style.background = 'transparent';
+                              }}
+                            >
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                <Avatar
+                                  size={32}
+                                  style={{
+                                    backgroundColor: r.avatar_color || '#64748b',
+                                    fontWeight: 700,
+                                    fontSize: 12,
+                                  }}
+                                >
+                                  {r.avatar_initials || r.name.slice(0, 2).toUpperCase()}
+                                </Avatar>
+                                <div>
+                                  <div style={{ fontWeight: 600, fontSize: 13, color: '#1e293b' }}>
+                                    {r.name}
+                                  </div>
+                                  <div style={{ fontSize: 11, color: '#64748b' }}>
+                                    {r.requires_password ? '🔒 Password Required' : '✓ Open Access'}
+                                  </div>
+                                </div>
+                              </div>
+                              {isActive ? (
+                                <Tag color="blue" style={{ margin: 0, fontWeight: 600 }}>
+                                  Active
+                                </Tag>
+                              ) : r.requires_password ? (
+                                <LockOutlined style={{ color: '#94a3b8', fontSize: 12 }} />
+                              ) : null}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Popover Footer */}
+                    <div
+                      style={{
+                        padding: '10px 16px',
+                        background: '#f8fafc',
+                        borderTop: '1px solid #e2e8f0',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                      }}
+                    >
+                      {isAdmin ? (
+                        <Button
+                          type="link"
+                          size="small"
+                          icon={<SettingOutlined />}
+                          onClick={() => {
+                            setProfilePopoverOpen(false);
+                            setSettingsTab('roles');
+                            setSelectedKey('settings');
+                          }}
+                          style={{ padding: 0, color: '#0284c7', fontSize: 12 }}
+                        >
+                          Manage Roles
+                        </Button>
+                      ) : (
+                        <span style={{ fontSize: 11, color: '#94a3b8' }}>BetterLab Clinical System</span>
+                      )}
+
+                      {isAdmin && (
+                        <Button
+                          type="text"
+                          danger
+                          size="small"
+                          icon={<LockOutlined />}
+                          onClick={() => {
+                            const staff = roles.find((r) => r.code === 'STAFF') || roles[1];
+                            if (staff) handleRoleSelect(staff);
+                            else {
+                              clearAdminSession();
+                              setIsAdmin(false);
+                              message.info('Switched to Staff Mode');
+                            }
+                          }}
+                          style={{ fontSize: 12 }}
+                        >
+                          Lock & Return to Staff
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                }
+              >
+                <div
+                  title="Click to switch profile or view account details"
+                  style={{
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    padding: '4px 8px 4px 6px',
+                    borderRadius: 24,
+                    border: '1.5px solid #cbd5e1',
+                    background: '#f8fafc',
+                    boxShadow: '0 1px 2px rgba(0,0,0,0.04)',
+                    transition: 'all 0.2s ease',
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.borderColor = '#0284c7';
+                    e.currentTarget.style.boxShadow = '0 2px 6px rgba(2, 132, 199, 0.15)';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.borderColor = '#cbd5e1';
+                    e.currentTarget.style.boxShadow = '0 1px 2px rgba(0,0,0,0.04)';
+                  }}
+                >
+                  <Avatar
+                    size={32}
+                    style={{
+                      backgroundColor: activeRole?.avatar_color || (isAdmin ? '#0284c7' : '#64748b'),
+                      fontWeight: 700,
+                      fontSize: 12,
+                      border: '2px solid #ffffff',
+                      boxShadow: '0 1px 3px rgba(0,0,0,0.12)',
+                    }}
+                  >
+                    {activeRole?.avatar_initials || (isAdmin ? 'AD' : 'ST')}
+                  </Avatar>
+                  <div style={{ display: 'flex', flexDirection: 'column', textAlign: 'left' }}>
+                    <Text strong style={{ fontSize: 12, lineHeight: 1.2, color: '#0f172a', maxWidth: 110, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {activeRole?.name || (isAdmin ? 'Administrator' : 'Duty Staff')}
+                    </Text>
+                    <Text type="secondary" style={{ fontSize: 10, lineHeight: 1 }}>
+                      {activeRole?.requires_password ? '🔒 Protected' : '👥 Active'}
+                    </Text>
+                  </div>
+                  <DownOutlined style={{ fontSize: 10, color: '#64748b', marginLeft: 2 }} />
+                </div>
+              </Popover>
             </Space>
           </Header>
 
@@ -813,15 +1119,71 @@ export const App: React.FC = () => {
         </Layout>
       </Layout>
 
-      {/* Admin Passcode Modal */}
-      <AdminPasscodeModal
-        open={adminModalOpen}
-        onSuccess={handleAdminSuccess}
+      {/* Profile Switching Passcode Modal */}
+      <Modal
+        open={switchModalOpen}
+        title={
+          <Space>
+            <SafetyCertificateOutlined style={{ color: '#0284c7', fontSize: 20 }} />
+            <span>Switch to {targetRoleToSwitch?.name || 'Protected Profile'}</span>
+          </Space>
+        }
         onCancel={() => {
-          setAdminModalOpen(false);
+          setSwitchModalOpen(false);
+          setTargetRoleToSwitch(null);
           setPendingAdminKey(null);
+          passcodeForm.resetFields();
         }}
-      />
+        footer={[
+          <Button
+            key="cancel"
+            onClick={() => {
+              setSwitchModalOpen(false);
+              setTargetRoleToSwitch(null);
+              setPendingAdminKey(null);
+              passcodeForm.resetFields();
+            }}
+            disabled={switchLoading}
+          >
+            Cancel
+          </Button>,
+          <Button
+            key="submit"
+            type="primary"
+            icon={<LockOutlined />}
+            loading={switchLoading}
+            onClick={handlePasscodeSwitchSubmit}
+            style={{ background: '#0284c7' }}
+          >
+            Authenticate & Switch
+          </Button>,
+        ]}
+        destroyOnClose
+        width={420}
+      >
+        <div style={{ marginTop: 12 }}>
+          <Text type="secondary" style={{ fontSize: 13, display: 'block', marginBottom: 16 }}>
+            {targetRoleToSwitch?.description ||
+              'This profile is password protected to secure clinical and administrative functions.'}
+          </Text>
+
+          <Form form={passcodeForm} layout="vertical" onFinish={handlePasscodeSwitchSubmit}>
+            <Form.Item
+              name="passcode"
+              label={<Text strong>Profile Passcode</Text>}
+              rules={[{ required: true, message: 'Please enter passcode' }]}
+            >
+              <Input.Password
+                prefix={<KeyOutlined style={{ color: '#94a3b8' }} />}
+                placeholder="Enter password for this profile"
+                autoFocus
+                onPressEnter={handlePasscodeSwitchSubmit}
+                size="large"
+              />
+            </Form.Item>
+          </Form>
+        </div>
+      </Modal>
     </ConfigProvider>
   );
 };

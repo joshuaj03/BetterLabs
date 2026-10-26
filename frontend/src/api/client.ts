@@ -1375,4 +1375,66 @@ export const deletePrintTemplate = async (id: number): Promise<void> => {
   await apiClient.delete(`/print-templates/${id}`);
 };
 
+// ==========================================
+// Roles & Profiles (Gmail-Style Account Switching)
+// ==========================================
+
+export interface RoleProfile {
+  id: number;
+  name: string;
+  code: string;
+  description?: string;
+  requires_password: boolean;
+  can_view_financials: boolean;
+  can_modify_settings: boolean;
+  can_manage_backups: boolean;
+  can_delete_bills: boolean;
+  is_system: boolean;
+  avatar_color: string;
+  avatar_initials: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface RoleSwitchResponse {
+  success: boolean;
+  role: RoleProfile;
+  token?: string | null;
+  is_admin: boolean;
+  message: string;
+}
+
+export const getRoles = async (): Promise<RoleProfile[]> => {
+  const res = await apiClient.get<RoleProfile[]>('/roles');
+  return res.data;
+};
+
+export const switchProfile = async (roleId: number, passcode?: string): Promise<RoleSwitchResponse> => {
+  const res = await apiClient.post<RoleSwitchResponse>('/roles/switch', {
+    role_id: roleId,
+    passcode: passcode || '',
+  });
+  if (res.data?.token) {
+    sessionStorage.setItem('betterlab_admin_token', res.data.token);
+  } else if (!res.data.is_admin) {
+    sessionStorage.removeItem('betterlab_admin_token');
+  }
+  return res.data;
+};
+
+export const createRole = async (data: Partial<RoleProfile> & { password?: string }): Promise<RoleProfile> => {
+  const res = await apiClient.post<RoleProfile>('/roles', data);
+  return res.data;
+};
+
+export const updateRole = async (id: number, data: Partial<RoleProfile> & { password?: string }): Promise<RoleProfile> => {
+  const res = await apiClient.put<RoleProfile>(`/roles/${id}`, data);
+  return res.data;
+};
+
+export const deleteRole = async (id: number): Promise<{ status: string; message: string }> => {
+  const res = await apiClient.delete<{ status: string; message: string }>(`/roles/${id}`);
+  return res.data;
+};
+
 

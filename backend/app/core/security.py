@@ -117,3 +117,19 @@ def get_optional_admin(authorization: Optional[str] = Header(None)) -> bool:
     if len(parts) != 2 or parts[0].lower() != "bearer":
         return False
     return verify_admin_token(parts[1])
+
+
+def hash_password(raw_password: str) -> str:
+    """Hash password using salt + SHA-256 for role authentication."""
+    salt = secrets.token_hex(8)
+    h = hashlib.sha256(f"{salt}:{raw_password}".encode("utf-8")).hexdigest()
+    return f"{salt}:{h}"
+
+
+def verify_password(raw_password: str, hashed: str) -> bool:
+    """Verify password against salt:sha256 hash."""
+    if not hashed or ":" not in hashed:
+        return False
+    salt, expected = hashed.split(":", 1)
+    actual = hashlib.sha256(f"{salt}:{raw_password}".encode("utf-8")).hexdigest()
+    return hmac.compare_digest(actual, expected)
