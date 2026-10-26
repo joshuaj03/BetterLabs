@@ -21,6 +21,7 @@ from app.services.backup_service import (
     QUARTERLY_DIR,
     UPLOAD_DIR,
 )
+from app.core.security import get_current_admin
 
 router = APIRouter()
 
@@ -71,7 +72,7 @@ def run_retention_pruning():
 
 
 @router.get("/download/{filename}")
-def download_backup(filename: str):
+def download_backup(filename: str, _admin: bool = Depends(get_current_admin)):
     """Download a backup file to browser or USB drive."""
     clean_name = os.path.basename(filename)
     for folder in [DAILY_DIR, QUARTERLY_DIR, UPLOAD_DIR]:
@@ -89,7 +90,7 @@ def download_backup(filename: str):
 
 
 @router.post("/restore-local")
-def restore_local_backup(filename: str = Query(..., description="Backup filename to restore")):
+def restore_local_backup(filename: str = Query(..., description="Backup filename to restore"), _admin: bool = Depends(get_current_admin)):
     """Restore database from an existing local snapshot."""
     try:
         return restore_postgres_backup(filename)
@@ -101,7 +102,7 @@ def restore_local_backup(filename: str = Query(..., description="Backup filename
 
 
 @router.post("/restore-upload")
-async def upload_and_restore_backup(file: UploadFile = File(...)):
+async def upload_and_restore_backup(file: UploadFile = File(...), _admin: bool = Depends(get_current_admin)):
     """Upload a modern BetterLab .sql.gz or .sql file and restore."""
     if not (file.filename.endswith(".sql.gz") or file.filename.endswith(".sql")):
         raise HTTPException(
@@ -178,7 +179,8 @@ def list_legacy_files():
 def execute_legacy_migration(
     filename: Optional[str] = Query(None, description="Specific legacy .BAC file to migrate"),
     max_bills: int = Query(0, description="Max bills to migrate (0 for all historical records)"),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    _admin: bool = Depends(get_current_admin),
 ):
     """Trigger verified legacy migration of mapped clinical tables into PostgreSQL."""
     import logging
@@ -210,7 +212,8 @@ def execute_legacy_migration(
 async def upload_and_restore_legacy_backup(
     file: UploadFile = File(...),
     max_bills: int = Query(0, description="Max bills to migrate (0 for all historical records)"),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    _admin: bool = Depends(get_current_admin),
 ):
     """Upload a legacy Lab Biz V3.6 .BAC, .bak, or .zip file and immediately extract and restore into PostgreSQL."""
     if not (file.filename.lower().endswith(".bac") or file.filename.lower().endswith(".bak") or file.filename.lower().endswith(".zip")):
@@ -254,7 +257,8 @@ async def reset_legacy_progress_endpoint():
 @router.post("/clear-test-data")
 def clear_test_data(
     include_masters: bool = Query(True, description="Also clear tests, parameters, and doctors for a clean slate"),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    _admin: bool = Depends(get_current_admin),
 ):
     """Clear clinical records (bills, results, patients, doctors, tests) for testing restoration."""
     try:
@@ -291,6 +295,7 @@ def update_cloud_config(
     enabled: bool = Query(..., description="Enable automatic sync to Google Drive folder"),
     target_folder: str = Query("", description="Path to Google Drive local folder, e.g. G:\\My Drive\\BetterLab_Backups"),
     db: Session = Depends(get_db),
+    _admin: bool = Depends(get_current_admin),
 ):
     """Save Google Drive auto-sync configuration."""
     from app.models.lab_setting import LabSetting

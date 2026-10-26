@@ -1,10 +1,10 @@
 # 🧠 BetterLab — Project Memory & Context Knowledge Base
 
-**Last Updated:** October 21, 2026  
+**Last Updated:** October 27, 2026  
 **Project Name:** BetterLab (Replacing legacy *Lab Biz V3.6* for TDC Medical Laboratory)  
 **Repository Path:** `c:\Coding\LabBiz`  
 **GitHub Remote:** `https://github.com/joshuaj03/BetterLabs.git` (Private)  
-**Active Development Branch:** `feature/responsive-ui-overhaul` (Created from `develop`)
+**Active Development Branch:** `feature/security-reliability-hardening` (Created from `feature/responsive-ui-overhaul`)
 
 ---
 
@@ -362,4 +362,48 @@
   - **1080p ($1920 \times 1080$):** 15.6" laptops and 21.5–24" desktop monitors. Balanced standard spacing, full fluid container stretching with zero wasted margins.
   - **1440p ($2560 \times 1440$):** 24–27" high-resolution displays. Complete canvas utilization via `.betterlab-fluid-container` (`max-width: 100%`), enlarged table typography ($13.5\text{px}$), generous card padding ($20\text{px}-24\text{px}$).
 - **Eliminated Wasted Space:** Removed artificial fixed clamps (`maxWidth: 1400`, `maxWidth: 1200`, `maxWidth: 1180`) across Billing, Results, Reports, Reminders, Employees, and Settings views.
+
+---
+
+## 14. Security, Data-Integrity, and Reliability Hardening (Clinic LAN Readiness)
+
+### 14.1 Cryptographic RBAC & Pure-Python HMAC Admin Authentication
+- **Zero Third-Party Auth Dependencies:** Custom HMAC-SHA256 signed bearer token engine (`app/core/security.py`) built strictly on Python standard libraries (`hmac`, `hashlib`, `json`, `base64`, `secrets`). Avoids C-extensions and wheel conflicts on Windows 7 SP1.
+- **Protected Sensitive Endpoints:** Required `Depends(get_current_admin)` on all destructive and privileged endpoints:
+  - Settings modification (`PUT /api/settings`)
+  - Server filesystem browsing, directory creation, and native folder dialogs
+  - Database test data clearing (`POST /api/backups/clear-test-data`)
+  - Database restorations (`POST /api/backups/restore-local`, `restore-upload`)
+  - Legacy `.BAC` migrations
+  - Backup archive downloads
+  - Self-update payload staging (`POST /api/system/apply-update`)
+- **Frictionless Hybrid Reception Workflow:** Staff workstations load directly into standard entry mode without login friction; admin features, financial reveal, and destructive APIs require entering the administrator passcode via `AdminPasscodeModal.tsx`.
+
+### 14.2 Strict LAN Boundary & XSS Sanitization
+- **LAN-Only CORS Policy:** Replaced insecure wildcard CORS with strict Starlette `allow_origin_regex` enforcing access exclusively from `localhost`, `127.0.0.1`, and private LAN subnets (`192.168.*`, `10.*`, `172.16-31.*`).
+- **SVG Sanitization:** Built `sanitizeSvg.ts` using browser `DOMParser` to strip scripts, event handlers (`onload`, `onerror`), `foreignObject`, and dangerous schemes (`javascript:`, `data:text/html`), neutralizing stored XSS risks through lab logo uploads.
+
+### 14.3 Fail-Safe Database Connectivity
+- **Strict Fail-Fast Production Mode:** Production database connection throws an explicit `RuntimeError` if PostgreSQL 14 on port 5432 cannot be reached, halting execution rather than silently splitting clinical records into an unintended fallback database.
+- **Controlled Development Fallback:** SQLite development fallback is permitted only when `ENABLE_SQLITE_DEV_FALLBACK=True` is explicitly declared, resolving to a fixed absolute path in project root (`c:\Coding\LabBiz\betterlab_dev.db`).
+
+### 14.4 Concurrency-Safe Bill Numbering
+- **Row-Level Locking:** Created `BillCounter` model (`year` PK, `last_sequence`, `updated_at`).
+- **Atomic Reservation:** `get_next_bill_number(db, reserve=True)` acquires an exclusive row lock (`SELECT ... FOR UPDATE`), increments atomically, and forward-synchronizes with `MAX(bill_no)`, eliminating duplicate bill number collisions across concurrent LAN reception terminals.
+
+### 14.5 Accurate Cash Tender vs. Change Accounting
+- **No Revenue Overstatement:** The database schema tracks `tendered_amount` and `change_returned` as first-class columns on `Bill`.
+- **Capped Collection:** Backend enforces `paid_amount = min(tendered_amount, total_amount)` and `change_returned = max(0.0, tendered_amount - total_amount)`, ensuring collections reports never inflate revenue when patients tender cash in excess of the bill total.
+
+### 14.6 Clinical Result Parameter Deduplication
+- **Multi-Test Observation Integrity:** In `result_service.py`, result row generation deduplicates by `(lab_test_id, parameter_id)` pairs rather than `parameter_id` alone. Billed tests legitimately sharing standard parameters (e.g. Appearance, Colour) retain distinct observation entries for each test.
+
+### 14.7 Performance & Frontend Bundle Code-Splitting
+- **Code-Splitting via `React.lazy` & `<Suspense>`:** Split heavy views (`ResultsView`, `ReportsView`, `SettingsView`, `BackupView`, `RemindersView`, `EmployeesView`, `ParametersView`, `LabTestsView`) into on-demand asynchronous chunks.
+- **Payload Reduction:** Initial JavaScript bundle decreased by **>60%** (entry bundle down to **317 kB / 99 kB gzip**).
+
+### 14.8 Isolated In-Memory Test Harness
+- **Disposable SQLite Test Fixture:** Replaced real-database mutation in `backend/tests/conftest.py` with an isolated in-memory SQLite database (`sqlite:///:memory:`) using `StaticPool`.
+- **Zero Pollution:** Test runs never mutate development or production databases.
+- **100% Passing Backend Suite:** 54 passing automated tests with zero Pydantic v2 deprecation warnings.
 

@@ -73,6 +73,16 @@
 - **Auto-Collapsible Sidebar & Burger Toggle:** Sider collapses automatically to icon-mode on compact displays, toggled anytime via header burger button.
 - **Table Overflow Protection:** All primary registries and report tables feature `scroll={{ x: 'max-content' }}` ensuring smooth horizontal scrolling on small screens without overlapping columns.
 
+### 11. Security, Concurrency, and Reliability Hardening ✅
+- **Cryptographic Admin Authentication:** Zero third-party C-extension dependencies; uses pure-Python HMAC-SHA256 bearer tokens. Protects sensitive settings, filesystem browsing, and database operations behind an administrator passcode modal.
+- **Strict LAN Boundary & XSS Sanitization:** Replaced open CORS with strict private LAN regex (`127.0.0.1`, `localhost`, `192.168.*`, `10.*`, `172.16-31.*`). Embedded SVG logos are parsed and sanitized via DOMParser, blocking stored XSS vectors.
+- **Fail-Safe Database Connectivity:** Strict fail-fast error on startup if PostgreSQL is unreachable in production, eliminating silent database splits.
+- **Concurrency-Safe Bill Counter:** Dedicated `BillCounter` model with row-level locking (`SELECT ... FOR UPDATE`) prevents sequence collision between concurrent LAN reception terminals.
+- **Tender/Change Accounting:** Tracks `tendered_amount` and `change_returned` directly in the database; strictly caps `paid_amount = min(tendered, total)`, preventing revenue overstatement in reports.
+- **Clinical Observation Integrity:** Deduplicates test results by `(lab_test_id, parameter_id)` pairs, preventing dropped rows when multiple billed tests share a parameter.
+- **Frontend Code-Splitting:** Dynamic imports with `React.lazy` and `Suspense` reduced the initial JavaScript bundle by >60% (entry chunk down to 317 kB / 99 kB gzip).
+- **Isolated In-Memory Test Harness:** Disposable in-memory SQLite database prevents test runs from modifying development or production data.
+
 ---
 
 ## 🛠️ Technology Stack
@@ -80,7 +90,7 @@
 - **Backend:** Python 3.14, FastAPI, SQLAlchemy 2.0 ORM, Pydantic v2, Uvicorn
 - **Database:** PostgreSQL 14 (port 5432, database `betterlabs`) with SQLite dev fallback
 - **Frontend:** React 18, TypeScript, Vite, Ant Design (antd) 5.x, Dayjs
-- **Testing:** Pytest (49 automated tests passing, 100% green)
+- **Testing:** Pytest (54 automated tests passing, 100% green)
 
 ---
 

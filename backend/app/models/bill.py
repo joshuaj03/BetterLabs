@@ -58,7 +58,9 @@ class Bill(Base):
     syringe_amount = Column(Float, default=0.0, nullable=False)
     discount = Column(Float, default=0.0, nullable=False)
     total_amount = Column(Float, default=0.0, nullable=False)
+    tendered_amount = Column(Float, default=0.0, nullable=False)
     paid_amount = Column(Float, default=0.0, nullable=False)
+    change_returned = Column(Float, default=0.0, nullable=False)
     due_amount = Column(Float, default=0.0, nullable=False)
 
     department_id = Column(Integer, ForeignKey("departments.id", ondelete="SET NULL"), nullable=True)
@@ -117,3 +119,24 @@ class BillItem(Base):
 
     def __repr__(self) -> str:
         return f"<BillItem(id={self.id}, code='{self.test_code}', name='{self.test_name}', rate={self.rate})>"
+
+
+class BillCounter(Base):
+    """Annual sequential bill counter supporting row-level locking for concurrency safety.
+    
+    Prevents duplicate bill number generation across multiple simultaneous LAN reception workstations.
+    """
+
+    __tablename__ = "bill_counters"
+
+    year = Column(Integer, primary_key=True)
+    last_sequence = Column(Integer, default=0, nullable=False)
+    updated_at = Column(
+        DateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+
+    def __repr__(self) -> str:
+        return f"<BillCounter(year={self.year}, last_sequence={self.last_sequence})>"

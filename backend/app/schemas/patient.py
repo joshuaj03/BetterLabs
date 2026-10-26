@@ -6,7 +6,7 @@ and neonatal diagnostic testing.
 
 from typing import Optional
 from datetime import datetime
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 
 
 def format_age_display(years: int, months: int, days: int) -> str:
@@ -64,5 +64,4 @@ class PatientOut(PatientBase):
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)

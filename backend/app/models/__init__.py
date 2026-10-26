@@ -8,7 +8,7 @@ from app.models.test_parameter import LabTestParameter
 from app.models.lab_test import LabTest, LabTestParameterLink
 from app.models.doctor import Doctor
 from app.models.patient import Patient
-from app.models.bill import Bill, BillItem
+from app.models.bill import Bill, BillItem, BillCounter
 from app.models.result import LabResult, LabResultItem
 from app.models.employee import Employee
 from app.models.audit_log import AuditLog
@@ -25,6 +25,7 @@ __all__ = [
     "Patient",
     "Bill",
     "BillItem",
+    "BillCounter",
     "LabResult",
     "LabResultItem",
     "Employee",

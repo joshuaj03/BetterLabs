@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.models.lab_setting import LabSetting
 from app.schemas.lab_setting import LabSettingOut, LabSettingUpdate
+from app.core.security import get_current_admin
 
 router = APIRouter()
 
@@ -48,7 +49,7 @@ def get_lab_settings(db: Session = Depends(get_db)):
 
 
 @router.put("", response_model=LabSettingOut)
-def update_lab_settings(data: LabSettingUpdate, db: Session = Depends(get_db)):
+def update_lab_settings(data: LabSettingUpdate, db: Session = Depends(get_db), _admin: bool = Depends(get_current_admin)):
     """Update laboratory branding, letterhead info, and storage configurations."""
     setting = get_or_create_settings(db)
 
@@ -63,7 +64,7 @@ def update_lab_settings(data: LabSettingUpdate, db: Session = Depends(get_db)):
 
 
 @router.post("/verify-folder")
-def verify_folder_path(folder_path: str):
+def verify_folder_path(folder_path: str, _admin: bool = Depends(get_current_admin)):
     """Test if a local or Google Drive folder path exists and is writable."""
     import os
     import tempfile
@@ -99,6 +100,7 @@ def google_drive_auth(
     email: str,
     action: str = "connect",
     db: Session = Depends(get_db),
+    _admin: bool = Depends(get_current_admin),
 ):
     """Connect or disconnect Google Drive account."""
     setting = get_or_create_settings(db)
@@ -153,7 +155,7 @@ def get_system_drives():
 
 
 @router.get("/list-folders")
-def list_system_folders(path: Optional[str] = None):
+def list_system_folders(path: Optional[str] = None, _admin: bool = Depends(get_current_admin)):
     """List subfolders and drives for folder selection in Settings."""
     import os
     drives = get_system_drives()
@@ -201,7 +203,7 @@ def list_system_folders(path: Optional[str] = None):
 
 
 @router.post("/create-folder")
-def create_system_folder(path: str = Query(...)):
+def create_system_folder(path: str = Query(...), _admin: bool = Depends(get_current_admin)):
     """Create a new folder at the specified path."""
     import os
     clean_path = path.strip()
@@ -215,7 +217,7 @@ def create_system_folder(path: str = Query(...)):
 
 
 @router.post("/browse-folder-native")
-def open_native_folder_dialog(initial_path: Optional[str] = None):
+def open_native_folder_dialog(initial_path: Optional[str] = None, _admin: bool = Depends(get_current_admin)):
     """Open Windows modern Explorer IFileOpenDialog directly on host machine via PowerShell STA."""
     import os
     import subprocess

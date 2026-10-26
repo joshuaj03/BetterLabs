@@ -426,7 +426,8 @@ export const BillingView: React.FC<BillingViewProps> = ({ isAdmin, onNavigateToR
         })),
         syringe_amount: activeSyringeAmount,
         discount: activeDiscount,
-        paid_amount: paidAmount ?? 0,
+        tendered_amount: actualReceived,
+        paid_amount: Math.min(actualReceived, totalPayable),
         payment_mode: paymentMode,
         user_name: isAdmin ? 'Admin' : 'Staff',
       };

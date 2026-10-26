@@ -97,10 +97,14 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Enable CORS for local web & desktop frontend access
+# Configure safe LAN & local origins (restricting outside internet origins)
+cors_origins = [o.strip() for o in settings.CORS_ORIGINS.split(",") if o.strip()] if settings.CORS_ORIGINS else []
+cors_origins.extend(["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:8000", "http://127.0.0.1:8000"])
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=cors_origins,
+    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -112,10 +116,12 @@ app.include_router(api_router, prefix=settings.API_V1_STR)
 
 @app.get("/api/health")
 def health_check():
-    """Health check endpoint to verify server status and active DB engine."""
+    """Health check endpoint to verify server status, host, and active DB engine."""
     return {
         "status": "healthy",
         "system": settings.PROJECT_NAME,
         "version": settings.VERSION,
         "database": db_type,
+        "db_server": settings.POSTGRES_SERVER if db_type == "postgresql" else "local_sqlite",
+        "is_fallback": db_type == "sqlite",
     }

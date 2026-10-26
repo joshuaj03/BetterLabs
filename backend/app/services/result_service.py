@@ -49,7 +49,8 @@ def get_or_create_result_for_bill(db: Session, bill_id: int) -> LabResult:
         db.flush()
 
     # Ensure all billed tests have parameters and are present in result items
-    existing_param_ids = {it.parameter_id for it in result.items}
+    # Key by (lab_test_id, parameter_id) pair so if multiple billed tests reuse one parameter, both get result rows
+    existing_pairs = {(it.lab_test_id, it.parameter_id) for it in result.items}
     added_new = False
 
     for bill_item in bill.items:
@@ -81,9 +82,12 @@ def get_or_create_result_for_bill(db: Session, bill_id: int) -> LabResult:
         # Ensure all parameters linked to this test are present in result items
         for link in test.parameter_links:
             param = link.parameter
-            if not param or param.id in existing_param_ids:
+            if not param:
                 continue
-            existing_param_ids.add(param.id)
+            pair = (test.id, param.id)
+            if pair in existing_pairs:
+                continue
+            existing_pairs.add(pair)
             result_item = LabResultItem(
                 result_id=result.id,
                 lab_test_id=test.id,
@@ -135,10 +139,19 @@ def save_result_data(db: Session, bill_id: int, data: LabResultSaveRequest) -> L
         for item in result.items
     }
 
-    # Map update values
-    items_map = {item.parameter_id: item for item in result.items}
+    # Map update values with fallback resolution (id -> (lab_test_id, parameter_id) -> parameter_id)
+    id_map = {item.id: item for item in result.items if item.id}
+    pair_map = {(item.lab_test_id, item.parameter_id): item for item in result.items}
+    param_map = {item.parameter_id: item for item in result.items}
+
     for update_item in data.items:
-        existing_item = items_map.get(update_item.parameter_id)
+        existing_item = None
+        if update_item.id and update_item.id in id_map:
+            existing_item = id_map[update_item.id]
+        elif update_item.lab_test_id and (update_item.lab_test_id, update_item.parameter_id) in pair_map:
+            existing_item = pair_map[(update_item.lab_test_id, update_item.parameter_id)]
+        else:
+            existing_item = param_map.get(update_item.parameter_id)
         if existing_item:
             # If this individual item is locked and amendment not forced
             if existing_item.is_locked and not data.force_override:

@@ -66,4 +66,6 @@ backend/betterlab_dev.db
 backend/backups/*.sql*
 backend/backups/**/*.sql*
 backend/backups/backups_manifest.json
+updates/
+backend/app/updates/
 

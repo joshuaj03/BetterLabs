@@ -1,13 +1,13 @@
 """Pydantic schemas for Laboratory Billing.
 
 Handles billing requests, itemized line tests, payment mode parsing,
-cancellation reason payloads, and bill responses.
+cancellation reason payloads, tender/change accounting, and bill responses.
 """
 
 from typing import List, Optional
 from datetime import datetime
-from pydantic import BaseModel, Field
-from app.schemas.patient import PatientCreate, PatientOut
+from pydantic import BaseModel, Field, ConfigDict
+from app.schemas.patient import PatientCreate, PatientUpdate, PatientOut
 
 
 class BillItemBase(BaseModel):
@@ -29,8 +29,7 @@ class BillItemOut(BillItemBase):
     test_class: str
     rate: float
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class BillCreate(BaseModel):
@@ -44,6 +43,7 @@ class BillCreate(BaseModel):
     items: List[BillItemCreate] = Field(..., min_length=1, description="List of lab tests included on bill")
     syringe_amount: float = Field(default=0.0, ge=0, description="Disposable syringe charge in ₹")
     discount: float = Field(default=0.0, ge=0, description="Discount concession in ₹")
+    tendered_amount: Optional[float] = Field(default=None, ge=0, description="Cash tendered by patient in ₹")
     paid_amount: float = Field(default=0.0, ge=0, description="Initial payment received")
     payment_mode: str = Field(default="Cash", description="'Cash', 'UPI', 'Card'")
     user_name: str = Field(default="Staff", description="Staff or Admin username creating bill")
@@ -58,6 +58,7 @@ class BillUpdate(BaseModel):
     bill_date: Optional[datetime] = None
     syringe_amount: Optional[float] = Field(default=None, ge=0)
     discount: Optional[float] = Field(default=None, ge=0)
+    tendered_amount: Optional[float] = Field(default=None, ge=0)
     paid_amount: Optional[float] = Field(default=None, ge=0)
     payment_mode: Optional[str] = None
     items: Optional[List[BillItemCreate]] = None
@@ -85,7 +86,9 @@ class BillOut(BaseModel):
     syringe_amount: float = 0.0
     discount: float
     total_amount: float
+    tendered_amount: float = 0.0
     paid_amount: float
+    change_returned: float = 0.0
     due_amount: float
     payment_mode: str
     status: str
@@ -96,5 +99,4 @@ class BillOut(BaseModel):
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)

@@ -10,6 +10,53 @@ export const apiClient = axios.create({
   timeout: 15000,
 });
 
+// Attach authenticated Admin Bearer token if present
+apiClient.interceptors.request.use((config) => {
+  const token = sessionStorage.getItem('betterlab_admin_token');
+  if (token && config.headers) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+export const verifyAdminPasscode = async (passcode: string): Promise<{ token: string; role: string }> => {
+  const res = await apiClient.post<{ success: boolean; token: string; role: string }>('/auth/verify-admin', { passcode });
+  if (res.data?.token) {
+    sessionStorage.setItem('betterlab_admin_token', res.data.token);
+  }
+  return res.data;
+};
+
+export const checkAdminSession = async (): Promise<boolean> => {
+  const token = sessionStorage.getItem('betterlab_admin_token');
+  if (!token) return false;
+  try {
+    const res = await apiClient.get<{ is_admin: boolean }>('/auth/check-admin');
+    return res.data.is_admin;
+  } catch {
+    sessionStorage.removeItem('betterlab_admin_token');
+    return false;
+  }
+};
+
+export const clearAdminSession = (): void => {
+  sessionStorage.removeItem('betterlab_admin_token');
+};
+
+export const getSystemHealth = async () => {
+  try {
+    const res = await apiClient.get('/health', { timeout: 6000 });
+    return res.data;
+  } catch {
+    const host = typeof window !== 'undefined' ? window.location.hostname : '127.0.0.1';
+    const fallbackUrl = import.meta.env.VITE_API_URL
+      ? `${import.meta.env.VITE_API_URL}/health`
+      : `http://${host}:8000/api/health`;
+    const res = await axios.get(fallbackUrl, { timeout: 6000 });
+    return res.data;
+  }
+};
+
 export interface Department {
   id: number;
   name: string;
@@ -200,7 +247,9 @@ export interface Bill {
   syringe_amount: number;
   discount: number;
   total_amount: number;
+  tendered_amount?: number;
   paid_amount: number;
+  change_returned?: number;
   due_amount: number;
   payment_mode: string;
   status: string;

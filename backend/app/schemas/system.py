@@ -23,6 +23,7 @@ class SystemVersionInfo(BaseModel):
 class ApplyUpdateRequest(BaseModel):
     download_url: Optional[str] = None
     target_version: Optional[str] = None
+    version: Optional[str] = None
 
 
 class ApplyUpdateResponse(BaseModel):

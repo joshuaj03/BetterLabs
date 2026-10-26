@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func
 from fastapi import HTTPException, status
 
-from app.models.bill import Bill, BillItem
+from app.models.bill import Bill, BillItem, BillCounter
 from app.models.patient import Patient
 from app.models.doctor import Doctor
 from app.models.department import Department
@@ -31,8 +31,12 @@ from app.schemas.patient import format_age_display
 logger = logging.getLogger("betterlab.billing")
 
 
-def get_next_bill_number(db: Session, current_year: int = None) -> int:
+def get_next_bill_number(db: Session, current_year: int = None, reserve: bool = False) -> int:
     """Generate the next integer bill number in sequence for the current year.
+
+    Uses the BillCounter table with row-level locking (SELECT ... FOR UPDATE)
+    to prevent race conditions and duplicate bill numbers between concurrent
+    LAN reception terminals.
     
     Formula: YYYY0001, YYYY0002...
     Example for 2026: 20260001.
@@ -43,16 +47,34 @@ def get_next_bill_number(db: Session, current_year: int = None) -> int:
     min_bill_no = current_year * 10000 + 1
     max_bill_no = (current_year + 1) * 10000
 
-    # Query highest bill number for this year
+    query = db.query(BillCounter).filter(BillCounter.year == current_year)
+    if reserve:
+        query = query.with_for_update()
+
+    counter = query.first()
+
     highest = (
         db.query(func.max(Bill.bill_no))
         .filter(Bill.bill_no >= min_bill_no, Bill.bill_no < max_bill_no)
         .scalar()
     )
+    last_seq = (highest % 10000) if highest else 0
 
-    if highest is None:
-        return min_bill_no
-    return highest + 1
+    if not counter:
+        counter = BillCounter(year=current_year, last_sequence=last_seq)
+        db.add(counter)
+        db.flush()
+        if reserve:
+            counter = db.query(BillCounter).filter(BillCounter.year == current_year).with_for_update().first()
+    elif counter.last_sequence < last_seq:
+        counter.last_sequence = last_seq
+
+    if reserve:
+        counter.last_sequence += 1
+        db.flush()
+        return current_year * 10000 + counter.last_sequence
+    else:
+        return current_year * 10000 + counter.last_sequence + 1
 
 
 def create_audit_log(
@@ -144,7 +166,15 @@ def create_new_bill(db: Session, data: BillCreate) -> Bill:
     syringe_amount = max(0.0, data.syringe_amount or 0.0)
     discount = max(0.0, data.discount)
     total_amount = max(0.0, (sub_total + syringe_amount) - discount)
-    paid_amount = max(0.0, data.paid_amount)
+
+    # Tender and change accounting (prevent collections overstatement when tender > total)
+    if data.tendered_amount is not None:
+        tendered_amount = max(0.0, data.tendered_amount)
+    else:
+        tendered_amount = max(0.0, data.paid_amount)
+
+    paid_amount = min(tendered_amount, total_amount)
+    change_returned = max(0.0, tendered_amount - total_amount)
     due_amount = max(0.0, total_amount - paid_amount)
 
     bill_status = "Paid" if due_amount == 0 else ("Partial" if paid_amount > 0 else "Due")
@@ -171,8 +201,8 @@ def create_new_bill(db: Session, data: BillCreate) -> Bill:
     else:
         bill_date = datetime.now(timezone.utc)
 
-    # 6. Generate next annual bill number
-    bill_no = get_next_bill_number(db)
+    # 6. Generate next annual bill number with concurrency lock
+    bill_no = get_next_bill_number(db, reserve=True)
 
     # 7. Create Bill
     new_bill = Bill(
@@ -187,7 +217,9 @@ def create_new_bill(db: Session, data: BillCreate) -> Bill:
         syringe_amount=syringe_amount,
         discount=discount,
         total_amount=total_amount,
+        tendered_amount=tendered_amount,
         paid_amount=paid_amount,
+        change_returned=change_returned,
         due_amount=due_amount,
         payment_mode=data.payment_mode,
         status=bill_status,
@@ -330,6 +362,12 @@ def delete_bill(db: Session, bill_id: int, user_name: str = "Staff") -> dict:
         old_data={"bill_no": bill_no, "patient_name": patient_name, "total": bill.total_amount},
     )
 
+    # Synchronize annual BillCounter backwards if deleting the latest bill
+    counter = db.query(BillCounter).filter(BillCounter.year == year_prefix).with_for_update().first()
+    if counter and counter.last_sequence == (bill.bill_no % 10000):
+        counter.last_sequence = max(0, counter.last_sequence - 1)
+        db.flush()
+
     db.delete(bill)
     db.commit()
     logger.info(f"Bill #{bill_no} permanently deleted by {user_name}.")
@@ -443,18 +481,21 @@ def update_existing_bill(db: Session, bill_id: int, data: BillUpdate) -> Bill:
             db.add(new_item)
         bill.sub_total = sub_total
 
-    # 6. Update financial calculations
+    # 6. Update financial calculations with tender/change capping
     if data.syringe_amount is not None:
         bill.syringe_amount = max(0.0, data.syringe_amount)
     if data.discount is not None:
         bill.discount = max(0.0, data.discount)
 
     bill.total_amount = max(0.0, (bill.sub_total + bill.syringe_amount) - bill.discount)
-    if data.paid_amount is not None:
-        bill.paid_amount = max(0.0, data.paid_amount)
 
-    bill.due_amount = max(0.0, bill.total_amount - bill.paid_amount)
-    bill.status = "Paid" if bill.due_amount == 0 else ("Partial" if bill.paid_amount > 0 else "Due")
+    if data.tendered_amount is not None or data.paid_amount is not None:
+        tendered = max(0.0, data.tendered_amount if data.tendered_amount is not None else data.paid_amount)
+        bill.tendered_amount = tendered
+        bill.paid_amount = min(tendered, bill.total_amount)
+        bill.change_returned = max(0.0, tendered - bill.total_amount)
+        bill.due_amount = max(0.0, bill.total_amount - bill.paid_amount)
+        bill.status = "Paid" if bill.due_amount == 0 else ("Partial" if bill.paid_amount > 0 else "Due")
 
     if data.payment_mode:
         bill.payment_mode = data.payment_mode

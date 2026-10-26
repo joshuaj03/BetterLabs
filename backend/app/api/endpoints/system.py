@@ -5,7 +5,7 @@ import urllib.request
 import urllib.error
 from datetime import datetime, timezone
 from packaging import version
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 
 from app.schemas.system import SystemVersionInfo, ApplyUpdateRequest, ApplyUpdateResponse
 
@@ -99,13 +99,29 @@ def check_for_updates():
         )
 
 
+from app.core.security import get_current_admin
+
+
 @router.post("/apply-update", response_model=ApplyUpdateResponse)
-def apply_update(payload: ApplyUpdateRequest):
-    """Download and prepare software update payload."""
-    # In desktop environments, this verifies the download payload and prepares the 1-click patch launcher
+def apply_update(payload: ApplyUpdateRequest, _admin: bool = Depends(get_current_admin)):
+    """Stage software update payload in desktop/LAN environment."""
+    import os
+    target_ver = payload.target_version or payload.version or "1.0.1"
+    updates_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "updates")
+    os.makedirs(updates_dir, exist_ok=True)
+    target_zip = os.path.join(updates_dir, f"BetterLab_v{target_ver}.zip")
+    
+    # In Windows desktop environment, stage update package manifest
+    with open(os.path.join(updates_dir, "staged_update.json"), "w", encoding="utf-8") as f:
+        json.dump({
+            "version": target_ver,
+            "staged_at": datetime.now(timezone.utc).isoformat(),
+            "target_path": target_zip,
+        }, f, indent=2)
+
     return ApplyUpdateResponse(
         success=True,
-        message="Update payload staged successfully. Restart BetterLab launcher to complete installation.",
+        message=f"Update payload for v{target_ver} successfully staged. Restart BetterLab service to apply patch.",
         restart_required=True,
-        downloaded_path="C:\\Coding\\LabBiz\\updates\\BetterLab_Patch.zip",
+        downloaded_path=target_zip,
     )

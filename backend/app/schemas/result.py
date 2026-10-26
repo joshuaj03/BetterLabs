@@ -6,12 +6,14 @@ and result modification audit requirements.
 
 from typing import List, Optional
 from datetime import datetime
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 from app.schemas.patient import PatientOut
 
 
 class LabResultItemUpdate(BaseModel):
     """Schema for recording a single parameter observation."""
+    id: Optional[int] = Field(default=None, description="Optional result item primary key")
+    lab_test_id: Optional[int] = Field(default=None, description="Optional lab test ID")
     parameter_id: int = Field(..., description="ID of the parameter")
     result_value: str = Field(..., description="Observed result value (e.g. '98', 'Negative')")
     unit: Optional[str] = Field(default=None, description="Optional instance unit override")
@@ -35,8 +37,7 @@ class LabCultureSensitivityItem(BaseModel):
     diameter_ms: Optional[str] = Field(default="", description="CLSI breakpoint diameter for intermediate")
     diameter_r: Optional[str] = Field(default="", description="CLSI breakpoint diameter for resistant")
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class LabResultSaveRequest(BaseModel):
@@ -73,8 +74,7 @@ class LabResultItemOut(BaseModel):
     is_locked: bool = False
     remarks: str
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class LabResultOut(BaseModel):
@@ -104,5 +104,4 @@ class LabResultOut(BaseModel):
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)

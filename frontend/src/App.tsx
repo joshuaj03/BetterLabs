@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, Suspense, lazy } from 'react';
 import {
   ConfigProvider,
   Layout,
@@ -15,6 +15,8 @@ import {
   Tag,
   Tooltip,
   Switch,
+  Empty,
+  Spin,
   message,
 } from 'antd';
 import type { MenuProps } from 'antd';
@@ -40,33 +42,63 @@ import {
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { medicalTheme } from './theme/antdTheme';
-import { ParametersView } from './components/ParametersView';
-import { LabTestsView } from './components/LabTestsView';
-import { BillingView } from './components/BillingView';
-import { ResultsView } from './components/ResultsView';
-import { DoctorsView } from './components/DoctorsView';
-import { EmployeesView } from './components/EmployeesView';
-import { SettingsView } from './components/SettingsView';
-import { BackupView } from './components/BackupView';
-import { ReportsView } from './components/ReportsView';
-import { RemindersView } from './components/RemindersView';
 import {
   getSettings,
   getDashboardLiveStats,
   getDashboardAlerts,
   updateReminderStatus,
+  checkAdminSession,
+  clearAdminSession,
+  getSystemHealth,
   type LabSetting,
   type DashboardLiveStats,
   type DashboardAlerts,
 } from './api/client';
-import axios from 'axios';
+import { AdminPasscodeModal } from './components/AdminPasscodeModal';
+import { sanitizeSvg } from './utils/sanitizeSvg';
+
+// Code-split large screens to optimize initial JS bundle size
+const ParametersView = lazy(() =>
+  import('./components/ParametersView').then((m) => ({ default: m.ParametersView }))
+);
+const LabTestsView = lazy(() =>
+  import('./components/LabTestsView').then((m) => ({ default: m.LabTestsView }))
+);
+const BillingView = lazy(() =>
+  import('./components/BillingView').then((m) => ({ default: m.BillingView }))
+);
+const ResultsView = lazy(() =>
+  import('./components/ResultsView').then((m) => ({ default: m.ResultsView }))
+);
+const DoctorsView = lazy(() =>
+  import('./components/DoctorsView').then((m) => ({ default: m.DoctorsView }))
+);
+const EmployeesView = lazy(() =>
+  import('./components/EmployeesView').then((m) => ({ default: m.EmployeesView }))
+);
+const SettingsView = lazy(() =>
+  import('./components/SettingsView').then((m) => ({ default: m.SettingsView }))
+);
+const BackupView = lazy(() =>
+  import('./components/BackupView').then((m) => ({ default: m.BackupView }))
+);
+const ReportsView = lazy(() =>
+  import('./components/ReportsView').then((m) => ({ default: m.ReportsView }))
+);
+const RemindersView = lazy(() =>
+  import('./components/RemindersView').then((m) => ({ default: m.RemindersView }))
+);
 
 const { Header, Sider, Content } = Layout;
 const { Title, Text } = Typography;
 
 type MenuItem = Required<MenuProps>['items'][number];
 
-const getMenuItems = (admin: boolean, alertCount: number = 0, hasOverdue: boolean = false): MenuItem[] => {
+const getMenuItems = (
+  admin: boolean,
+  alertCount: number = 0,
+  hasOverdue: boolean = false
+): MenuItem[] => {
   const items: MenuItem[] = [
     { key: 'dashboard', icon: <DashboardOutlined />, label: 'Dashboard' },
     { key: 'billing', icon: <FileTextOutlined />, label: 'Lab Billing (F5)' },
@@ -122,17 +154,35 @@ const getMenuItems = (admin: boolean, alertCount: number = 0, hasOverdue: boolea
   return items;
 };
 
+const ViewLoadingFallback: React.FC = () => (
+  <div style={{ padding: 48, textAlign: 'center' }}>
+    <Spin size="large" tip="Loading BetterLab module..." />
+  </div>
+);
+
 export const App: React.FC = () => {
-  const [collapsed, setCollapsed] = useState(() => (typeof window !== 'undefined' ? window.innerWidth <= 1280 : false));
-  const [selectedKey, setSelectedKey] = useState('parameters'); // Default to parameters for immediate review
+  const [collapsed, setCollapsed] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth <= 1280 : false
+  );
+  // Default to dashboard for clinical landing overview
+  const [selectedKey, setSelectedKey] = useState('dashboard');
   const [currentTime, setCurrentTime] = useState(new Date());
   const [backendStatus, setBackendStatus] = useState<'checking' | 'connected' | 'disconnected'>('checking');
   const [dbEngine, setDbEngine] = useState<string>('checking...');
-  const [isAdmin, setIsAdmin] = useState(true); // Toggle to simulate Staff vs Admin mode
+  const [isAdmin, setIsAdmin] = useState<boolean>(false);
+  const [adminModalOpen, setAdminModalOpen] = useState<boolean>(false);
+  const [pendingAdminKey, setPendingAdminKey] = useState<string | null>(null);
   const [selectedBillIdForResult, setSelectedBillIdForResult] = useState<number | null>(null);
   const [companyProfile, setCompanyProfile] = useState<LabSetting | null>(null);
   const [liveStats, setLiveStats] = useState<DashboardLiveStats | null>(null);
   const [dashboardAlerts, setDashboardAlerts] = useState<DashboardAlerts | null>(null);
+
+  // Check existing authenticated admin session on initial mount
+  useEffect(() => {
+    checkAdminSession().then((admin) => {
+      setIsAdmin(admin);
+    });
+  }, []);
 
   // Load Laboratory Master Settings & Profile
   useEffect(() => {
@@ -176,13 +226,13 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // Check Backend API Health & Active Database
+  // Check Backend API Health & Active Database via dynamic host resolution
   const checkApi = async () => {
     try {
-      const res = await axios.get('http://localhost:8000/api/health', { timeout: 8000 });
-      if (res.data?.status === 'healthy') {
+      const data = await getSystemHealth();
+      if (data?.status === 'healthy') {
         setBackendStatus('connected');
-        setDbEngine(res.data.database === 'postgresql' ? 'PostgreSQL 5432' : 'SQLite (Dev Fallback)');
+        setDbEngine(data.database === 'postgresql' ? 'PostgreSQL 5432' : 'SQLite (Dev Fallback)');
       } else {
         setBackendStatus('disconnected');
       }
@@ -198,26 +248,55 @@ export const App: React.FC = () => {
     return () => clearInterval(interval);
   }, []);
 
-  // Sample recent bills for dashboard
-  const recentBills = [
-    { key: '1', billNo: '20260028', time: '05:02 PM', patient: 'AJAYAN M.K', doctor: 'KRISHNA KUMAR', tests: 'SGPT/ALT, LIPID PROFILE', amount: 1390, status: 'Paid' },
-    { key: '2', billNo: '20260027', time: '04:46 PM', patient: 'SOORYA', doctor: 'SELF', tests: 'HbA1c', amount: 400, status: 'Paid' },
-    { key: '3', billNo: '20260026', time: '02:19 PM', patient: 'SUMISHA', doctor: 'SELF', tests: 'COMPLETE BLOOD COUNT', amount: 250, status: 'Paid' },
-    { key: '4', billNo: '20260025', time: '12:36 PM', patient: 'MINI', doctor: 'SELF', tests: 'LIVER FUNCTION TEST, FBS', amount: 1130, status: 'Partial' },
-    { key: '5', billNo: '20260024', time: '12:24 PM', patient: 'NISHA', doctor: 'SELF', tests: 'URINE ROUTINE', amount: 100, status: 'Paid' },
-  ];
+  // Sanitized SVG logo to prevent stored script injection
+  const safeSvg = useMemo(() => {
+    return sanitizeSvg(companyProfile?.logo_svg);
+  }, [companyProfile?.logo_svg]);
+
+  const handleAdminToggle = (checked: boolean) => {
+    if (checked) {
+      setAdminModalOpen(true);
+    } else {
+      clearAdminSession();
+      setIsAdmin(false);
+      message.info('Switched to Staff Mode (Financial values masked)');
+      if (selectedKey === 'settings') {
+        setSelectedKey('dashboard');
+      }
+    }
+  };
+
+  const handleAdminSuccess = () => {
+    setIsAdmin(true);
+    setAdminModalOpen(false);
+    if (pendingAdminKey) {
+      setSelectedKey(pendingAdminKey);
+      setPendingAdminKey(null);
+    }
+  };
 
   const billColumns = [
-    { title: 'Bill #', dataIndex: 'billNo', key: 'billNo', render: (text: string) => <Text strong code>{text}</Text> },
+    {
+      title: 'Bill #',
+      dataIndex: 'billNo',
+      key: 'billNo',
+      render: (text: string) => <Text strong code>{text}</Text>,
+    },
     { title: 'Time', dataIndex: 'time', key: 'time', width: 100 },
-    { title: 'Patient Name', dataIndex: 'patient', key: 'patient', render: (name: string) => <Text strong>{name}</Text> },
+    {
+      title: 'Patient Name',
+      dataIndex: 'patient',
+      key: 'patient',
+      render: (name: string) => <Text strong>{name}</Text>,
+    },
     { title: 'Doctor', dataIndex: 'doctor', key: 'doctor' },
     { title: 'Tests Included', dataIndex: 'tests', key: 'tests' },
     {
       title: 'Amount',
       dataIndex: 'amount',
       key: 'amount',
-      render: (val: number) => isAdmin ? `₹${val.toFixed(2)}` : <Tag color="default">₹ •••</Tag>,
+      render: (val: number) =>
+        isAdmin ? `₹${Number(val || 0).toFixed(2)}` : <Tag color="default">₹ •••</Tag>,
     },
     {
       title: 'Status',
@@ -506,7 +585,7 @@ export const App: React.FC = () => {
                   <FileTextOutlined style={{ color: '#0284c7' }} />
                   <span>Recent Laboratory Bills (Today)</span>
                   <Badge
-                    count={liveStats?.recent_bills ? liveStats.recent_bills.length : recentBills.length}
+                    count={liveStats?.recent_bills?.length || 0}
                     style={{ backgroundColor: '#0284c7' }}
                   />
                 </Space>
@@ -514,18 +593,41 @@ export const App: React.FC = () => {
               bordered={false}
               style={{ boxShadow: '0 1px 3px 0 rgb(0 0 0 / 0.05)' }}
             >
-              <Table
-                dataSource={
-                  liveStats?.recent_bills && liveStats.recent_bills.length > 0
-                    ? liveStats.recent_bills
-                    : recentBills
-                }
-                columns={billColumns}
-                pagination={false}
-                size="middle"
-                className="betterlab-table-bordered"
-                scroll={{ x: 'max-content' }}
-              />
+              {liveStats === null ? (
+                <Table
+                  loading={true}
+                  dataSource={[]}
+                  columns={billColumns}
+                  pagination={false}
+                  size="middle"
+                  className="betterlab-table-bordered"
+                />
+              ) : liveStats.recent_bills && liveStats.recent_bills.length > 0 ? (
+                <Table
+                  dataSource={liveStats.recent_bills}
+                  columns={billColumns}
+                  pagination={false}
+                  size="middle"
+                  className="betterlab-table-bordered"
+                  scroll={{ x: 'max-content' }}
+                />
+              ) : (
+                <div style={{ padding: '32px 16px', textAlign: 'center' }}>
+                  <Empty
+                    description="No bills recorded today yet"
+                    image={Empty.PRESENTED_IMAGE_SIMPLE}
+                  >
+                    <Button
+                      type="primary"
+                      icon={<PlusOutlined />}
+                      onClick={() => setSelectedKey('billing')}
+                      style={{ background: '#0284c7', marginTop: 8 }}
+                    >
+                      Create First Bill Today (F5)
+                    </Button>
+                  </Empty>
+                </div>
+              )}
             </Card>
           </div>
         );
@@ -578,10 +680,10 @@ export const App: React.FC = () => {
                 overflow: 'hidden',
               }}
             >
-              {companyProfile?.logo_svg && companyProfile.logo_svg.trim().startsWith('<svg') ? (
+              {safeSvg ? (
                 <div
                   style={{ width: 28, height: 28, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                  dangerouslySetInnerHTML={{ __html: companyProfile.logo_svg }}
+                  dangerouslySetInnerHTML={{ __html: safeSvg }}
                 />
               ) : (
                 companyProfile?.short_name?.[0] || '+'
@@ -609,7 +711,14 @@ export const App: React.FC = () => {
               dashboardAlerts?.total_active_alerts ?? 0,
               (dashboardAlerts?.overdue_count ?? 0) > 0
             )}
-            onClick={({ key }) => setSelectedKey(key)}
+            onClick={({ key }) => {
+              if (key === 'settings' && !isAdmin) {
+                setPendingAdminKey('settings');
+                setAdminModalOpen(true);
+                return;
+              }
+              setSelectedKey(key);
+            }}
             style={{ marginTop: 8 }}
           />
         </Sider>
@@ -646,8 +755,8 @@ export const App: React.FC = () => {
             </Space>
 
             <Space size="large">
-              {/* Role Switcher: Staff vs Admin (User Rule: Amount information only visible to admins) */}
-              <Tooltip title={isAdmin ? "Admin View: All financial rates and totals visible" : "Staff View: Financial amounts masked"}>
+              {/* Role Switcher: Staff vs Admin (Passcode protected) */}
+              <Tooltip title={isAdmin ? 'Admin View: All financial rates and totals visible' : 'Staff View: Financial amounts masked. Click to authenticate as Admin.'}>
                 <Space size="small" style={{ background: '#f1f5f9', padding: '4px 12px', borderRadius: 20 }}>
                   {isAdmin ? <UnlockOutlined style={{ color: '#059669' }} /> : <LockOutlined style={{ color: '#f59e0b' }} />}
                   <Text strong style={{ fontSize: 12 }}>
@@ -656,7 +765,7 @@ export const App: React.FC = () => {
                   <Switch
                     size="small"
                     checked={isAdmin}
-                    onChange={(checked) => setIsAdmin(checked)}
+                    onChange={handleAdminToggle}
                   />
                 </Space>
               </Tooltip>
@@ -695,12 +804,24 @@ export const App: React.FC = () => {
             </Space>
           </Header>
 
-          {/* Main Content Area */}
+          {/* Main Content Area with Lazy Loading Suspense */}
           <Content className="betterlab-main-content">
-            {renderContent()}
+            <Suspense fallback={<ViewLoadingFallback />}>
+              {renderContent()}
+            </Suspense>
           </Content>
         </Layout>
       </Layout>
+
+      {/* Admin Passcode Modal */}
+      <AdminPasscodeModal
+        open={adminModalOpen}
+        onSuccess={handleAdminSuccess}
+        onCancel={() => {
+          setAdminModalOpen(false);
+          setPendingAdminKey(null);
+        }}
+      />
     </ConfigProvider>
   );
 };
