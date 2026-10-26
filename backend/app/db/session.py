@@ -31,11 +31,12 @@ def get_engine():
         )
         conn.set_isolation_level(ISOLATION_LEVEL_AUTOCOMMIT)
         cursor = conn.cursor()
-        cursor.execute(f"SELECT 1 FROM pg_catalog.pg_database WHERE datname = '{settings.POSTGRES_DB}'")
+        cursor.execute("SELECT 1 FROM pg_catalog.pg_database WHERE datname = %s", (settings.POSTGRES_DB,))
         exists = cursor.fetchone()
         if not exists:
             logger.info(f"Database {settings.POSTGRES_DB} does not exist. Creating...")
-            cursor.execute(f"CREATE DATABASE {settings.POSTGRES_DB}")
+            from psycopg2 import sql
+            cursor.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(settings.POSTGRES_DB)))
             logger.info(f"Database {settings.POSTGRES_DB} created successfully.")
         cursor.close()
         conn.close()
